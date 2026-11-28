@@ -46,7 +46,8 @@ Each oracle is of G1, G2 or G3. O2, O3 and O6 were of a store's entries and went
 
 - O1, of G2. What is held or shown under a key equals what a fresh player computes of the same
   document, after any edit. `sim/adversary.py A` asks it of a cutting tool whose `run` changes
-  the frame, which failed it until such a tool was keyed; the miniature does not ask it yet.
+  the frame, which failed it until such a tool was keyed; the miniature asks it of its own
+  document under every cutter, `gainpad` among them.
 - O4, of G1. A tool of a kind the player has is added with no edit of `sieve_player/`. Asked by
   the cutters of `sim/cutters/`; no check asks it of the other kinds.
 - O5, of G3. Memory held stays under the budget given; a budget too small for one row's work is
@@ -255,9 +256,11 @@ and the list below is the one it left. The order is the order of work.
      his to say
      whether they are defects, a reopen's one pass over every cut held and the decoder's packet
      times read on the first walk.
-3. The miniature asks what it did not: O11 and O14 of the cutter's own document, which they are
-   blind to; O1 as an edited player against a fresh one, with a cutter that changes the frame; O7
-   of a param edited; a cutter that raises. Then it holds every oracle under every cutter.
+3. Done, to be verified by running the miniature under each cutter, `gainpad` now one: it asks
+   O11 and O14 of the cutter's own document saved and opened as a copy; O1 as an edited player
+   against a fresh one; O7 of a param edited below the cuts, at once and until walked again; and
+   a cutter that raises (`sim/cutters/raising.py`). Where an oracle fails under a cutter it is a
+   cost or a defect item 2 already lists as open or his, and the run says which.
 4. `sieve_player/registry/README.md` says what a cutting tool declares and what the player does
    of it, every rule items 1 and 2 leave: adding a tool is to need that file and no other.
 5. A seam test of a cutting tool that is not `period`, small, so what the miniature showed

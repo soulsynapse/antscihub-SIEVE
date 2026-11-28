@@ -1,12 +1,16 @@
 """The player in miniature, held to the oracles of docs/playground/JOURNAL.md that take the whole
-player to ask: O7, what one more cut in time costs does not grow with how many there are; O8, a
+player to ask: O1, an edited player holds what a fresh one of the edited document holds; O7, what
+one more cut in time costs does not grow with how many there are, a clip walk's, a window moved's
+and a param edited's; O8, a
 bare walk and a clip walk hold the same; O9, nothing walked for the window is held, written to
 the checkpoint or to the store, and a clip walk holds the same whatever the window walked first;
 O10, the window shows a line of every series node the document has over its rows, a clip walk
 made or not, best effort where a period runs on past the window and no clip walk was made, and
 under a cutter that does not say CUT_BY_A_PART no line below it before a clip walk, its node saying it waits; O11, a full run made and the document
 saved, the two copied elsewhere and opened serve every run held without walking; O14, a held run
-made under a tool's older code is served after the code changes, its node marked as of other code.
+made under a tool's older code is served after the code changes, its node marked as of other code;
+and, of a cutting tool whose cut_extents raises, that its node says what was raised and nothing
+below it is fed.
 
 The player's own window, worker, plan, held runs and tools, offscreen, over a clip of tiny frames
 made here whose gray cycles so that a banded `reduce` gates a `period` into one cut every PERIOD
@@ -20,8 +24,8 @@ larger count held is not to take GROWS times the steps of one with the smaller, 
 with none held printed beside them. The monitor's modules are
 left out: the clock turns them, and what they cost a cut is not seen here. O8 to O11 are asked of
 clips of CHECKED cuts; the bare walk is bare.main's, in this process. No checkpoint is written but
-O11's and O14's, which have a document of their own: gray, threshold, detect and size, detect's
-runs counted. O14 changes what the registry says of detect's code, as imported and as on disk,
+O11's and O14's, each asked of a document of its own, gray, threshold, detect and size with
+detect's runs counted, and of the cutter's document with gray's counted. O14 changes what the registry says of detect's code, as imported and as on disk,
 and edits no file.
 
 Run: .venv/Scripts/python.exe -X utf8 docs/playground/sim/miniature.py [tree] [small large]
@@ -29,7 +33,9 @@ Run: .venv/Scripts/python.exe -X utf8 docs/playground/sim/miniature.py [tree] [s
 where an oracle fails.
 With MINIATURE_CUTTER set, the cutting node is not a `period` cut by its gate's runs: `pad1` and
 `pad3` make it a `pad` of sim/cutters/ widening each run by that many rows, the second overlapping
-its neighbours; `nested` puts a second gate and `period` below the first, cutting the same rows.
+its neighbours; `norun1` a `norun`, `pad` with no `run`; `gainpad` a cutter whose `run` changes the
+frame; `nested` puts a second gate and `period` below the first, cutting the same rows. The cutter
+that raises is `raising`, in a document of its own under every one.
 With MINIATURE_WHY set to a function's name, the larger count is walked under cProfile as well and
 who called it is printed.
 """
@@ -80,7 +86,8 @@ TOOLS = [e for e in discover("tools", str(Path(__file__).resolve().parent / "cut
 CUTTER = os.environ.get("MINIATURE_CUTTER", "period")
 PAD = {"pad1": 1, "pad3": 3, "norun1": 1}.get(CUTTER, 0)
 NESTED = CUTTER == "nested"
-WAITS = bool(PAD)       # a cutter that does not say CUT_BY_A_PART: it cuts nothing before a clip walk, and says it waits
+WAITS = bool(PAD) or CUTTER == "gainpad"    # a cutter that does not say CUT_BY_A_PART: it cuts nothing before a clip walk, and says it waits
+CUTS_WITH = {"norun1": "norun", "gainpad": "gainpad"}.get(CUTTER, "pad" if PAD else "period")
 
 
 def cuts_of(count):
@@ -109,7 +116,7 @@ def document(path, video):
     doc = D.Document(video=video)
     doc.add_node(D.VIDEO_TOOL)
     for nid, tool, src, into in (("gray", "gray", D.VIDEO_TOOL, None), ("gate", "reduce", "gray", None),
-                                 ("period", "norun" if CUTTER == "norun1" else "pad" if PAD else "period", "gray", None), ("period", None, "gate", "gate"),
+                                 ("period", CUTS_WITH, "gray", None), ("period", None, "gate", "gate"),
                                  *INNER, *((n, t, s, None) for n, t, s in BELOW)):
         if tool is not None:
             doc.add_node(tool, (0.0, 100.0 * len(doc.nodes)), None, nid)
@@ -281,13 +288,7 @@ def window_shows():
 
 
 BY_NAME = {e.name: e.module for e in TOOLS}
-DETECT, RAN = BY_NAME["detect"], []     # O11's and O14's frame node, and the rows it ran at
-RUN = DETECT.run
-
-
-def counted_run(frames, row, params):
-    RAN.append(row)
-    return RUN(frames, row, params)
+DETECT = BY_NAME["detect"]     # O11's and O14's frame node
 
 
 def tables_home(name):
@@ -329,30 +330,44 @@ def saved_full_run(name):
     return home, holds(first)
 
 
-def served_unwalked(want, folder):
-    """A player of the document in `folder`, opened and turned with detect counted, and what of
-    `want` it does not serve, or the rows detect ran at for a walk: at any but the playhead's,
-    which the display draws and no checkpoint holds."""
-    DETECT.run = counted_run
-    RAN.clear()
+def served_unwalked(want, folder, tool=None):
+    """A player of the document in `folder`, opened and turned with `tool`, detect with none,
+    counted, and what of `want` it does not serve, or the rows the tool ran at for a walk: at any
+    but the playhead's, which the display draws and no checkpoint holds."""
+    tool = tool or DETECT
+    ran, run = [], tool.run
+    tool.run = lambda frames, row, params: (ran.append(row), run(frames, row, params))[1]
     try:
         win = player(folder)
         got = holds(win)
         turned(win)
     finally:
-        DETECT.run = RUN
-    walked = [r for r in RAN if r != win.row]
+        tool.run = run
+    walked = [r for r in ran if r != win.row]
     return win, [f"the first player holds {len(want)} results and none"] * (not want) + apart(want, got) + (
-        [f"detect ran at {len(walked)} rows besides the playhead's as it opened"] * bool(walked))
+        [f"{tool.NAME} ran at {len(walked)} rows besides the playhead's as it opened"] * bool(walked))
+
+
+def saved_cut_run(name):
+    """A folder `name` of the cutter's own document, a clip walk made and the document saved with
+    its checkpoint, and what its player held; the caller sets held.File.write to WRITE first."""
+    first = opened(name)
+    first._toggle_clip()
+    settled(first)
+    first.save_document()
+    return Path(SCRATCH) / name, holds(first)
 
 
 def checkpoint_travels():
     """O11: a full run made and the document saved, the document and its checkpoint copied
-    elsewhere and opened: every run the first player held is served without walking."""
+    elsewhere and opened: every run the first player held is served without walking, of a document
+    of tables and of the cutter's own."""
     held.File.write = WRITE
     try:
         home, want = saved_full_run("travels")
-        return served_unwalked(want, copied(home, "colleague"))[1]
+        said = served_unwalked(want, copied(home, "colleague"))[1]
+        home, want = saved_cut_run("travels-cut")
+        return said + [f"of the cutter's document: {d}" for d in served_unwalked(want, copied(home, "colleague-cut"), BY_NAME["gray"])[1]]
     finally:
         held.File.write = lambda self, *a: []
 
@@ -360,7 +375,8 @@ def checkpoint_travels():
 def other_code():
     """O14: a held run made under a tool's older code is served after the tool's code changes, and
     its node is marked as of other code, a node below a cut in time as one above: a full run saved, then detect's code said changed, as the
-    process imported it and as its file lies, and a player of a copy opened."""
+    process imported it and as its file lies, and a player of a copy opened; and the cutter's own
+    document saved, reduce's code said changed and a player of a copy opened."""
     held.File.write = WRITE
     imported, on_disk = registry._IMPORTED[id(DETECT)], registry.code_print
     try:
@@ -373,10 +389,11 @@ def other_code():
         win._show_stale()
         detect = next(n.id for n in win.doc.nodes if n.tool == "detect")
         said += [f"{detect} is not marked as of other code"] * (not marks.get(detect))
-        cut, reduce_ = opened("other-code-cut"), BY_NAME["reduce"]
-        cut._toggle_clip()
-        settled(cut)
+        reduce_ = BY_NAME["reduce"]
+        home, want = saved_cut_run("other-code-cut")
         registry.code_print = lambda tool, seen=None: "other code" if tool is reduce_ else on_disk(tool, seen)
+        cut, unserved = served_unwalked(want, copied(home, "other-code-cut-away"), BY_NAME["gray"])
+        said += [f"of the cutter's document: {d}" for d in unserved]
         marks = {}
         cut.pane.set_stale = lambda nid, tip: marks.__setitem__(nid, bool(tip))
         cut._show_stale()
@@ -384,6 +401,92 @@ def other_code():
     finally:
         held.File.write, registry.code_print = (lambda self, *a: []), on_disk
         registry._IMPORTED[id(DETECT)] = imported
+
+
+def walked_again(win):
+    """A clip walk of `win` turned to its end, asked where an edit left none under way."""
+    settled(win)
+    if not win._clip_asked:
+        win._toggle_clip()
+        settled(win)
+
+
+EDITS = (("a param below the cuts", "smooth", lambda node: node.params.update(reach=node.params["reach"] + 2)),
+         *((("the cutter's gain", "period", lambda node: node.params.update(gain=2)),) if CUTTER == "gainpad" else ()),
+         *((("the cutter's pad", "period", lambda node: node.params.update(pad=node.params["pad"] + 1)),) if PAD else ()),
+         ("the gate's band", "gate", lambda node: setattr(node, "band", (101.0, 255.0))))
+
+
+def edited_against_fresh():
+    """O1: a clip walk held, then a param below the cuts, the cutter's own where it has one and
+    the gate's band edited, a clip walk after each: every result a fresh player of the document
+    as edited holds, the edited player holds the same."""
+    win, said = opened("edited"), []
+    win._toggle_clip()
+    settled(win)
+    for n, (what, nid, edit) in enumerate(EDITS):
+        edit(win.doc.node(nid))
+        win._params_changed(nid)
+        walked_again(win)
+        folder = Path(SCRATCH) / f"fresh-{n}"
+        folder.mkdir()
+        D.save(D.Document.from_dict(win.doc.to_dict(), BY_NAME), folder / "doc.json")
+        fresh = player(folder)
+        turned(fresh)
+        fresh._toggle_clip()
+        settled(fresh)
+        want, got = holds(fresh), holds(win)
+        said += [f"after {what}: a fresh player holds {len(want)} results and none"] * (not want)
+        said += [f"after {what}: {d}" for d in apart(want, {k: v for k, v in got.items() if k in want})]
+    return said
+
+
+def a_cutter_raises():
+    """raises: a cutting node whose cut_extents raises says what was raised, no node below it is
+    fed and a clip walk holds no result of one; the param that raised put back, a clip walk holds
+    what a fresh player holds; and raising again with those held, the node says so again and no
+    line below it is drawn."""
+    raising, below = BY_NAME["raising"], tuple(nid for nid, *_ in BELOW)
+    folder = Path(SCRATCH) / "raises"
+    folder.mkdir()
+    doc = D.Document(video=clip(folder / "v.avi", CHECKED))
+    doc.add_node(D.VIDEO_TOOL)
+    for nid, tool, src, into in (("gray", "gray", D.VIDEO_TOOL, None), ("gate", "reduce", "gray", None), ("cutn", "raising", "gray", None),
+                                 ("cutn", None, "gate", "gate"), *((n, t, "cutn" if s == LOWEST else s, None) for n, t, s in BELOW)):
+        if tool is not None:
+            doc.add_node(tool, (0.0, 100.0 * len(doc.nodes)), None, nid)
+        doc.connect(src, nid, *([into] if into else []))
+    doc.node("gate").band = (100.0, 255.0)
+    D.save(doc, folder / "ok.json")
+    doc.node("cutn").params["raises"] = True
+    D.save(doc, folder / "doc.json")
+
+    def refused(win, when):
+        said = [f"{when}: the cutting node says {win.graph.standing('cutn')!r}"] * (raising.SAID not in win.graph.standing("cutn"))
+        said += [f"{when}: {nid} is fed" for nid in below if win.graph.entry(nid).fed]
+        return said + [f"{when}: a line of {nid} is drawn" for nid in below if nid in win.plot.lines and win.plot.lines[nid].pieces]
+
+    win = player(folder)
+    settled(win)
+    win._toggle_clip()
+    settled(win)
+    said = refused(win, "opened raising") + [f"opened raising: {k} is held" for k in holds(win) if k[0] in below]
+    win.doc.node("cutn").params["raises"] = False
+    win._params_changed("cutn")
+    walked_again(win)
+    fresh = window.PlayerWindow(str(folder / "ok.json"), "t", TOOLS)
+    if fresh.playing:
+        fresh.toggle_play()
+    turned(fresh)
+    fresh._toggle_clip()
+    settled(fresh)
+    want = holds(fresh)
+    said += [f"no longer raising: a fresh player holds results of {sorted({k[0] for k in want})} alone"] * (not set(below) <= {k[0] for k in want})
+    said += [f"no longer raising: {d}" for d in apart(want, holds(win))]
+    win.doc.node("cutn").params["raises"] = True
+    win._params_changed("cutn")
+    settled(win)
+    return said + refused(win, "raising again")
 
 
 TOOL = sys.monitoring.COVERAGE_ID
@@ -438,6 +541,15 @@ def walked(cuts, callers=False):
     return steps, sum(run.cut is not None for run in win.runs), prof, win
 
 
+def param_edited(win):
+    """(the steps of the player and the tools over a param edited below the cuts before the worker
+    has a turn, those until everything it made stale is walked again)."""
+    def edit():
+        win.doc.node("smooth").params["reach"] += 2
+        win._params_changed("smooth")
+    return sum(stepped(edit).values()), sum(stepped(lambda: walked_again(win)).values())
+
+
 def window_moved(win):
     """The steps of the player and the tools over the window moved to the middle of the clip and turned to its end."""
     return sum(stepped(lambda: (win.set_window(win.count // 2, win.window_[1], by=HAND), settled(win))).values())
@@ -456,15 +568,21 @@ if LARGE:
                   if n >= SMALL and f in large and large[f] / LARGE > GROWS * n / SMALL)
     for ratio, at_large, at_small, f in grew[::-1][:SHOWN]:
         print(f"  grows {ratio:5.1f}x  {at_small:9.1f} -> {at_large:9.1f} steps a cut  {f}")
-    failed = bool(grew) or moved_grew or (held_small, held_large) != (SMALL * (1 + NESTED), LARGE * (1 + NESTED))
+    (once_small, after_small), (once_large, after_large) = param_edited(win_small), param_edited(win_large)
+    once_grew, after_grew = once_large > GROWS * once_small, after_large / LARGE > GROWS * after_small / SMALL
+    print(f"a param edited below the cuts: at once {once_small} steps with {SMALL} cuts held and {once_large} with {LARGE} ({once_large / once_small:.2f}x), "
+          f"until walked again {after_small / SMALL:.0f} steps a cut and {after_large / LARGE:.0f} ({(after_large / LARGE) / (after_small / SMALL):.2f}x)")
+    failed = bool(grew) or moved_grew or once_grew or after_grew or (held_small, held_large) != (SMALL * (1 + NESTED), LARGE * (1 + NESTED))
     if (held_small, held_large) != (SMALL * (1 + NESTED), LARGE * (1 + NESTED)):
         print("O7 is not shown: the cuts were not all walked and held")
     else:
-        print(f"O7 {'fails' if grew or moved_grew else 'holds'}: {len(grew)} functions' steps a cut grew past {GROWS}x from {SMALL} cuts to {LARGE}, "
-              f"and a window moved {'grew' if moved_grew else 'did not grow'} past {GROWS}x ({moved_large / moved_small:.2f}x)")
+        print(f"O7 {'fails' if grew or moved_grew or once_grew or after_grew else 'holds'}: {len(grew)} functions' steps a cut grew past {GROWS}x from {SMALL} cuts to {LARGE}, "
+              f"a window moved {'grew' if moved_grew else 'did not grow'} past {GROWS}x ({moved_large / moved_small:.2f}x), "
+              f"a param edited {'grew' if once_grew else 'did not grow'} at once and its steps a cut {'grew' if after_grew else 'did not grow'} until walked again")
     if prof:
         pstats.Stats(prof, stream=sys.stdout).strip_dirs().print_callers(os.environ["MINIATURE_WHY"])
-for oracle, check in (("O8", bare_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", checkpoint_travels), ("O14", other_code)):
+for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", checkpoint_travels),
+                      ("O14", other_code), ("raises", a_cutter_raises)):
     try:
         said = check()
     except Exception as e:

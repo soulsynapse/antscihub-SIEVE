@@ -18,6 +18,7 @@ import os
 import re
 
 from sieve_player.decoder import footage_print
+from sieve_player.replacing import replace_retried
 
 PARAMS = {"beside footage": {"default": True, "kind": "bool", "changes result": False}}
 FILTER = "CSV (*.csv);;All (*)"
@@ -64,7 +65,7 @@ def replace(path, text):
                 f.write(text)
             else:
                 f.writelines(text)
-        os.replace(part, path)
+        replace_retried(part, path)
     except OSError:
         if os.path.exists(part):
             os.remove(part)

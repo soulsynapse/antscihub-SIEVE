@@ -1533,6 +1533,8 @@ class PlayerWindow(QMainWindow):
             try:
                 self._file.write([])
             except OSError as e:
+                self._unwritten = True
+                self._hold.start()
                 self.timeline.controls.progress.setText(f"could not write {os.path.basename(self._file.path)}: {e}")
         self._recut()
         self._ask_window(by=HAND)

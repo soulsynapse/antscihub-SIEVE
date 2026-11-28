@@ -5,7 +5,7 @@ stepped over. The file is the stamp and then a record a run, and File pickles a 
 often it writes. Runs is the runs held and which of them a range is served from, a node at a time,
 told the chain as a Chain, and a node's values in a cut listed as a Listed; `marked` is the nodes
 whose held results were made under other code than lies on disk. Imports nothing of sieve_player
-but cut; the window says when a run is held and written, and what the chain now is."""
+but cut and replacing; the window says when a run is held and written, and what the chain now is."""
 import os
 import pickle
 from typing import NamedTuple
@@ -13,6 +13,7 @@ from typing import NamedTuple
 import numpy as np
 
 from .cut import read, reading
+from .replacing import replace_retried
 
 EXT = ".checkpoint"
 VERSION = 10
@@ -172,7 +173,7 @@ class File:
                                     raise OSError(f"{self.path} ends inside a record it had")
                     at = _dump(f, new)
                     end = f.tell()
-                os.replace(part, self.path)      # the old file is closed by here: an open reader refuses the replace on Windows
+                replace_retried(part, self.path)      # the old file is closed by here: an open reader refuses the replace on Windows
             finally:
                 if os.path.exists(part):
                     os.remove(part)

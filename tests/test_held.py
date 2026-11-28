@@ -1,13 +1,17 @@
 """What a later session reads back of the held file and what it refuses, that a write's cost is
 the runs the file has not had, which run a range is served from and which goes at the limit, and
-which nodes are said stale by the code their held results were made under, and what a player's
-save leaves in the checkpoint and its Let Go leaves held."""
+which nodes are said stale by the code their held results were made under, what a replace refused
+leaves of the file, and what a player's save leaves in the checkpoint and its Let Go leaves held,
+under `period` and under a tool that cuts by no part of a result."""
 import os
 import pickle
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
-from sieve_player import cut, held, theme
+from sieve_player import cut, held, replacing, theme
 
 
 def test_a_held_file_reads_back_by_the_form_of_its_records_alone_and_is_let_go_by_a_write_of_no_runs(tmp_path):
@@ -47,7 +51,7 @@ def test_a_held_file_reads_back_by_the_form_of_its_records_alone_and_is_let_go_b
     assert read() == [] and held.File(str(tmp_path / "absent")).load() == []
 
 
-def test_a_run_is_pickled_once_however_the_file_is_written_after(tmp_path):
+def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_refused_leaves_the_file_as_it_was(tmp_path, monkeypatch):
     file = held.File(str(tmp_path / "doc.json.series"))
     tables = np.empty(3, object)
     tables[:] = [np.zeros(n, [("id", "<i4")]) for n in (2, 0, 1)]
@@ -73,6 +77,20 @@ def test_a_run_is_pickled_once_however_the_file_is_written_after(tmp_path):
     kept = back.load()
     back.write([*kept, d])
     assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30]
+    was, tries = Path(file.path).read_bytes(), []
+
+    def refused(part, path):
+        tries.append(path)
+        raise PermissionError(13, "Access is denied")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(replacing, "WAITS", (0, 0))
+        patched.setattr(os, "replace", refused)
+        with pytest.raises(PermissionError):
+            back.write(kept)                                # d let go: the file made again, its replace refused after every wait
+    assert len(tries) == 3 and Path(file.path).read_bytes() == was and not os.path.exists(f"{file.path}.part") and not back.has(kept)
+    back.write(kept)
+    assert [s for s, *_ in held.File(file.path).load()] == [0, 20]
 
 
 def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge_has_a_colour_for_no_other():
@@ -188,7 +206,8 @@ def test_a_gate_inside_a_cut_in_time_is_answered_by_the_windows_walk_of_that_cut
     assert window_gate_result({"gate": r}, 4, shown, "gate", "k", root) == (r, (4, 7))
 
 
-def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_go_leaves_none_held(tmp_path, monkeypatch):
+@pytest.mark.parametrize("cuts_with", ("period", "padded"))
+def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
     import cv2
     from PySide6.QtWidgets import QApplication
 
@@ -204,9 +223,17 @@ def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_g
     for r in range(48):         # four bright rows of every eight: the gate's band cuts six periods
         wr.write(np.full((48, 64, 3), 200 if r % 8 < 4 else 20, np.uint8))
     wr.release()
+    def padded_extents(params, result, count):     # each run of rows the gate keeps and three rows either side: cuts that overlap, of a tool that cuts by no part of a result
+        g = np.concatenate([[False], result["gate"], [False]])
+        edges = np.flatnonzero(g[1:] != g[:-1])
+        return [{"rows": (max(0, int(a) - 3), min(count, int(b) + 3))} for a, b in zip(edges[::2], edges[1::2])]
+
+    padded = SimpleNamespace(SIEVE_TOOL=True, NAME="padded", KIND="frame", EXPECTS=period.EXPECTS, PRODUCES="same", PARAMS={},
+                             CUT_BY=period.CUT_BY, cut_extents=padded_extents, reach_in_rows=lambda params: (0, 0), __name__="padded")
+    cuts = {"period": [(a, a + 4) for a in range(0, 48, 8)], "padded": [(max(0, a - 3), min(48, a + 7)) for a in range(0, 48, 8)]}[cuts_with]
     doc = D.Document(video=str(tmp_path / "v.avi"))
     doc.add_node(D.VIDEO_TOOL)
-    for nid, tool, src, into in (("gray", "gray", D.VIDEO_TOOL, ()), ("gate", "reduce", "gray", ()), ("period", "period", "gray", ()),
+    for nid, tool, src, into in (("gray", "gray", D.VIDEO_TOOL, ()), ("gate", "reduce", "gray", ()), ("period", cuts_with, "gray", ()),
                                  ("period", None, "gate", ("gate",)), ("below", "reduce", "period", ())):
         if tool:
             doc.add_node(tool, (0.0, 100.0 * len(doc.nodes)), None, nid)
@@ -214,7 +241,7 @@ def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_g
     doc.node("gate").band = (100.0, 255.0)
     path = str(tmp_path / "doc.json")
     D.save(doc, path)
-    win = window.PlayerWindow(path, "t", [gray, reduce, period])
+    win = window.PlayerWindow(path, "t", [gray, reduce, period, padded])
     if win.playing:
         win.toggle_play()
 
@@ -242,9 +269,20 @@ def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_g
     turned()
     win._toggle_clip()
     turned()
-    assert len(win.runs) == 7 and len(win.window_runs) == 1
+    assert sorted(r.cut for r in win.runs if r.cut) == cuts and len(win.runs) == 7 and len(win.window_runs) == 1
     assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 1, 7)     # a run left out while it served nothing is written once it serves again
-    win.let_go()
-    assert not len(win.runs) and not len(win.window_runs) and held.File(held.path_for(path)).load() == []
-    assert all(c.provisional for c in win.graph.snapshot().entries["period"].cuts)       # cut by no run that is gone
+
+    def refused(part, path):
+        raise PermissionError(13, "Access is denied")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(replacing, "WAITS", ())
+        patched.setattr(os, "replace", refused)
+        win.let_go()
+    assert not len(win.runs) and not len(win.window_runs) and len(held.File(held.path_for(path)).load()) == 7
+    win._write_held(wait=True)                              # the write of no runs that was refused is made again with the next
+    assert held.File(held.path_for(path)).load() == []
+    turned()
+    left = win.graph.snapshot().entries["period"]         # cut by no run that is gone: by the window's walk where the tool cuts by a part, and else not at all
+    assert (left.cuts and all(c.provisional for c in left.cuts)) if cuts_with == "period" else (left.cuts == () and "waits" in left.standing)
     win.close()

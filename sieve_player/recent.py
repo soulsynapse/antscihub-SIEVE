@@ -7,6 +7,8 @@ import os
 import tempfile
 import time
 
+from .replacing import replace_retried
+
 
 def app_folder():
     """Where the player keeps what outlives a launch: SIEVE under LOCALAPPDATA, else under the temp folder."""
@@ -54,7 +56,7 @@ def note(file, path):
         os.makedirs(os.path.dirname(file), exist_ok=True)
         with open(part, "w", encoding="utf-8", newline="\n") as f:
             f.write("".join(f"{when:.0f}\t{p}\n" if when is not None else f"{p}\n" for p, when in kept))
-        os.replace(part, file)
+        replace_retried(part, file)
     except OSError:
         pass
 
@@ -100,6 +102,6 @@ def keep_view(file, path, selection, window):
         os.makedirs(os.path.dirname(file), exist_ok=True)
         with open(part, "w", encoding="utf-8", newline="\n") as f:
             json.dump(views, f, indent=1)
-        os.replace(part, file)
+        replace_retried(part, file)
     except OSError:
         pass

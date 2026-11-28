@@ -343,16 +343,19 @@ def test_rewire_during_walk():
     g = Graph(doc, Dec(), tools)
     errors = []
 
+    walking = threading.Event()
+
     def walk():
         try:
             for r in range(300):
                 g.compute("slow", r % 10)
+                walking.set()
         except Exception as e:
             errors.append(e)
 
     t = threading.Thread(target=walk)
     t.start()
-    time.sleep(0.02)
+    walking.wait(30)
     doc.connect("gray", "slow")
     g.sync()
     t.join()
@@ -456,18 +459,27 @@ def test_walk_row_is_the_walked_node_through_the_heads_fold():
     assert not p.chain and p.unrun == ["head"] and p.walk == p.shown and (g.walk_row(3) == g.compute(p.shown, 3)).all()
 
 
-def test_probe_emits_once_per_run_exclusive_of_what_the_run_reads():
-    """gray and add each wait; add reads gray. The figure add gets is its own wait, not the pair's."""
-    slow_gray = tool("gray", "bgr", "gray", lambda f, p: (time.sleep(0.01), f[..., 0])[1])
-    slow_add = tool("add", fn=lambda f, p: (time.sleep(0.01), f + 1)[1])
+def test_probe_emits_once_per_run_exclusive_of_what_the_run_reads(monkeypatch):
+    """gray and add each take time on the probe's clocks, handed in; add reads gray. The figures
+    add gets are its own, not the pair's, and its reads began inside it."""
+    wall, cpu = [0.0], [0.0]
+    monkeypatch.setattr("sieve_player.stream.time", Tool(perf_counter=lambda: wall[0], thread_time=lambda: cpu[0]))
+
+    def took(wall_ms, cpu_ms):
+        wall[0] += wall_ms / 1000
+        cpu[0] += cpu_ms / 1000
+
+    slow_gray = tool("gray", "bgr", "gray", lambda f, p: (took(10, 0), f[..., 0])[1])
+    slow_add = tool("add", fn=lambda f, p: (took(20, 4), f + 1)[1])
     g = Graph(D.from_tools([slow_gray, slow_add]), Dec(), {t.NAME: t for t in (slow_gray, slow_add)})
     events = []
     g.on_event = events.append
     for r in range(3):
         g.compute("add", r)
     assert sorted((ev.node, ev.row) for ev in events) == sorted((n, r) for n in ("video", "gray", "add") for r in range(3))
-    ms = {ev.node: ev.ms for ev in events if ev.row == 0}
-    assert ms["add"] < ms["gray"] + ms["add"] and ms["add"] < 15
+    first = {ev.node: ev for ev in events if ev.row == 0}
+    assert [(round(first[n].ms), round(first[n].cpu_ms)) for n in ("gray", "add")] == [(10, 0), (20, 4)]
+    assert first["video"].t >= first["add"].t and first["gray"].t >= first["add"].t
     assert {(ev.kind, ev.bytes) for ev in events if ev.node == "add"} == {("run", 4 * 6)} and events[0].key == g.key("video")
     g.compute("add", 0)
     g.compute("video", 0)
@@ -498,18 +510,18 @@ def test_an_event_is_read_by_name_and_refused_short():
 
 
 def test_events_carry_start_thread_and_cpu_so_a_reader_sees_overlap_and_waiting():
-    """Two threads each run a tool that sleeps; the events' starts and durations alone show the
-    runs overlapped, the thread names say which was whose, and a sleep is wall time with no CPU."""
-    nap = tool("add", fn=lambda f, p: (time.sleep(0.03), f + 1)[1])
+    """Two threads each run a tool that waits for the other to be in it; the events' starts and
+    durations alone show the runs overlapped, and the thread names say which was whose."""
+    both = threading.Barrier(2, timeout=30)
+    nap = tool("add", fn=lambda f, p: (both.wait(), f + 1)[1])
     g = Graph(D.from_tools([gray, nap]), Dec(), {**TOOLS, "add": nap})
     events = []
+    [g.compute("gray", r) for r in range(2)]        # what each run reads is held, so its ms is the whole of it
     g.on_event = events.append
     ts = [threading.Thread(target=g.compute, args=("add", r), name=f"t{r}") for r in range(2)]
     [t.start() for t in ts], [t.join() for t in ts]
     a, b = sorted((ev for ev in events if ev.node == "add"), key=lambda ev: ev.t)
     assert {a.thread, b.thread} == {"t0", "t1"} and b.t < a.t + a.ms / 1000       # b began before a ended
-    assert a.cpu_ms < a.ms / 3 and 25 < a.ms < 100
-    assert all(ev.t >= a.t for ev in events if ev.thread == a.thread and ev.node != "add")   # its reads started inside it, not before
 
 
 def test_events_say_whether_they_served_the_scrub_or_the_walk():
@@ -518,7 +530,16 @@ def test_events_say_whether_they_served_the_scrub_or_the_walk():
     from PySide6.QtWidgets import QApplication
     from sieve_player.worker import Worker
     QApplication.instance() or QApplication([])
-    slow = tool("add", fn=lambda f, p: (time.sleep(0.005), f + 1)[1])
+    ran, mid_walk, asked = [], threading.Event(), threading.Event()
+
+    def held_at_the_third(f, p):        # the walk waits in its third run until the row is asked for
+        ran.append(1)
+        if len(ran) == 3:
+            mid_walk.set()
+            asked.wait(30)
+        return f + 1
+
+    slow = tool("add", fn=held_at_the_third)
     g = Graph(D.from_tools([gray, slow]), Dec(), {**TOOLS, "add": slow})
     events = []
     g.on_event = events.append
@@ -526,8 +547,9 @@ def test_events_say_whether_they_served_the_scrub_or_the_walk():
     w = Worker(g)
     w.set_window(0, 10)
     w.start()
-    time.sleep(0.015)
+    mid_walk.wait(30)
     w.request_row(7)
+    asked.set()
     for _ in range(500):
         if any(ev.node == "add" and ev.row == 9 for ev in events):
             break

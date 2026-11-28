@@ -217,6 +217,7 @@ def test_the_memo_lets_go_of_the_rows_held_last_whatever_was_read_since():
     assert all(g.peek(row, "add") is not None for row in range(4)) and g.peek(28, "gray") is not None
     g = Graph(doc, dec, TOOLS, memo_bytes=100)         # nor do the walk's own: the row before the walk's outlives a row held
     g.holds(0, 4)
+    g.looks_at(0)
     for row in range(30):
         g.walk_row(row)
     assert g.peek(28, "add") is not None and g.peek(0, "add") is None
@@ -469,7 +470,7 @@ def test_probe_emits_once_per_run_exclusive_of_what_the_run_reads(monkeypatch):
         wall[0] += wall_ms / 1000
         cpu[0] += cpu_ms / 1000
 
-    slow_gray = tool("gray", "bgr", "gray", lambda f, p: (took(10, 0), f[..., 0])[1])
+    slow_gray = tool("gray", "bgr", "gray", lambda f, p: (took(10, 3), f[..., 0])[1])
     slow_add = tool("add", fn=lambda f, p: (took(20, 4), f + 1)[1])
     g = Graph(D.from_tools([slow_gray, slow_add]), Dec(), {t.NAME: t for t in (slow_gray, slow_add)})
     events = []
@@ -478,7 +479,7 @@ def test_probe_emits_once_per_run_exclusive_of_what_the_run_reads(monkeypatch):
         g.compute("add", r)
     assert sorted((ev.node, ev.row) for ev in events) == sorted((n, r) for n in ("video", "gray", "add") for r in range(3))
     first = {ev.node: ev for ev in events if ev.row == 0}
-    assert [(round(first[n].ms), round(first[n].cpu_ms)) for n in ("gray", "add")] == [(10, 0), (20, 4)]
+    assert [(round(first[n].ms), round(first[n].cpu_ms)) for n in ("gray", "add")] == [(10, 3), (20, 4)]
     assert first["video"].t >= first["add"].t and first["gray"].t >= first["add"].t
     assert {(ev.kind, ev.bytes) for ev in events if ev.node == "add"} == {("run", 4 * 6)} and events[0].key == g.key("video")
     g.compute("add", 0)
@@ -559,6 +560,7 @@ def test_events_say_whether_they_served_the_scrub_or_the_walk():
     assert (0, None) in served and (7, "scrub") in served and (9, "walk") in served
     assert [(ev.row, ev.length) for ev in events if ev.kind == "progress"] == [(i, 10) for i in range(1, 11)]
     assert {ev.thread for ev in events if ev.serves} == {"worker"}
+    assert all(ev.serves is None and ev.lane is None for ev in events if ev.kind in ("rest", "wake"))
 
 
 def test_stats_counts_everything_over_a_short_walk(tmp_path):
@@ -611,7 +613,7 @@ def test_a_density_is_folded_once_under_the_node_and_memoized_beside_its_plane()
     assert counts.shape == (256,) and counts.sum() == 4 * 6
     folds = [ev for ev in seen if ev.kind == "fold"]
     assert [(ev.node, ev.row) for ev in folds] == [("gray", 3)] and folds[0].bytes == counts.nbytes
-    assert folds[0].key != g.key("gray") and folds[0].ms >= 0
+    assert folds[0].key != g.key("gray")
     seen.clear()
     assert (g.density("gray", 3) == counts).all() and seen == []           # held: no run, no fold
     assert g.density("video", 3) is None and g.density("nowhere", 3) is None and seen == []
@@ -712,6 +714,7 @@ def test_the_clip_walk_runs_behind_the_window_and_a_frame_change_drops_it():
             break
         time.sleep(0.01)
     assert clips[-1][0]["head"]["signal"].tolist() == [r + 1 + 5 for r in range(10)]
+    assert windows[-1][0]["head"]["signal"].tolist() == [r + 1 + 5 for r in range(4, 7)]    # emitted before the clip's, in its turn
     w.invalidate()
     for _ in range(500):
         QApplication.processEvents()
@@ -773,6 +776,7 @@ def test_the_window_and_the_clip_are_one_walk_over_two_ranges():
             g.serving(serves, job.name)
             act()
 
+    g.halt = False                             # the stop above set it, and a row the memo lacked would be cancelled
     w, led = Worker(g, every=3), Ledger()      # its turns taken here: a range closed short says so, and its record is closed
     g.on_event = led.event
     stopped = []

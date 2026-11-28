@@ -1,7 +1,7 @@
 """The dump: what a recorder derives, derived from the file and not from memory."""
 import json
-import time
 from collections import Counter
+from types import SimpleNamespace
 
 from sieve_player import document as D
 from sieve_player.graph import Graph
@@ -112,25 +112,23 @@ def test_a_dump_cut_mid_line_reads_to_the_line_before(tmp_path):
     assert cut == whole[:-1] and cut_samples == samples
 
 
-def test_the_window_samples_how_late_its_timer_fired_while_a_dump_is_attached(tmp_path):
+def test_the_window_samples_how_late_its_timer_fired_while_a_dump_is_attached(tmp_path, monkeypatch):
+    """The timer's firings are made here at times handed in: on time, early, and 250 ms after it was due."""
     from PySide6.QtWidgets import QApplication
     from sieve_player.window import Lateness
-    app = QApplication.instance() or QApplication([])
+    QApplication.instance() or QApplication([])
+    now = [0.0]
+    monkeypatch.setattr("sieve_player.window.time", SimpleNamespace(perf_counter=lambda: now[0]))
     g = Graph(D.from_tools([gray, add]), Dec(), TOOLS)
     dump = Dump(g, tmp_path / "d.jsonl")
     late = Lateness(dump.sample, interval_ms=20)
-    end = time.perf_counter() + 0.1
-    while time.perf_counter() < end:
-        app.processEvents()
-    time.sleep(0.25)                                            # the GUI thread blocked
-    end = time.perf_counter() + 0.1
-    while time.perf_counter() < end:
-        app.processEvents()
     late.stop()
+    for at in (1.0, 1.02, 1.03, 1.3):
+        now[0] = at
+        late._fired()
     dump.close()
     _, _, samples = read_dump(dump.path)
-    lates = [s["value"] for s in samples if s["sample"] == "late"]
-    assert len(lates) > 3 and max(lates) >= 230 and min(lates) < 230
+    assert [(round(s["value"]), s["t"]) for s in samples if s["sample"] == "late"] == [(0, 1.02), (0, 1.03), (250, 1.3)]
 
 
 def test_the_window_attaches_a_ledger_that_holds_the_gui_threads_slots_and_paints(tmp_path):

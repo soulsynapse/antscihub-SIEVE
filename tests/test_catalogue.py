@@ -1,7 +1,7 @@
 """The catalogue: each class read off a view, each simulation surfacing its class alone, the log and an entry's text."""
 import json
-import time
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -269,8 +269,10 @@ def test_a_bucket_under_a_span_still_out_is_not_judged():
     assert list(often.view().found.entries) == [("late", "node", "x")] and once.view().found.entries == often.view().found.entries
 
 
-def test_a_changed_param_between_two_walks_is_compared_with_nothing():
-    slow = tool("slow", fn=lambda f, p: (time.sleep(p["k"] / 1000), f)[1])
+def test_a_changed_param_between_two_walks_is_compared_with_nothing(monkeypatch):
+    wall = [0.0]
+    monkeypatch.setattr("sieve_player.stream.time", SimpleNamespace(perf_counter=lambda: wall[0], thread_time=lambda: 0.0))
+    slow = tool("slow", fn=lambda f, p: (wall.__setitem__(0, wall[0] + p["k"] / 1000), f)[1])      # its k ms pass on the probe's clock, handed in
     doc = D.from_tools([gray, slow])
     g = Graph(doc, Dec(), {**TOOLS, "slow": slow})
     led = Ledger()

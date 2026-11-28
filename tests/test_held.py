@@ -1,6 +1,7 @@
 """What a later session reads back of the held file and what it refuses, that a write's cost is
 the runs the file has not had, which run a range is served from and which goes at the limit, and
-which nodes are said stale by the code their held results were made under."""
+which nodes are said stale by the code their held results were made under, and what a player's
+save leaves in the checkpoint and its Let Go leaves held."""
 import os
 import pickle
 
@@ -185,3 +186,65 @@ def test_a_gate_inside_a_cut_in_time_is_answered_by_the_windows_walk_of_that_cut
     assert window_gate_result({}, 0, shown, "gate", "other", a) is None
     assert window_gate_result({"gate": r}, 0, shown, "gate", "k", b) is None
     assert window_gate_result({"gate": r}, 4, shown, "gate", "k", root) == (r, (4, 7))
+
+
+def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_go_leaves_none_held(tmp_path, monkeypatch):
+    import cv2
+    from PySide6.QtWidgets import QApplication
+
+    from sieve_player import document as D
+    from sieve_player import window
+    from sieve_player.worker import Worker
+    from tools import gray, period, reduce
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(Worker, "start", lambda self, *a: None)     # its turns are taken here
+    monkeypatch.setattr(window, "TELL", 0.0)
+    wr = cv2.VideoWriter(str(tmp_path / "v.avi"), cv2.VideoWriter_fourcc(*"MJPG"), 30, (64, 48))
+    for r in range(48):         # four bright rows of every eight: the gate's band cuts six periods
+        wr.write(np.full((48, 64, 3), 200 if r % 8 < 4 else 20, np.uint8))
+    wr.release()
+    doc = D.Document(video=str(tmp_path / "v.avi"))
+    doc.add_node(D.VIDEO_TOOL)
+    for nid, tool, src, into in (("gray", "gray", D.VIDEO_TOOL, ()), ("gate", "reduce", "gray", ()), ("period", "period", "gray", ()),
+                                 ("period", None, "gate", ("gate",)), ("below", "reduce", "period", ())):
+        if tool:
+            doc.add_node(tool, (0.0, 100.0 * len(doc.nodes)), None, nid)
+        doc.connect(src, nid, *into)
+    doc.node("gate").band = (100.0, 255.0)
+    path = str(tmp_path / "doc.json")
+    D.save(doc, path)
+    win = window.PlayerWindow(path, "t", [gray, reduce, period])
+    if win.playing:
+        win.toggle_play()
+
+    def turned():
+        for _ in range(4):      # a run held makes cuts, whose runs held may make more
+            while True:
+                with win.worker._cv:
+                    turn = win.worker._turn()
+                if turn is None and win._whole_due.isActive():
+                    win._show_held_whole()
+                elif turn is None:
+                    break
+                else:
+                    for job, act in turn[1]:
+                        win.graph.serving(turn[0], job.name)
+                        act()
+            app.processEvents()
+
+    def saved_with(method):
+        win.doc.node("below").params["method"] = method
+        win._params_changed("below")
+        assert win.save_document()
+        return len(held.File(held.path_for(path)).load())
+
+    turned()
+    win._toggle_clip()
+    turned()
+    assert len(win.runs) == 7 and len(win.window_runs) == 1
+    assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 1, 7)     # a run left out while it served nothing is written once it serves again
+    win.let_go()
+    assert not len(win.runs) and not len(win.window_runs) and held.File(held.path_for(path)).load() == []
+    assert all(c.provisional for c in win.graph.snapshot().entries["period"].cuts)       # cut by no run that is gone
+    win.close()

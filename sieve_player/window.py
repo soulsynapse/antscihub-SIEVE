@@ -492,6 +492,7 @@ class PlayerWindow(QMainWindow):
         self.clip_results = {}                    # the same over the clip walk's rows, from row 0; {} when there are none
         self._periods_drawn = {}                  # node to the list of its cuts in time the strip was last handed
         self._lacking_of, self._lacking = None, {}  # a plan, and its `lacking` less every cut a run was held of since
+        self._as_of = None                        # (what _held_as_of answered, what it answered it of)
         self.window_periods = {}                  # what the window shows of each cut in time it overlaps, as heldwalks.window_periods has it
         self._moved_in_periods = set()            # nodes whose result the window walked of a cut in time since the cuts were last made of them; a plan is asked once a pass, each costing every cut
         self._clip_asked = False                  # a clip walk was asked for and has not finished or been stopped
@@ -1143,7 +1144,7 @@ class PlayerWindow(QMainWindow):
         decoder_module.STORE = store.folder
         decoder_module.read_frame_times_ahead(path, lambda rows, path=str(path): self.framesCounted.emit(path, rows))     # the first seek would wait on it: docs/findings/2026-11-15-a-file-whose-times-do-not-count-its-rows.md
         self.stream = Emitter()
-        self.graph = Graph(self.doc, decoder, self.tools, stream=self.stream, cut_result=self._cut_result, memo_bytes=budget.here()["memo"])
+        self.graph = Graph(self.doc, decoder, self.tools, stream=self.stream, cut_result=self._cut_result, held_as_of=self._held_as_of, memo_bytes=budget.here()["memo"])
         # the one line a report of this video's run needs beside the log's tracebacks
         print(f"SIEVE {time.strftime('%H:%M:%S')}: opened {path}: {decoder.width}x{decoder.height} at {decoder.fps:.3f} fps, "
               f"{decoder.count} rows claimed, luma plane {'read' if decoder.luma else 'converted'}; "
@@ -1820,7 +1821,7 @@ class PlayerWindow(QMainWindow):
         `of_clip` is a clip walk's. The cuts are made again only where a run that went or came has
         a result some cutting node is cut by, and that node's cuts could be others for it: no other
         run moves a cut."""
-        was = set(self.runs)
+        was, as_of = set(self.runs), self._held_as_of()
         wired = [self.doc.source(n.id, by[0]) for n in self.doc.nodes if (by := registry.cut_by(self.tools.get(n.tool)))]
         if moved := self.runs.hold(start, rows, results, chain or self._chain(), cut, worth=self._chain(self._walked_nodes()), walked=walked,
                                    cut_by={w.src: self._key(w.src) for w in wired if w}, serves_nothing=self._of_no_cut()):
@@ -1830,6 +1831,8 @@ class PlayerWindow(QMainWindow):
             self._show_held(moved, changed)
             if self._could_cut_anew(changed, was):
                 self._recut(resume=of_clip)
+            else:
+                self._as_of = (as_of, self._held_now())      # no cut is another for these runs: what the plan kept of the held results stands
 
     def _of_no_cut(self):
         """Answers of a held run whether it was walked inside a cut in time that no node it has a
@@ -1877,6 +1880,18 @@ class PlayerWindow(QMainWindow):
         if seen := window_gate_result(self.results, self.result_start, self.window_periods, w.src, key, within):
             return Provisional(*seen, got)
         return got
+
+    def _held_as_of(self):
+        """plan.plan's `held_as_of`: one object while the held runs _cut_result answers of and the
+        footage's rows are what they were, and another once they are not."""
+        now = self._held_now()
+        was = self._as_of
+        if was is None or was[1][0] is not now[0] or was[1][1:] != now[1:]:
+            self._as_of = was = (object(), now)
+        return was[0]
+
+    def _held_now(self):
+        return self.runs.all, len(self.runs.all), self.count       # the runs' list is added to in place and is otherwise another list
 
     def _cut_again(self, results):
         """The window walked `results`: where one is of a node whose result a cutting node waits on or

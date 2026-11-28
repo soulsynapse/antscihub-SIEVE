@@ -161,6 +161,9 @@ How it is built, each a thing found while planning it:
   best effort, where the rows given may be a clip walk's and the line the clip's.
 - The registry's types are unchecked for a set of periods as a value, a gate of two inputs, a
   matrix of time by scale.
+- A cutting node under another that waits, or is cut by what the window walked, is asked
+  `cut_result` of every cut above it at each plan: what a plan keeps of the held results
+  (`plan`'s `held_as_of`) is of a node cut by held results alone. Nothing measures it.
 - No check asks: O5, the budget on a weak machine; a tool of unbounded reach below a cut; a
   checkpoint deleted or footage replaced before a reopen; periods of a file that overlap.
 
@@ -178,10 +181,6 @@ How it is built, each a thing found while planning it:
   Tracker write knobs); a provisional cut is its preview.
 - Whether a cutter of two gates is wanted: `registry.cut_by` answers a tool's first CUT_BY input
   and no other.
-- A param edited at once under a `period` below a `period` costs more the more cuts are held, each
-  plan asking `cut_result` of every outer cut; the miniature's O7 fails of it under `nested`.
-  Fewer asks would close it only by a held answer kept across syncs and let go wherever a run or
-  the window's walk moves.
 - Whether a reopen's one pass over every cut held, and the decoder's packet times read on the
   first walk, are defects.
 

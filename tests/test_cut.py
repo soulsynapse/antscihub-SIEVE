@@ -130,6 +130,15 @@ def test_a_tool_cuts_by_its_declaration_alone_and_a_tool_below_two_cuts_is_told_
     sig.reach_in_rows = lambda params: (0, 1)       # a gate that reads the row after: its last row over a part read a row the part has not
     assert [c.cut_off for c in seen(Provisional([(0, 2), (3, 5)], (3, 9))).entries["below"].cuts] == [True, True]
     sig.reach_in_rows = reach
+    doc.add_node("gated", (0, 0), None, "inner")        # a cutter under a cutter is asked of every cut above it, and of none again while what is held is as it was
+    doc.connect("below", "inner")
+    doc.connect("under", "inner", "gate")
+    answers, asked, kept, as_of = {None: [(3, 5), (6, 8)], (3, 5): [(0, 1)], (6, 8): [(0, 1)]}, [], {}, object()     # a result is over its cut's own rows
+    again = lambda as_of: plan(doc, tools, "base", cut_result=lambda nid, key, within: asked.append(nid) or answers[within.extent.rows], footage="print",
+                               count=20, cuts_made=kept, held_as_of=as_of).entries["inner"].cuts
+    first, second, third = again(as_of), again(as_of), again(object())
+    assert [c.extent.rows for c in first] == [(3, 4), (6, 7)] and first is second is third and [asked.count(n) for n in ("gated", "inner")] == [3, 4]
+    doc.remove_node("inner")
     doc.remove_node("under")
     doc.add_node("pick")
     doc.connect("pick", "gated", "periods")

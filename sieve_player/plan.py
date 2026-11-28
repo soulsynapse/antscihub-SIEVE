@@ -168,7 +168,7 @@ def facts(p, pinned):
             "pinned": list(pinned)}
 
 
-def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=None, cuts_made=None):
+def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=None, cuts_made=None, held_as_of=None):
     """The plan for `doc` under `tools`, name to module, with `base` the video node's key,
     `footage` what the cuts' records say they are of, `base` with none, `count` the footage's rows,
     every cut's rows held short of it, None for no bound, `cut_result(nid, key, within)`
@@ -201,7 +201,9 @@ def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=N
     serves no file; both are among `unheld`. One with neither wired is refused. A tool that
     raises in `cut_extents` otherwise cuts nothing. `cuts_made` is a dict the caller keeps from one plan to the next, written here:
     a cutting node asked the same of the same cuts, served from the same files, and results makes the tuple of cuts it made, itself, so what is
-    known of a tuple of cuts by its identity stands; with none every plan makes its cuts anew. A node's reach is its tool's, the registry's `reach_of`, added a side
+    known of a tuple of cuts by its identity stands; with none every plan makes its cuts anew. `held_as_of`, where the caller hands
+    one, is the object it handed the plan before only while the held result in every answer of `cut_result` is the one it was then: a cutting
+    node cut by held results alone, asked the same of the very cuts it read then under its gate's key then, makes the cuts it made and asks nothing. A node's reach is its tool's, the registry's `reach_of`, added a side
     to the furthest of the nodes it reads, and without bound where either is; the video node and
     a node that serves its file read their own row. A node reads one piece of the plate: one
     whose inputs are of two, the plate among them, is not fed, nor is anything that reads it, and
@@ -319,6 +321,9 @@ def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=N
     def reads_node(nid, other, stack=()):
         return any(s == other or (s not in stack and reads_node(s, other, (*stack, nid))) for s in wired(nid).values() if s is not None)
 
+    def asked_of(nid, node, tool, gate):
+        return tool, json.dumps(computed(tool, node.params), sort_keys=True, default=repr), count, file_of(nid), gate is None
+
     def cuts_of(nid, stack=()):
         if nid not in made:
             made[nid] = above = reads_of(nid, stack)
@@ -334,6 +339,9 @@ def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=N
                     refused[nid] = f"fed both: {', '.join(filed)} by a file and {by[0]} by {gate}; one cuts it"
                 elif gate is not None and reads_node(gate, nid):
                     refused[nid] = f"in a cycle: {by[0]} is fed by {gate}, which reads {nid}"
+                elif (gate is not None and held_as_of is not None and (had := (cuts_made or {}).get(nid)) is not None and had[1] is above
+                      and had[4:] == (held_as_of, gate, key_of(gate, (*stack, nid))) and had[0][:5] == asked_of(nid, node, tool, gate)):
+                    made[nid] = had[3]
                 elif gate is not None and _waits(results := _all_held_or_seen(nid, above, [cut_result and cut_result(nid, key_of(gate, (*stack, nid)), r) for r in above], lacking, cut_by_a_part(tool) and None not in reach_of_node(gate))):
                     waiting[nid], made[nid] = f"{by[0]} waits on {gate}'s walk", ()
                 else:
@@ -341,11 +349,12 @@ def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=N
                         given = results if gate is not None else [cut_result(nid, None, r) if cut_result else None for r in above]
                         if any(isinstance(g, Provisional) for g in given):
                             provisional[nid] = f"{by[0]} waits on {gate}'s walk; cut provisionally over the window meanwhile"
-                        asked = (tool, json.dumps(computed(tool, node.params), sort_keys=True, default=repr), count, file_of(nid), gate is None, tuple(map(_files, above)))
+                        asked = (*asked_of(nid, node, tool, gate), tuple(map(_files, above)))
                         had = None if cuts_made is None else cuts_made.get(nid)
                         if (nid not in provisional and had is not None and had[0] == asked and had[1] == above
                                 and len(had[2]) == len(given) and all(a is b for a, b in zip(had[2], given))):
                             made[nid] = had[3]
+                            cuts_made[nid] = (*had[:4], held_as_of, gate, gate and key_of(gate, (*stack, nid)))
                             return made[nid]
                         extents = [(r, g, list(cut_extents_of(tool)(computed(tool, node.params), g.result if isinstance(g, Provisional) else g, count)))
                                    for r, g in zip(above, given) if g is not None or gate is None]
@@ -353,7 +362,7 @@ def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=N
                         reach = reach_of_node(gate) if nid in provisional else (0, 0)
                         made[nid] = tuple(_made(r, x, g, count, file, reach) for r, g, xs in extents for x in xs)
                         if nid not in provisional and cuts_made is not None:
-                            cuts_made[nid] = (asked, above, given, made[nid])
+                            cuts_made[nid] = (asked, above, given, made[nid], held_as_of, gate, gate and key_of(gate, (*stack, nid)))
                     except Exception as e:  # a tool's rule is user code: one that fails cuts nothing, and the node says what it raised
                         provisional.pop(nid, None)
                         refused[nid] = f"cuts nothing: {e}" if str(e) else f"cuts nothing: its cut_extents raised {type(e).__name__}"

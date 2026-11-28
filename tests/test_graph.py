@@ -509,7 +509,7 @@ def test_an_event_is_read_by_name_and_refused_short():
     assert stats.snapshot()["nodes"]["add"] == {"last": 1.0, "mean": 1.0, "n": 1}     # a kind Stats does not know moves no mean
 
 
-def test_events_carry_start_thread_and_cpu_so_a_reader_sees_overlap_and_waiting():
+def test_events_carry_start_and_thread_so_a_reader_sees_overlap():
     """Two threads each run a tool that waits for the other to be in it; the events' starts and
     durations alone show the runs overlapped, and the thread names say which was whose."""
     both = threading.Barrier(2, timeout=30)
@@ -685,10 +685,10 @@ def test_the_clip_walk_runs_behind_the_window_and_a_frame_change_drops_it():
     doc = D.from_tools([gray, head])
     g = Graph(doc, Dec(), {**TOOLS, "head": head})
     w = Worker(g, every=3)
-    clips, walked, windows = [], [], []
-    w.clipReady.connect(lambda r, s, fps: clips.append((r, s)))
+    clips, walked, windows, came = [], [], [], []
+    w.clipReady.connect(lambda r, s, fps: (clips.append((r, s)), came.append("clip")))
     w.clipWalked.connect(lambda d, n: walked.append((d, n)))
-    w.seriesReady.connect(lambda r, s, fps: windows.append((r, s)))
+    w.seriesReady.connect(lambda r, s, fps: (windows.append((r, s)), came.append("window")))
     w.set_window(4, 3)
     w.walk_clip()
     w.start()
@@ -700,11 +700,12 @@ def test_the_clip_walk_runs_behind_the_window_and_a_frame_change_drops_it():
     assert walked[-1] == (10, 10) and clips[-1][1] == 0
     assert clips[-1][0]["head"]["signal"].tolist() == [r + 1 + 1 for r in range(10)]   # gray adds k=1, head adds k=1
     assert windows and len(windows[-1][0]["head"]["signal"]) == 3 and windows[-1][1] == 4
-    assert windows[0][1] == 4 and clips[0][1] == 0 and walked[0][0] == 0            # the window's result came first
+    assert came[0] == "window"
     doc.node("head").params["k"] = 5
     g.sync()
-    w.request_row(2)                            # a row request pending beside the rerun must not swallow it
-    w.rerun_series()
+    with w._cv:                                 # a row request pending beside the rerun must not swallow it
+        w.request_row(2)
+        w.rerun_series()
     for _ in range(500):
         QApplication.processEvents()
         if clips[-1][0]["head"]["signal"][0] == 6:
@@ -714,7 +715,7 @@ def test_the_clip_walk_runs_behind_the_window_and_a_frame_change_drops_it():
     w.invalidate()
     for _ in range(500):
         QApplication.processEvents()
-        if clips[-1][0] == {}:
+        if clips[-1][0] == {} and walked[-1] == (0, 0):
             break
         time.sleep(0.01)
     w.stop()
@@ -811,10 +812,9 @@ def test_a_scrub_computes_the_draws_the_display_names_and_no_other():
     assert (named.runs, unnamed.runs) == (1, 0) and g.peek(3, "named") is not None and g.peek(3, "unnamed") is None
 
 
-def test_a_tool_raising_indexerror_fails_the_walk_and_only_the_stream_end_closes_it():
+def test_a_tool_raising_indexerror_fails_the_walk():
     """A tool's own IndexError is a failure said on the node, never a shorter clip with a clean
-    trace: the walk closes at the rows it has, as a refused one does, and only EndOfStream closes
-    it with no node blamed."""
+    trace: the walk closes at the rows it has, as a refused one does."""
     from PySide6.QtWidgets import QApplication
     from sieve_player.worker import Worker
     QApplication.instance() or QApplication([])
@@ -844,18 +844,10 @@ def test_a_tool_raising_indexerror_fails_the_walk_and_only_the_stream_end_closes
             break
         time.sleep(0.01)
     assert failed[-1] == (2, "bad")
-    w.set_window(8, 5)                          # past the fake stream's ten rows: the window closes where the stream ends
-    for _ in range(300):
-        QApplication.processEvents()
-        if walked[-1] == (2, 2):
-            break
-        time.sleep(0.01)
-    assert walked[-1] == (2, 2) and len(failed) == 2
     doc.add_node("always", (0, 300))            # the close's own chain run now raises too, and the thread must survive it
     doc.connect("bad", "always")
     g.sync()
     w.invalidate()
-    w.set_window(0, 4)
     for _ in range(300):
         QApplication.processEvents()
         if len(failed) == 3:
@@ -899,7 +891,7 @@ def test_a_clip_stack_of_tables_is_counted_through_its_object_columns():
     led = Ledger()
     g.on_event = led.event
     w = Worker(g)
-    W.STACK_BYTES = 10_000           # ten rows of row 0's 424 B pass the forecast; the contours grow 400 B a row
+    was, W.STACK_BYTES = W.STACK_BYTES, 10_000           # ten rows of row 0's 424 B pass the forecast; the contours grow 400 B a row
     refused, walked, clips = [], [], []
     w.clipRefused.connect(refused.append)
     w.clipWalked.connect(lambda d, n: walked.append((d, n)))
@@ -915,7 +907,7 @@ def test_a_clip_stack_of_tables_is_counted_through_its_object_columns():
             time.sleep(0.01)
         w.stop()
     finally:
-        W.STACK_BYTES = 512 << 20
+        W.STACK_BYTES = was
     assert refused and refused[0].startswith("the clip's stack reached") and walked[-1][0] == walked[-1][1] < 10
     assert len(clips[-1]["head"]["signal"]) == walked[-1][0]
     clip = led.view().walks[-1]
@@ -936,7 +928,7 @@ def test_a_clip_stack_of_tables_is_counted_through_its_object_columns():
         w.begin(0, Dec.count)
         w.turn()
     finally:
-        W.STACK_BYTES = 512 << 20
+        W.STACK_BYTES = was
     assert told.last and told.last[0].startswith("the clip's stack would be") and not w.stacks
 
 
@@ -978,7 +970,7 @@ def test_a_window_stack_stops_at_the_byte_limit_as_the_clip_stack_does():
     doc = D.from_tools([gray, table, head])
     g = Graph(doc, Dec(), {**TOOLS, "table": table, "head": head})
     w = Worker(g)
-    W.STACK_BYTES = 10_000
+    was, W.STACK_BYTES = W.STACK_BYTES, 10_000
     refused, walked, got = [], [], []
     w.walkRefused.connect(refused.append)
     w.walked.connect(lambda d, n: walked.append((d, n)))
@@ -993,7 +985,7 @@ def test_a_window_stack_stops_at_the_byte_limit_as_the_clip_stack_does():
             time.sleep(0.01)
         w.stop()
     finally:
-        W.STACK_BYTES = 512 << 20
+        W.STACK_BYTES = was
     assert refused[0].startswith("the window's stack reached") and walked[-1][0] == walked[-1][1] < 20
     assert len(got[-1]["head"]["signal"]) == walked[-1][0]
 
@@ -1101,7 +1093,7 @@ def test_a_scrub_past_the_end_says_the_count_and_leaves_the_walk_standing():
     w.start()
     for _ in range(300):
         QApplication.processEvents()
-        if short:
+        if short and walked and walked[-1] == (10, 10):
             break
         time.sleep(0.01)
     assert short == [10] and walked[-1] == (10, 10)

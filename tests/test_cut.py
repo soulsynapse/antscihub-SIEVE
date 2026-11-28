@@ -86,7 +86,8 @@ def test_a_tool_cuts_by_its_declaration_alone_and_a_tool_below_two_cuts_is_told_
     asked = []
     p = plan(doc, tools, "base", cut_file=lambda nid, up: asked.append(nid), cut_result=lambda nid, key, within: [(0, 2), (5, 7)], footage="print")
     assert [c.extent.rows for c in p.entries["below"].cuts] == [(0, 2), (5, 7)] and not asked and p.entries["found"].file is None
-    assert plan(doc, tools, "base", footage="print").entries["below"].cuts == (Record("print"),)        # a declaration that raises cuts nothing
+    raised = plan(doc, tools, "base", footage="print").entries       # a declaration that raises cuts nothing: its node says so and feeds none below
+    assert raised["below"].cuts == (Record("print"),) and raised["found"].standing.startswith("cuts nothing:") and not raised["below"].fed
 
     sig = Tool(NAME="sig", KIND="series", EXPECTS="gray", PRODUCES="signal", run=lambda series, params: None, reach_in_rows=lambda params: (0, 0))
     pick = Tool(NAME="pick", PRODUCES="path", select=lambda folder, params: None)
@@ -216,6 +217,8 @@ def test_a_node_below_a_period_is_keyed_as_beside_it_and_neither_computes_at_nor
 
     e = g.snapshot().entries
     assert all(e[nodes[t, "below"]].key == e[nodes[t, "beside"]].key for t in ("detect", "motion"))
+    keyed = plan(doc, {**tools, "period": Tool(**vars(period), run=lambda frames, row, params: frames(row))}, "base").entries
+    assert all(keyed[nodes[t, "below"]].key != keyed[nodes[t, "beside"]].key for t in ("detect", "motion"))     # a cutting tool with a run may change the frame, and is in the keys below it
     assert at("detect", "below", 1) == at("detect", "below", 7, (2, 6)) == (None, 0)
     at("detect", "beside", 1), g.density(nodes["detect", "beside"], 1)
     assert g.peek(1, nodes["detect", "below"]) is None and g.density(nodes["detect", "below"], 1) is None    # not the one beside's

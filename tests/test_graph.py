@@ -1,7 +1,7 @@
 """The runtime: wiring, fan-out, keys, rewiring under a worker, and the series node."""
 import threading
 import time
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import fields
 from types import SimpleNamespace as Tool
 
@@ -205,11 +205,14 @@ def test_the_memo_lets_go_of_the_rows_held_last_whatever_was_read_since():
     for row in range(30):
         g.walk_row(row)
     assert g.memo.evictions and all(g.peek(row, nid) is not None for row in range(4) for nid in ("gray", "add"))
+    left = g.entry("add").raw_key
+    assert all(g.memo.get((left, row, (None, None)), count=False) is not None for row in range(4))
     doc.node("add").params["k"] = 2
     g.sync()
-    for row in range(6):                                # what is under the key add has left goes before a row held
+    for row in range(30):                               # what is under the key add has left goes before a row held
         g.walk_row(row)
     assert all(g.peek(row, nid) is not None for row in range(4) for nid in ("gray", "add"))
+    assert not any(g.memo.get((left, row, (None, None)), count=False) is not None for row in range(30))
     g = Graph(doc, dec, TOOLS, memo_bytes=580)         # the four rows held do not fit beside the walk's: the shown node's stay
     g.holds(0, 4)
     for row in range(30):
@@ -800,13 +803,24 @@ def test_the_window_and_the_clip_are_one_walk_over_two_ranges():
 
 def test_a_scrub_computes_the_draws_the_display_names_and_no_other():
     from sieve_player.worker import _Scrub
-    named, unnamed = tool("named"), tool("unnamed")
+    named, unnamed, over = tool("named"), tool("unnamed"), tool("over")
     named.draw = unnamed.draw = lambda *a: None
     doc = D.from_tools([gray, named])
-    doc.add_node("unnamed", (0, 300))
-    doc.connect("gray", "unnamed")
-    doc.display = "gray"
-    g = Graph(doc, Dec(), {**TOOLS, "named": named, "unnamed": unnamed})
+    for nid in ("unnamed", "over"):
+        doc.add_node(nid, (0, 300))
+        doc.connect("gray", nid)
+    doc.display, doc.overlay = "gray", "over"
+    dec, on, read_on = Dec(), [], []
+
+    @contextmanager
+    def scrub():
+        on.append(1)
+        yield
+        on.pop()
+
+    dec.scrub, read = scrub, dec.read
+    dec.read = lambda row: (read_on.append(bool(on)), read(row))[1]
+    g = Graph(doc, dec, {**TOOLS, "named": named, "unnamed": unnamed, "over": over})
     assert g.drawing() == []
     g.paints(["named", "nowhere"])
     assert g.drawing() == ["named"]
@@ -814,6 +828,7 @@ def test_a_scrub_computes_the_draws_the_display_names_and_no_other():
     scrub.plan = g.snapshot()
     scrub.turn(3)
     assert (named.runs, unnamed.runs) == (1, 0) and g.peek(3, "named") is not None and g.peek(3, "unnamed") is None
+    assert g.peek(3, "over") is not None and read_on == [True]
 
 
 def test_a_tool_raising_indexerror_fails_the_walk():
@@ -830,9 +845,10 @@ def test_a_tool_raising_indexerror_fails_the_walk():
     led = Ledger()
     g.on_event = led.event
     w = Worker(g)
-    failed, walked = [], []
+    failed, walked, ready = [], [], []
     w.failed.connect(lambda r, n: failed.append((r, n)))
     w.walked.connect(lambda d, n: walked.append((d, n)))
+    w.seriesReady.connect(lambda r, s, fps: ready.append(r))
     w.set_window(0, 8)
     w.start()
     for _ in range(300):
@@ -866,8 +882,16 @@ def test_a_tool_raising_indexerror_fails_the_walk():
         if rows:
             break
         time.sleep(0.01)
+    assert g.standing("always").startswith("raised over 2 rows")
+    always.run = lambda series, params: {"signal": np.zeros(len(series.data))}
+    w.rerun_series()                            # a run that goes through clears the note the raise left
+    for _ in range(300):
+        QApplication.processEvents()
+        if ready and "always" in ready[-1]:
+            break
+        time.sleep(0.01)
     w.stop()
-    assert rows == [1] and len(failed) == 3
+    assert g.standing("always") == "" and rows == [1] and len(failed) == 3
     walks = led.view().walks
     assert [(x.done, x.length) for x in (walks[0], walks[-1])] == [(2, 2), (2, 2)]     # raised under, by a row or by its chain, a range's record is closed where it stood
 
@@ -994,18 +1018,25 @@ def test_a_window_stack_stops_at_the_byte_limit_as_the_clip_stack_does():
     assert len(got[-1]["head"]["signal"]) == walked[-1][0]
 
 
-def test_two_heads_with_different_folds_each_run_on_their_own_folding():
-    """count folds, size does not: both read the same table node and both hand out a signal."""
+def test_two_heads_with_different_folds_each_run_on_their_own_folding(monkeypatch):
+    """count folds and steps, lengths folds and does not step, size does neither: all read the same
+    table node and all hand out a signal, lengths over a folding as long as the stack at each run."""
     from PySide6.QtWidgets import QApplication
     from sieve_player.worker import Worker
     from tools import count, size
     QApplication.instance() or QApplication([])
     table = tool("table", produces="blobs", fn=lambda f, p: np.array([(a,) for a in range(1, int(f.flat[0]) + 1 + p["k"])], dtype=[("area", "<i4")]))
+    lengths = tool("lengths", "blobs", "signal", kind="series")
+    lengths.fold = lambda rows: np.asarray([float(len(rows))])
+    lengths.run = lambda series, params: {"signal": np.asarray(series.data, np.float64)[:, 0]}
+    folded = []
+    monkeypatch.setattr(count, "fold", lambda rows, fold=count.fold: (folded.append(1), fold(rows))[1])
     doc = D.from_tools([gray, table, count])
-    doc.add_node("size", (0, 400), defaults(size)); doc.connect("table", "size")
-    g = Graph(doc, Dec(), {**TOOLS, "table": table, "count": count, "size": size})
-    assert g.chain == ["count", "size"] and g.fold is None
-    w = Worker(g)
+    for head in (size, lengths):
+        doc.add_node(head.NAME, (0, 400), defaults(head)); doc.connect("table", head.NAME)
+    g = Graph(doc, Dec(), {**TOOLS, "table": table, "count": count, "size": size, "lengths": lengths})
+    assert g.chain == ["count", "size", "lengths"] and g.fold is None
+    w = Worker(g, every=2)
     got = []
     w.seriesReady.connect(lambda r, s, fps: got.append(r))
     w.set_window(0, 4)
@@ -1017,6 +1048,7 @@ def test_two_heads_with_different_folds_each_run_on_their_own_folding():
         time.sleep(0.01)
     assert got[-1]["count"]["signal"].tolist() == [2, 3, 4, 5]          # gray is row + 1; the table has row + 1 + k records
     assert got[-1]["size"]["signal"].tolist() == [1.5, 2, 2.5, 3]       # mean area of 1..n
+    assert got[-1]["lengths"]["signal"].tolist() == [2, 3, 4, 5] and len(folded) == 4
     doc.node("table").params["k"] = 2
     g.sync()
     w.invalidate()                              # a new stack of the same shape, likely at the freed one's address, folded afresh
@@ -1026,7 +1058,7 @@ def test_two_heads_with_different_folds_each_run_on_their_own_folding():
             break
         time.sleep(0.01)
     w.stop()
-    assert got[-1]["count"]["signal"].tolist() == [3, 4, 5, 6]
+    assert got[-1]["count"]["signal"].tolist() == [3, 4, 5, 6] and len(folded) == 8
 
 
 def test_standing_says_why_a_node_does_not_run_and_what_its_run_said():
@@ -1100,15 +1132,35 @@ def test_a_scrub_past_the_end_says_the_count_and_leaves_the_walk_standing():
         if short and walked and walked[-1] == (10, 10):
             break
         time.sleep(0.01)
-    assert short == [10] and walked[-1] == (10, 10)
+    w.stop()
+    assert short == [10] and walked[-1] == (10, 10) and not failed
+    ran, mid_walk, asked = [], threading.Event(), threading.Event()
+
+    def held_at_the_third(f, p):        # the walk waits in its third run until the row past the end is asked for
+        ran.append(1)
+        if len(ran) == 3:
+            mid_walk.set()
+            asked.wait(30)
+        return f[..., 0]
+
+    slow = tool("gray", "bgr", "gray", held_at_the_third)
+    w = Worker(Graph(D.from_tools([slow]), Lying(), {"gray": slow}))
+    failed, walked, short = [], [], []
+    w.failed.connect(lambda r, n: failed.append((r, n)))
+    w.walked.connect(lambda d, n: walked.append((d, n)))
+    w.shortened.connect(short.append)
+    w.set_window(0, 12)
+    w.start()
+    mid_walk.wait(30)
     w.request_row(11)
+    asked.set()
     for _ in range(300):
         QApplication.processEvents()
-        if len(short) == 2:
+        if short and walked and walked[-1] == (10, 10):
             break
         time.sleep(0.01)
     w.stop()
-    assert short == [10, 10] and walked[-1] == (10, 10) and not failed
+    assert short == [10, 10] and walked[-1] == (10, 10) and not failed      # said at the scrub, and again where the walk met the end
 
 
 class Kept(Dec):
@@ -1150,20 +1202,20 @@ def test_a_tool_that_writes_into_its_input_raises_and_the_cache_keeps_its_frame(
 def test_the_memo_holds_no_view_and_names_another_stores_array_by_reference():
     whole, strip = tool("whole", "bgr", "bgr", lambda f, p: f[0:4, 0:6]), tool("strip", "bgr", "bgr", lambda f, p: f[1:3])
     own_strip, new = tool("own_strip", "bgr", "bgr", lambda f, p: (f + 1)[1:3]), tool("new", "bgr", "bgr", lambda f, p: f + 1)
-    fixed = tool("fixed", "bgr", "bgr")
+    fixed, flipped = tool("fixed", "bgr", "bgr"), tool("flipped", "bgr", "bgr", lambda f, p: f[::-1])      # a view the size of what it is of
     fixed.STATIC = True
-    doc, tools = branches(whole, strip, own_strip, new, fixed)
+    doc, tools = branches(whole, strip, own_strip, new, fixed, flipped)
     again = tool("again", "bgr", "bgr")
     doc.add_node("again", (300, 0))
     doc.connect("whole", "again")
     dec = Kept()
     g = Graph(doc, dec, {**tools, "again": again})
-    out = {n: g.compute(n, 2) for n in ("whole", "again", "strip", "own_strip", "new", "fixed")}
+    out = {n: g.compute(n, 2) for n in ("whole", "again", "strip", "own_strip", "new", "fixed", "flipped")}
     frame = dec.held[2]
     held = [v for d in (g.memo._big, g.memo._small, {k: v for k, (_, v) in g.memo._pinned.items()}) for v in d.values() if isinstance(v, np.ndarray)]
-    assert len(held) == 4 and not any(np.shares_memory(v, frame) for v in held)
+    assert len(held) == 5 and not any(np.shares_memory(v, frame) for v in held)
     assert all(v.base is None or v.base.nbytes == v.nbytes for v in held) and not any(v.flags.writeable for v in [*held, frame])
-    assert g.memo.bytes == 2 * 64 + 2 * 36 + 2 * 72                              # two references, two strips, the new plane and the pinned one
+    assert g.memo.bytes == 2 * 64 + 2 * 36 + 3 * 72                              # two references, two strips, the new plane, the pinned one and the flipped
     assert out["whole"] is frame and out["again"] is frame and g.peek(2, "whole") is frame and g.peek(2, "again") is frame
     assert (out["strip"] == 2).all() and (out["own_strip"] == 3).all() and (out["fixed"] == 2).all() and out["fixed"] is not frame
     runs, decodes, hits, misses = whole.runs, dec.decodes, g.memo.hits, g.memo.misses
@@ -1172,5 +1224,5 @@ def test_the_memo_holds_no_view_and_names_another_stores_array_by_reference():
     dec.held.clear()                                                            # the cache lets the frame go
     assert g.peek(2, "whole") is None and (g.compute("again", 2) == 2).all()
     assert (g.memo.hits, g.memo.misses) == (hits + 1, misses + 3)               # a reference to an array let go is a miss: the peek, again, whole
-    assert whole.runs == runs + 1 and dec.decodes == decodes + 1 and g.memo.bytes == 2 * 64 + 2 * 36 + 2 * 72
+    assert whole.runs == runs + 1 and dec.decodes == decodes + 1 and g.memo.bytes == 2 * 64 + 2 * 36 + 3 * 72
     assert g.peek(0, "fixed") is not None                                       # the pinned plane is the memo's own and stays

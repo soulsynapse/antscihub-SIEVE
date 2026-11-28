@@ -14,11 +14,11 @@ from typing import NamedTuple
 import numpy as np
 
 from . import density
-from .cut import computed_in
+from .cut import computed_in, first_served
 from .cut import read as read_of_cut
 from .decoder import CLEAR, Decoder, EndOfStream, footage_print_by_stamp, letting_go
 from .document import INPUT, VIDEO_TOOL, video_output
-from .registry import by_name, computed, names_cut_files, reach_of
+from .registry import by_name, computed, hands_down_what_it_reads, names_cut_files, reach_of
 from .plan import _key, base_key, facts, plan
 from .stream import Emitter
 from .wire import ROWS, is_table, nbytes, own_bytes
@@ -359,17 +359,18 @@ class Readers:
 
 
 class Graph:
-    def __init__(self, doc, decoder, tools, memo_bytes=4 << 30, stream=None, cut_result=None):
+    def __init__(self, doc, decoder, tools, memo_bytes=4 << 30, stream=None, cut_result=None, held_as_of=None):
         """`stream` is the Emitter it emits through, one of its own when none is handed;
         `cut_result` is what `plan` is handed under that name at every sync, asked on the thread
-        that syncs."""
-        self.doc, self.decoder, self.cut_result = doc, decoder, cut_result
+        that syncs, and `held_as_of`, called there, answers plan's `held_as_of`."""
+        self.doc, self.decoder, self.cut_result, self.held_as_of = doc, decoder, cut_result, held_as_of
         self.tools = by_name(tools)
         self.readers = Readers()
         self._lately = []                   # the served files' Decoders in the order they were last read, latest first
         self._in_use = set()                # the files the cutting nodes' tools named at the last sync, see cut_files_named
         self._failing, self._failed = {}, {}    # node -> what its tool's cut_file or cut_files raised: at the sync under way, and at the last
         self.memo = Memo(memo_bytes)
+        self._cuts_made = {}                # plan's `cuts_made`, kept from one sync to the next
         self._lock = threading.Lock()
         self.halt = False                   # set by whoever is stopping the worker: every Frames read from then on raises Cancelled
         self.stream = stream or Emitter()
@@ -450,7 +451,8 @@ class Graph:
         self.decoder.output = output        # a change empties its cache; a read in flight under the old plan is cancelled
         self._base = base_key(self.decoder.footage_print, output)
         self._failing = {}
-        p = plan(self.doc, self.tools, self._base, self.cut_file, self.cut_result, footage=self.decoder.footage_print, count=self.decoder.count)
+        p = plan(self.doc, self.tools, self._base, self.cut_file, self.cut_result, footage=self.decoder.footage_print, count=self.decoder.count, cuts_made=self._cuts_made,
+                 held_as_of=self.held_as_of and self.held_as_of())
         self._in_use = self._named(p.entries)
         self.readers.keep({e.file[0] for e in p.entries.values() if e.file is not None})
         for d in self.readers.decoders():
@@ -550,8 +552,7 @@ class Graph:
     def _footage(self, entries, nid):
         """`footage` under the plan's `entries`, as (path, footage print)."""
         e = entries.get(nid)
-        served = next((f for r in (() if e is None else e.reads) if (f := r.served()) is not None), None)
-        return served or (self.decoder.path, self.decoder.footage_print)
+        return (None if e is None else first_served(e.reads)) or (self.decoder.path, self.decoder.footage_print)
 
     @contextmanager
     def scrubbing(self):
@@ -814,7 +815,7 @@ class Graph:
             frames = Frames(self, plan, nid, e.srcs, e.src_key, e.types, row, c)
             with self.probe(nid, row, e.raw_key, reader) as ev:
                 try:
-                    v = e.tool.run(frames, row, e.computed)
+                    v = frames(row) if hands_down_what_it_reads(e.tool) else e.tool.run(frames, row, e.computed)
                 except Cancelled:
                     raise
                 except Exception as exc:

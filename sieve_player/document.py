@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from . import registry
 from .registry import by_name, cut_by, expects, inputs, is_selector, optional, paths
+from .replacing import replace_retried
 
 VERSION = 3                 # 3: pinned is a list in pin order; a 2's one id loads as a list of one. 2: the video node's scale is a rescale node's; a 1 with one loads with that node inserted
 VIDEO_TOOL = "video"        # the reserved tool name of the node the decoder is
@@ -286,7 +287,7 @@ def save(doc, path):
         with open(part, "w", encoding="utf-8") as f:
             json.dump(doc.to_dict(), f, indent=2, ensure_ascii=False)
             f.write("\n")
-        os.replace(part, path)
+        replace_retried(part, path)
     except OSError:
         if os.path.exists(part):
             os.remove(part)

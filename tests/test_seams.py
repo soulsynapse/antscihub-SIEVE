@@ -13,7 +13,7 @@ TOOLS = PKG.parent / "tools"
 UTILITIES = PKG.parent / "utilities"
 HEADER_LINES = 10   # a module docstring states the module and its seams; past this it is a changelog, see CLAUDE.md
 MAY_IMPORT = {
-    "document": {"registry"},                     # what a tool declares is the registry's to read, and the registry imports nothing of the player
+    "document": {"registry", "replacing"},        # what a tool declares is the registry's to read, and the registry imports nothing of the player
     "wire": set(),                                # what a wire carries; a tool reads it too, see TOOLS_MAY_IMPORT
     "cut": set(),                                 # a cut's record; the plan builds it and every reader of an extent takes it from there
     "plan": {"cut", "document", "registry", "wire"},
@@ -27,19 +27,21 @@ MAY_IMPORT = {
     "plot": {"density", "document", "theme"},       # document.shown is the one statement of what is drawn
     "timeline": {"theme"},
     "decoder": set(),
-    "held": {"cut"},                              # a pickle and a stamp, and what a walk read of its cut; the window writes and reads it
-    "walk": {"density", "graph", "registry", "stream", "wire"},         # of the stream, the words a begin says what began it by; no Qt, see below
+    "replacing": set(),                           # os and a clock; every write made whole or not at all ends in it
+    "held": {"cut", "replacing"},                 # a pickle and a stamp, and what a walk read of its cut; the window writes and reads it
+    "walk": {"budget", "cut", "density", "graph", "registry", "stream", "wire"},         # of the stream, the words a begin says what began it by; no Qt, see below
     "worker": {"decoder", "graph", "stream", "walk"},
-    "heldwalks": {"held", "walk", "wire"},       # the held runs as the walks take them; no Qt, so a one-off drives them without a window
-    "bare": {"decoder", "document", "graph", "registry", "walk"},      # the clip walk's own process: no window, no stream's reader, no Qt
+    "heldwalks": {"cut", "held", "walk", "wire"},       # the held runs as the walks take them; no Qt, so a one-off drives them without a window
+    "bare": {"budget", "decoder", "document", "graph", "held", "heldwalks", "registry", "walk"},      # the clip walk's own process: no window, no stream's reader, no Qt
     "density": set(),
-    "recent": set(),
+    "recent": {"replacing"},
     "theme": set(),
     "filemenu": {"document", "theme"},
     "trace": {"stream"},
     "ledger": {"stream", "trace"},                # the span kinds and a dump's reader; no graph is held and no Qt reached
     "catalogue": {"ledger", "stream"},            # a detector reads a view, by the stream's names for a kind, and nothing else
     "report": {"catalogue", "ledger"},            # the catalogue's findings as text; the catalogue renders none and never imports it
+    "budget": set(),                              # the machine's total memory and the environment
     "machine": set(),                             # psutil and the system's counters; the player is not imported
     "pace": set(),                                # the worker's signals and a clock; the control and the monitor's header both read it
     "store": {"recent"},                          # where the user's files are kept is where the store's default and its choice are
@@ -210,7 +212,7 @@ def test_a_tool_imports_what_tools_share_and_never_another_tool():
     assert not bad, bad
 
 
-TOOLS_MAY_IMPORT = {"decoder", "held", "store", "theme", "wire"}    # the player's modules a tool may name, beside what the package hands out
+TOOLS_MAY_IMPORT = {"decoder", "held", "replacing", "store", "theme", "wire"}    # the player's modules a tool may name, beside what the package hands out
 TOOLS_MAY_TAKE = {"ParamWidget", "play", "document"}        # and the names a tool may take of the package itself
 
 

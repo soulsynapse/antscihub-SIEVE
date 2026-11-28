@@ -5,12 +5,27 @@ from types import SimpleNamespace as Tool
 import pytest
 
 from sieve_player import document as D
+from sieve_player import registry
 from sieve_player.cut import Extent, Record, holding, place_in
 from sieve_player.graph import Graph
-from sieve_player.plan import plan
+from sieve_player.plan import Provisional, _all_held_or_seen, plan
+from sieve_player.walk import window_legs
+from sieve_player.worker import _clip_legs
+from tests.cutting import cuts, hold
 from tests.test_graph import Dec, gray
 
 RECT, ROWS = (10, 30, 20, 50), (3, 9)
+
+
+def test_every_tool_that_says_it_is_cut_by_a_part_cuts_a_part_as_the_whole():
+    gate = [0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1]
+    said = [e.module for e in registry.discover("tools") if e.ok and registry.cut_by_a_part(e.module)]
+    assert said
+    for tool in said:
+        hold(tool, registry.defaults(tool), gate)
+    padded = Tool(NAME="padded", cut_extents=lambda params, result, count: [{"rows": (max(0, a - 1), b + 1)} for a, b in cuts(said[0], params, result["gate"])])
+    with pytest.raises(AssertionError):
+        hold(padded, registry.defaults(said[0]), gate)
 
 
 def test_a_region_within_a_period_and_a_period_within_a_region_have_one_extent_and_a_place_lifts_to_the_footage():
@@ -46,9 +61,9 @@ def test_a_tool_cuts_by_its_declaration_alone_and_a_tool_below_two_cuts_is_told_
     def runs(name, **more):
         return Tool(NAME=name, KIND="frame", EXPECTS="gray", PRODUCES="gray", run=lambda frames, row, params: told.append((name, frames.cut)) or frames(row), **more)
 
-    period = runs("period", PARAMS={"rows": {"default": list(ROWS)}}, cut_extents=lambda params, result: [{"rows": params["rows"]}])
-    region = runs("region", cut_extents=lambda params, result: [{"rect": (1, 3, 2, 6)}])
-    found = runs("found", cut_extents=lambda params, result: [{"rows": r} for r in result])
+    period = runs("period", PARAMS={"rows": {"default": list(ROWS)}}, cut_extents=lambda params, result, count: [{"rows": params["rows"]}])
+    region = runs("region", cut_extents=lambda params, result, count: [{"rect": (1, 3, 2, 6)}])
+    found = runs("found", cut_extents=lambda params, result, count: [{"rows": r} for r in result])
     tools = {t.NAME: t for t in (gray, period, region, found, runs("below"))}
     doc = D.from_tools([gray, period, region, tools["below"]])
     g = Graph(doc, Dec(), tools)
@@ -59,16 +74,26 @@ def test_a_tool_cuts_by_its_declaration_alone_and_a_tool_below_two_cuts_is_told_
     assert cut.extent == Extent(ROWS, (1, 3, 2, 6)) and cut.made_from == e["period"].cuts and cut.served() is None
     assert dict(told) == {"period": footage, "region": footage.cut(rows=ROWS), "below": cut}
 
+    bgr = lambda tool, **more: Tool(**{**vars(tool), "EXPECTS": "bgr", "PRODUCES": "bgr", **more})
+    serving = {t.NAME: t for t in (bgr(region, cut_file=lambda video, footage, params: None), bgr(period), bgr(tools["below"]))}
+    doc, kept, files = D.from_tools(list(serving.values())), {}, (None, ("a.mp4", "a"), ("b.mp4", "b"))
+    doc.add_node(D.VIDEO_TOOL)
+    doc.connect(D.VIDEO_TOOL, "region")
+    reads =lambda file: plan(doc, serving, "base", cut_file=lambda nid, up: file if nid == "region" else None, footage="print", cuts_made=kept).entries["below"].reads[0].served()
+    assert tuple(map(reads, files)) == files        # cuts kept from one plan are not the next's where the node above serves another file
+
     doc = D.from_tools([gray, found, tools["below"]])
     asked = []
     p = plan(doc, tools, "base", cut_file=lambda nid, up: asked.append(nid), cut_result=lambda nid, key, within: [(0, 2), (5, 7)], footage="print")
     assert [c.extent.rows for c in p.entries["below"].cuts] == [(0, 2), (5, 7)] and not asked and p.entries["found"].file is None
-    assert plan(doc, tools, "base", footage="print").entries["below"].cuts == (Record("print"),)        # a declaration that raises cuts nothing
+    raised = plan(doc, tools, "base", footage="print").entries       # a declaration that raises cuts nothing: its node says so and feeds none below
+    assert raised["below"].cuts == (Record("print"),) and raised["found"].standing.startswith("cuts nothing:") and not raised["below"].fed
 
-    sig = Tool(NAME="sig", KIND="series", EXPECTS="gray", PRODUCES="signal", run=lambda series, params: None)
+    sig = Tool(NAME="sig", KIND="series", EXPECTS="gray", PRODUCES="signal", run=lambda series, params: None, reach_in_rows=lambda params: (0, 0))
     pick = Tool(NAME="pick", PRODUCES="path", select=lambda folder, params: None)
-    gated = runs("gated", PATHS={"periods": lambda path: {}}, CUT_BY={"gate": "signal"}, cut_extents=lambda params, result: [{"rows": r} for r in result])
-    tools = {t.NAME: t for t in (gray, sig, pick, gated, tools["below"])}
+    gated = runs("gated", PATHS={"periods": lambda path: {}}, CUT_BY={"gate": "signal"}, CUT_BY_A_PART=True, cut_extents=lambda params, result, count: [{"rows": r} for r in result])
+    own_row = Tool(**{**vars(gray), "reach_in_rows": lambda params: (0, 0)})     # a tool that says no reach reads without bound, and a gate below it is none a part cuts by
+    tools = {t.NAME: t for t in (own_row, sig, pick, gated, tools["below"])}
     doc = D.from_tools([gray, gated, tools["below"]])
     doc.add_node("sig")
     doc.connect("gray", "sig")
@@ -79,6 +104,42 @@ def test_a_tool_cuts_by_its_declaration_alone_and_a_tool_below_two_cuts_is_told_
     assert [c.extent.rows for c in e["below"].cuts] == [(0, 2)] and asked == [("gated", e["sig"].key)]       # asked under the key the node wired there has
     e = of(None)
     assert e["gated"].cuts == () and not e["below"].fed and e["gated"].standing == "gate waits on sig's walk"
+    doc.add_node("sig", (0, 0), None, "under")
+    doc.connect("below", "under")
+    seen = lambda answer: plan(doc, tools, "base", cut_result=lambda nid, key, within: answer, footage="print", count=20)
+    p = seen(Provisional([(0, 2), (3, 5)], (3, 9)))     # the window's walk of the gate over rows 3 to 9, nothing held
+    cuts = p.entries["below"].cuts
+    assert [(c.extent.rows, c.provisional, c.cut_off) for c in cuts] == [((3, 5), True, True), ((6, 8), True, False)]
+    assert p.entries["below"].fed and p.unheld == {"gated"} and p.entries["gated"].standing.startswith("gate waits on sig's walk")
+    assert _clip_legs(p) == [] and [leg.best for leg in window_legs(p, 3, 6)] == [{"under"}, set()]
+    assert seen(Provisional([], (3, 9))).entries["under"].standing == "reads below, which cuts no rows of those the window walked; gated waits on its gate's walk"
+    held = seen([(3, 5), (6, 8)])
+    assert held.unheld == set() and not any(c.provisional for c in held.entries["below"].cuts) and len(_clip_legs(held)) == 2
+    both = seen(Provisional([(0, 2)], (3, 9), [(3, 5), (6, 8)]))       # walked by the window and held: cut by the held
+    assert both.unheld == set() and [c.extent.rows for c in both.entries["below"].cuts] == [(3, 5), (6, 8)]
+    a, b, lacking = Record("print").cut(rows=(0, 4)), Record("print").cut(rows=(4, 8)), {}
+    walked = Provisional("seen", (0, 2))       # one cut held and one not: cut by what the window walked alone, the held one left out
+    assert _all_held_or_seen("n", (a, b), [walked, "held"], lacking) == [walked, None] and lacking == {"n": {(0, 4)}}
+    del gated.CUT_BY_A_PART        # a tool that does not say its cuts of a part stand waits for the walk
+    p = seen(Provisional([(0, 2), (3, 5)], (3, 9)))
+    assert p.entries["gated"].cuts == () and p.entries["gated"].standing == "gate waits on sig's walk" and p.unheld == {"gated"}
+    gated.CUT_BY_A_PART = True
+    reach, sig.reach_in_rows = sig.reach_in_rows, lambda params: (None, 0)      # a gate whose result at a row reads every row before it: over a part it is not its result over the whole
+    p = seen(Provisional([(0, 2), (3, 5)], (3, 9)))
+    assert p.entries["gated"].cuts == () and p.entries["gated"].standing == "gate waits on sig's walk"
+    sig.reach_in_rows = lambda params: (0, 1)       # a gate that reads the row after: its last row over a part read a row the part has not
+    assert [c.cut_off for c in seen(Provisional([(0, 2), (3, 5)], (3, 9))).entries["below"].cuts] == [True, True]
+    sig.reach_in_rows = reach
+    doc.add_node("gated", (0, 0), None, "inner")        # a cutter under a cutter is asked of every cut above it, and of none again while what is held is as it was
+    doc.connect("below", "inner")
+    doc.connect("under", "inner", "gate")
+    answers, asked, kept, as_of = {None: [(3, 5), (6, 8)], (3, 5): [(0, 1)], (6, 8): [(0, 1)]}, [], {}, object()     # a result is over its cut's own rows
+    again = lambda as_of: plan(doc, tools, "base", cut_result=lambda nid, key, within: asked.append(nid) or answers[within.extent.rows], footage="print",
+                               count=20, cuts_made=kept, held_as_of=as_of).entries["inner"].cuts
+    first, second, third = again(as_of), again(as_of), again(object())
+    assert [c.extent.rows for c in first] == [(3, 4), (6, 7)] and first is second is third and [asked.count(n) for n in ("gated", "inner")] == [3, 4]
+    doc.remove_node("inner")
+    doc.remove_node("under")
     doc.add_node("pick")
     doc.connect("pick", "gated", "periods")
     assert of([(0, 2)])["gated"].standing == "fed both: periods by a file and gate by sig; one cuts it"
@@ -101,7 +162,7 @@ def test_a_value_is_one_in_every_period_holding_its_row_but_where_it_read_an_edg
 
     period = Tool(NAME="period", KIND="frame", EXPECTS="gray", PRODUCES="gray", PARAMS={"rows": {"default": [[2, 8], [5, 10]]}},
                   run=lambda frames, row, params: frames(row), key_params=lambda params: {}, reach_in_rows=lambda params: (0, 0),
-                  cut_extents=lambda params, result: [{"rows": r} for r in params["rows"]])
+                  cut_extents=lambda params, result, count: [{"rows": r} for r in params["rows"]])
     own, back, walk, ahead = reads("own", 0, 0), reads("back", 1, 0, lambda row: row - 1), reads("walk", None, 0), reads("ahead", 0, 1)
     gray_own_row = Tool(**{**vars(gray), "reach_in_rows": lambda params: (0, 0)})         # a tool that says nothing reads both edges
     tools = {t.NAME: t for t in (gray_own_row, period, own, back, walk, ahead)}
@@ -145,8 +206,8 @@ def test_a_node_below_a_period_is_keyed_as_beside_it_and_neither_computes_at_nor
     detect = counted("detect", lambda frames, row, params: frames(row), lambda params: (0, 0))
     moved = counted("motion", motion.run, motion.reach_in_rows)
     period = Tool(NAME="period", KIND="frame", EXPECTS="gray", PRODUCES="gray", PARAMS={"rows": {"default": [[2, 6], [5, 9]]}},
-                  run=lambda frames, row, params: frames(row), key_params=lambda params: {}, reach_in_rows=lambda params: (0, 0),
-                  cut_extents=lambda params, result: [{"rows": r} for r in params["rows"]])
+                  key_params=lambda params: {}, reach_in_rows=lambda params: (0, 0),
+                  cut_extents=lambda params, result, count: [{"rows": r} for r in params["rows"]])
     gray_own_row = Tool(**{**vars(gray), "reach_in_rows": lambda params: (0, 0)})
     tools = {t.NAME: t for t in (gray_own_row, period, detect, moved)}
     doc = D.from_tools([gray_own_row, period])
@@ -165,6 +226,8 @@ def test_a_node_below_a_period_is_keyed_as_beside_it_and_neither_computes_at_nor
 
     e = g.snapshot().entries
     assert all(e[nodes[t, "below"]].key == e[nodes[t, "beside"]].key for t in ("detect", "motion"))
+    keyed = plan(doc, {**tools, "period": Tool(**vars(period), run=lambda frames, row, params: frames(row))}, "base").entries
+    assert all(keyed[nodes[t, "below"]].key != keyed[nodes[t, "beside"]].key for t in ("detect", "motion"))     # a cutting tool with a run may change the frame, and is in the keys below it
     assert at("detect", "below", 1) == at("detect", "below", 7, (2, 6)) == (None, 0)
     at("detect", "beside", 1), g.density(nodes["detect", "beside"], 1)
     assert g.peek(1, nodes["detect", "below"]) is None and g.density(nodes["detect", "below"], 1) is None    # not the one beside's
@@ -215,7 +278,7 @@ def test_a_node_above_a_period_is_walked_as_with_none_and_one_below_is_walked_ov
     sig = Tool(NAME="sig", KIND="series", EXPECTS="gray", PRODUCES="signal", run=run, step=step)
     period = Tool(NAME="period", KIND="frame", EXPECTS="gray", PRODUCES="gray", PARAMS={"rows": {"default": []}},
                   run=lambda frames, row, params: frames(row), key_params=lambda params: {}, reach_in_rows=lambda params: (0, 0),
-                  cut_extents=lambda params, result: [{"rows": r} for r in params["rows"]])
+                  cut_extents=lambda params, result, count: [{"rows": r} for r in params["rows"]])
     tools = {t.NAME: t for t in (gray, period, sig)}
     doc = D.from_tools([gray, sig])
     doc.add_node("period", (0, 200), {"rows": [[2, 5], [4, 8]]})
@@ -271,8 +334,12 @@ def test_a_node_above_a_period_is_walked_as_with_none_and_one_below_is_walked_ov
                 g.serving(turn[0], job.name)
                 act()
 
+    asks, ask = [], w._clip_legs._ask
+    w._clip_legs._ask = lambda leg: asks.append(leg) or ask(leg)
     w.walk_clip()
     turned()
+    w._clip_legs._ask = ask
+    assert len(asks) == 3      # each leg as it is begun, and the one behind the first counted once for all the first's rows told: no telling costs the cuts
     assert w._clip.length == 0 and periods == [2, 4]                         # the clip's own range walks no shown node for no one
     assert sorted(row for nid, row in stepped if nid == below) == [2, 3, 4, 4, 5, 6, 7] and {nid for nid, _ in stepped} == {below}
 
@@ -357,6 +424,13 @@ def test_a_period_cut_by_a_gate_is_cut_by_the_gates_held_run_and_holding_its_per
         g.sync()
         assert g.snapshot().entries["period"].cuts == cuts
     assert len(runs) == 4
+    gates, of_gate = held.Runs(2, lambda nid, r: 1), held.Chain({"sig": "k"}, frozenset())
+    leaf, sig = {"below": {"signal": np.zeros(2), "key": "b"}}, lambda: {"sig": {"signal": np.zeros(2), "key": "k"}}
+    assert gates.hold(0, 2, leaf, held.Chain({"below": "b"}, frozenset())) and gates.hold(2, 2, sig(), of_gate, cut_by={"sig": "k"})
+    assert gates.hold(4, 2, sig(), of_gate, cut_by={"sig": "k"}) == [(0, 2), (4, 6)]      # the run no node is cut by goes first
+    assert not gates.hold(6, 2, sig(), of_gate, cut_by={"sig": "k"}) and [r.start for r in gates] == [2, 4]     # of runs a node is cut by, the one that came is refused: no run held moves, so nothing is walked again
+    gone = lambda run: run.start == 4       # a run that serves nothing now goes before one that serves, though a node is cut by it and the other is older
+    assert gates.hold(8, 2, leaf, held.Chain({"below": "b"}, frozenset()), serves_nothing=gone, cut_by={"sig": "k"}) == [(4, 6), (8, 10)]
     g.decoder.count = 9     # a count lowered under a period's end
     g.sync()
     lowered = g.snapshot()

@@ -3,7 +3,7 @@ condition it waits on. Each rung is a job, _Scrub or one of walk.py's _Walk, hol
 thing with a turn; the GUI side sets a job's ask under the lock and the scheduler takes it and tells the job to
 begin, once. The clip walk runs behind a finished window so what is viewed never waits on it, and a frame change
 abandons it and its rows. Behind its own range each lane walks cuts in time one at a time through a _Legs: the
-clip lane each cut of the plan's `timed` whole, given what give_periods says is held, the window each it
+clip lane each cut of the plan's `timed` not provisional whole, given what give_periods says is held, the window each it
 overlaps over walk.window_legs; either passes over one give_periods says is held whole."""
 import sys
 import threading
@@ -48,11 +48,22 @@ class _Scrub:
         self.failed.emit(self.row, getattr(exc, "sieve_node", ""))
 
 
-def _walking(p, nid, cut):
-    """The plan `p` with the timed Walk for its chain whose walked node is `nid` and which has `cut`
-    among its cuts; None where `p` has none, or that node is not fed."""
-    w = next((w for w in p.timed if p.entries[w.heads[0]].src == nid and cut in w.cuts), None)
-    return None if w is None or not p.entries[nid].fed else p.of(w)
+def _walks(p):
+    """(walked node, cut.Record) to (the Plan a walk of that cut runs under, its period_keys), for
+    each cut in time of the Plan `p` whose walked node is fed; the first timed Walk's where two
+    have one."""
+    out = {}
+    for w in p.timed:
+        nid = p.entries[w.heads[0]].src
+        if p.entries[nid].fed:
+            under = (sub := p.of(w), period_keys(sub))
+            for c in w.cuts:
+                out.setdefault((nid, c), under)
+    return out
+
+
+def _keyed(leg):
+    return leg.walked, leg.cut.extent.rows
 
 
 def _stacked(sub):
@@ -66,34 +77,65 @@ class _Legs:
     says is held whole, is passed over and the rest walked on; one under way is begun again where
     what its rows are stacked under moves. Its progress goes out on `signal` with the legs left that
     will be walked, and once more where the last were passed over. `given` says whether a leg is
-    given what is held of its cut."""
+    given what is held of its cut. `held()` is what Worker.give_periods was last told. No turn's
+    cost grows with the cuts but the first under a plan or a queue that moved, or after a
+    give_periods that did not say which cuts it changed."""
 
     def __init__(self, walk, signal, held, given):
         self.walk, self.signal, self.held, self.given = walk, signal, held, given
         self.queue, self.by, self.plan, self.leg, self.under = [], ASKED, None, None, None
+        self._walks = (None, {})    # the plan _walks was asked of, and its answer
+        self._queued = {}           # as give_periods keys a cut -> its leg in `queue`
+        self._will = None           # (the plan, as give_periods keys a cut -> its queued leg that will be walked) as last counted; None to count again
+        self._told = []             # what each give_periods since changed, as `told` takes it, for the worker's thread to take
         walk.progress = self
 
+    def told(self, changed):
+        """give_periods was told: `changed` the cuts it changed, as it keys them, or None for any. Any thread."""
+        self._told.append(changed)
+
     def emit(self, done, total, ran):
-        self.signal.emit(done, total, sum(self._ask(leg) is not None for leg in self.queue))
+        told = self._told[:len(self._told)]
+        del self._told[:len(told)]      # one told meanwhile lies behind these and stays
+        if self._will is None or self._will[0] is not self.plan or any(changed is None for changed in told):
+            self._will = (self.plan, {_keyed(leg): leg for leg in self.queue if self._ask(leg) is not None})
+        else:
+            will, queued = self._will[1], self._queued
+            for key in (key for changed in told for key in changed if key in queued):
+                if self._ask(queued[key]) is None:
+                    will.pop(key, None)
+                else:
+                    will[key] = queued[key]
+        self.signal.emit(done, total, len(self._will[1]))
+
+    def _set(self, legs):
+        self.queue[:], self._will = legs, None
+        self._queued = {_keyed(leg): leg for leg in legs}
 
     def begin(self, legs, by):
         """Walks `legs` from the first, a leg under way halted with the rows it has standing; `by`
         as Worker.set_window's."""
-        self.queue[:], self.by = legs, by
+        self._set(legs)
+        self.by = by
         if self.walk.i < self.walk.length:
             self.walk.halt()
 
     def requeue(self, legs):
         """Walks `legs` behind the leg under way, which goes on where `legs` has its cut and is halted where not."""
         w = self.walk
-        self.queue[:] = [leg for leg in legs if w.i >= w.length or (leg.walked, leg.cut) != (w.walked, w.cut)]
+        self._set([leg for leg in legs if w.i >= w.length or (leg.walked, leg.cut) != (w.walked, w.cut)])
+
+    def _under(self, walked, cut):
+        if self._walks[0] is not self.plan:
+            self._walks = (self.plan, _walks(self.plan))
+        return self._walks[1].get((walked, cut))
 
     def due(self, p, on=True):
         """The (job, call) steps of the lane's next turn under the Plan `p`, or None with nothing to
         walk. `on` False halts the leg under way and drops the rest."""
         w, self.plan = self.walk, p
         if w.i < w.length:
-            sub = _walking(p, w.walked, w.cut) if on else None
+            sub = (self._under(w.walked, w.cut) or (None,))[0] if on else None
             if sub is None:
                 return [(w, w.halt)]
             if _stacked(sub) != self.under:
@@ -102,21 +144,31 @@ class _Legs:
             w.plan = sub
             return [(w, w.turn)]
         if not on:
-            self.queue.clear()
+            self._set([])
             return None
         passed = False
         while self.queue:
             leg = self.queue.pop(0)
+            self._queued.pop(_keyed(leg), None)
+            if self._will is not None:
+                self._will[1].pop(_keyed(leg), None)
             if (got := self._ask(leg)) is not None:
                 return [(w, lambda: self._start(leg, *got))]
             passed = True
         return [(w, w.report)] if passed else None
 
     def _ask(self, leg):
-        """(the Plan `leg` is walked under, the HeldCut of it or None), or None for a leg not to walk."""
-        sub = None if leg.end <= leg.first else _walking(self.plan, leg.walked, leg.cut)
-        ask = None if sub is None else self.held(sub, leg.walked, leg.cut)
-        return None if sub is None or (ask is not None and ask.spared) else (sub, ask)
+        """(the Plan `leg` is walked under, the HeldCut of it or None), or None for a leg not to
+        walk. A HeldCut of other keys than that Plan's, or handed rows short of the cut, is None."""
+        got = None if leg.end <= leg.first else self._under(leg.walked, leg.cut)
+        if got is None:
+            return None
+        sub, keys = got
+        first, end = leg.cut.extent.rows
+        ask = self.held().get((leg.walked, (first, end)))
+        if ask is not None and (ask.keys != keys or any(len(served) != end - first for served, _ in (ask.handed or {}).values())):
+            ask = None
+        return None if ask is not None and ask.spared else (sub, ask)
 
     def _start(self, leg, sub, ask):
         w = self.walk
@@ -127,8 +179,8 @@ class _Legs:
 
 
 def _clip_legs(p):
-    """Every cut in time of the Plan `p` as the clip lane walks it, whole."""
-    return [Leg(p.entries[w.heads[0]].src, c, *c.extent.rows) for w in p.timed for c in w.cuts]
+    """Every cut in time of the Plan `p` as the clip lane walks it, whole; none provisional."""
+    return [Leg(p.entries[w.heads[0]].src, c, *c.extent.rows) for w in p.timed for c in w.cuts if not c.provisional]
 
 
 class _OfCut:
@@ -175,14 +227,15 @@ class Worker(QThread):
         self._clip = _Walk(graph, name="clip", every=every, progress=self.clipWalked, ready=self.clipReady,
                            refused=self.clipRefused, failed=self.failed, tell_every=tell_every)
         self._held_periods = {}               # (walked node, (first, end)) -> the HeldCut give_periods was told of that cut
+        self._periods_whole = True            # give_periods' `whole` as last told
         of_period = _OfCut(self.periodReady)
         of_period.walk = _Walk(graph, name="clip", every=1 << 62, progress=None, ready=of_period,
                                refused=self.clipRefused, failed=self.failed, tell_every=tell_every, keeps=True)
-        self._clip_legs = _Legs(of_period.walk, self.periodWalked, self._held, given=True)     # every cut in time, set as the clip walk begins and on a recut
+        self._clip_legs = _Legs(of_period.walk, self.periodWalked, lambda: self._held_periods, given=True)     # every cut in time, set as the clip walk begins and on a recut
         told = _OfCut(self.windowPeriodReady)
         told.walk = _Walk(graph, name="window", every=every, progress=None, ready=told, refused=self.walkRefused,
                           failed=self.failed, tell_every=tell_every)
-        self._window_legs = _Legs(told.walk, self.windowPeriodWalked, self._held, given=False)     # walk.window_legs of the window as last asked
+        self._window_legs = _Legs(told.walk, self.windowPeriodWalked, lambda: self._held_periods, given=False)     # walk.window_legs of the window as last asked
 
     # -- GUI-side calls --------------------------------------------------
     def request_row(self, row):
@@ -231,12 +284,18 @@ class Worker(QThread):
         with self._cv:
             self._clip.ask = (0, rows, False, dict(given))
 
-    def give_periods(self, held):
+    def give_periods(self, held, changed=None, whole=True):
         """What the caller holds of each cut in time, (the node its timed Walk's first head reads,
         the cut's rows) to a walk.HeldCut: one spared is walked by neither lane, and one whose keys
-        the plan has left is walked as though nothing were held."""
+        the plan has left is walked as though nothing were held. `changed` is the keys whose
+        HeldCut is not what the last call gave, where the caller knows them. `whole` False says
+        `held` is of the window's cuts alone and the rest is to come: the clip lane walks nothing
+        until a call says whole."""
         with self._cv:
-            self._held_periods = dict(held)
+            self._held_periods, self._periods_whole = dict(held), whole
+            self._clip_legs.told(changed)
+            self._window_legs.told(changed)
+            self._cv.notify()
 
     def recut(self):
         """The cuts in time moved and nothing either lane's own range walks did: each lane walks the
@@ -368,14 +427,5 @@ class Worker(QThread):
             if self._clip_on and chained:
                 return "walk", [(clip, clip.turn)]
             return "walk", [(clip, clip.halt), (clip, clip.emit)]   # the chain over the rows it stopped at: the cadence's last result is short of them
-        steps = self._clip_legs.due(p, self._clip_on)
+        steps = self._clip_legs.due(p, self._clip_on) if self._periods_whole or not self._clip_on else None
         return None if steps is None else ("walk", steps)
-
-    def _held(self, sub, nid, cut):
-        """The HeldCut give_periods was told of `cut`, a cut.Record the Plan `sub` walks from `nid`,
-        where it is of the keys `sub` has; else None."""
-        first, end = cut.extent.rows
-        ask = self._held_periods.get((nid, (first, end)))
-        if ask is None or ask.keys != period_keys(sub) or any(len(served) != end - first for served, _ in (ask.handed or {}).values()):
-            return None
-        return ask

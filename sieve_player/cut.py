@@ -8,6 +8,8 @@ the footage's pixels. Imports nothing of the player.
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
+import numpy as np
+
 INF = float("inf")
 
 
@@ -58,25 +60,31 @@ def _both(a, b, meet):
 @dataclass(frozen=True)
 class Record:
     """One cut. `file` is (path, footage print) of the file that holds the cut's pixels where one
-    is served, and is no part of which cut it is."""
+    is served, and is no part of which cut it is. A `provisional` cut is made of, or inside one
+    made of, a result the window walked and nothing holds: it is walked by the window alone and
+    never held. One `cut_off` is provisional and may run on past the rows that result is over."""
     footage: str
     made_from: tuple = ()
     extent: Extent = Extent()
     file: tuple | None = field(default=None, compare=False)
+    provisional: bool = False
+    cut_off: bool = False
 
-    def cut(self, rows=None, rect=None, rects=None, file=None):
+    def cut(self, rows=None, rect=None, rects=None, file=None, provisional=False, cut_off=False):
         """The cut a node reading this one makes: `rows` the footage's, `rect` or `rects`, one a
-        row of `rows`, in the pixels of this cut's frames. ValueError for `rects` that are not one
-        a row."""
+        row of `rows`, in the pixels of this cut's frames; provisional and cut off where this one
+        is or the flags say. ValueError for `rects` that are not one a row."""
         if rects is not None and (rows is None or rect is not None or len(rects) != rows[1] - rows[0]):
             raise ValueError("a shape a row is one rect for each row of its rows, and no rect beside them")
         said = Extent(rows and tuple(rows), rect and tuple(rect), rects and tuple(map(tuple, rects)))
-        return Record(self.footage, (self,), _both(self.extent, said, _placed), file)
+        return Record(self.footage, (self,), _both(self.extent, said, _placed), file,
+                      self.provisional or provisional or cut_off, self.cut_off or cut_off)
 
     def __and__(self, other):
         if self.footage != other.footage:
             raise ValueError("two cuts of two footages have no intersection")
-        return Record(self.footage, (self, other), _both(self.extent, other.extent, _met))
+        return Record(self.footage, (self, other), _both(self.extent, other.extent, _met), None,
+                      self.provisional or other.provisional, self.cut_off or other.cut_off)
 
     def origin(self, row=None):
         """(x, y) on the footage of the first pixel of the cut's frame at `row`, which a cut of one
@@ -133,19 +141,81 @@ def holding(records, row):
     return next((r for r in records if r.extent.holds(row)), None)
 
 
-def made_from(record, other):
-    """Whether `record` is `other` or a cut made from it, through any of the cuts between."""
-    return record is other or record == other or any(made_from(r, other) for r in record.made_from)
+_KNOWN = {}    # id of a node's cuts -> (those cuts, each to its first place among them, their first rows, their rows past the last): asked a compute and a run held, of cuts a gate makes by the thousand
+EVERY_ROW = 1 << 62
+
+
+def _known(records):
+    had = _KNOWN.get(id(records))
+    if had is None or had[0] is not records:
+        if len(_KNOWN) > 256:
+            _KNOWN.clear()
+        places = {}
+        for i, r in enumerate(records):
+            places.setdefault(r, i)
+        rows = np.array([r.extent.rows or (0, EVERY_ROW) for r in records], np.int64).reshape(-1, 2)
+        had = _KNOWN[id(records)] = (records, places, rows[:, 0].copy(), rows[:, 1].copy())
+    return had
+
+
+_OF = {}    # (what, id of a node's cuts) -> (those cuts, the answer of them)
+
+
+def _once(what, records, make):
+    had = _OF.get((what, id(records)))
+    if had is None or had[0] is not records:
+        if len(_OF) > 512:
+            _OF.clear()
+        had = _OF[what, id(records)] = (records, make())
+    return had[1]
+
+
+def first_served(records):
+    """The file the first of `records` to be served one is served, as Record.served has it, or
+    None; at the cost of one look where `records` is the same tuple from one ask to the next."""
+    return _once("served", records, lambda: next((f for r in records if (f := r.served()) is not None), None))
+
+
+def cuts_in_time(records):
+    """cut_in_time of each of `records` that has one, in their order; the same list, at the cost
+    of one look, where `records` is the same tuple from one ask to the next."""
+    return _once("in time", records, lambda: [s for r in records if (s := cut_in_time(r))])
+
+
+def among(record, records):
+    """Whether `record` is one of `records`, at the cost of one look and not of `records`, which
+    is to be the same tuple from one ask to the next."""
+    return record in _known(records)[1]
+
+
+def touching(records, spans):
+    """The places among `records`, in order, of those holding a row of any of `spans`, each (first
+    row, row past the last), a record of every row holding all; at the cost of those found and
+    not of `records`, which is to be the same tuple from one ask to the next."""
+    _, _, starts, ends = _known(records)
+    hit = np.zeros(len(starts), bool)
+    for a, b in spans:
+        hit |= (starts < b) & (a < ends)
+    return np.flatnonzero(hit).tolist()
+
+
+def _above(record):
+    yield record
+    for r in record.made_from:
+        yield from _above(r)
 
 
 def computed_in(records, cut, row):
     """Of `records`, a node's cuts, the one its value at `row` is computed in: its one record; or
-    the one `cut`, the cut its reader computes in, is or was made from; or with no `cut` the first
-    holding `row`. None where none is."""
+    the first `cut`, the cut its reader computes in, is or was made from; or with no `cut` the
+    first holding `row`. None where none is. With a `cut` it costs the cuts between `cut` and the
+    footage, not `records`, which is to be the same tuple from one ask to the next."""
     if len(records) == 1:
         return records[0]
     if cut is not None:
-        return next((r for r in records if made_from(cut, r)), None)
+        places = _known(records)[1]
+        at = min((places[r] for r in _above(cut) if r in places), default=None)
+        return None if at is None else records[at]
     return holding(records, row)
 
 

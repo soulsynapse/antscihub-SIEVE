@@ -5,7 +5,8 @@ The periods are fed by a file a `file` selector finds, wired into `periods`, or 
 wired into `gate`, and never both. A gate's periods are the runs of rows its gate keeps over each
 cut the node reads, the whole footage or the periods of a `period` above, each [first, end) and
 named by its first row, so two that touch are one; while no walk of each such cut is held under the
-key the node wired there has, there are none, and the plan says the `period` waits on it. A file is JSON:
+key the node wired there has, the plan says the `period` waits on it, and its periods are none but
+those the window's own walk of the gate keeps, provisional (`sieve_player/cut.py:Record`). A file is JSON:
 `{"rows": the footage's count of rows, "periods": [{"name": ..., "first": ..., "end": ...}, ...]}`,
 `first` the footage row a period begins at and `end` the row past its last, so a period is the
 rows [first, end). Periods may touch and may overlap, each its own. A top-level key other than
@@ -18,8 +19,9 @@ The card's Write writes a gate's periods to a file of this form, `periods_text`'
 `cut_extents` is a cut a period, none chosen over another, of the gate's result where one is
 handed and else of the file's. The key holds nothing of where the periods lie, and a node below is
 keyed as the same node beside it reading what the `period` reads, its values told apart by the cut
-each read (`sieve_player/cut.py:read`). A frame whose footage is not `rows` long raises with the two
-counts, as does a file of no periods.
+each read (`sieve_player/cut.py:read`). It has no `run`: each row goes down as it was read. A file
+whose `rows` is not the footage's count raises there with the two counts, as does a file of no
+periods, and the node then cuts nothing and says so.
 """
 import json
 import os
@@ -73,6 +75,7 @@ def load_periods(path):
 
 PATHS = {"periods": load_periods}
 CUT_BY = {"gate": ("signal", "tracks")}
+CUT_BY_A_PART = True
 
 
 def periods_text(rows, cuts):
@@ -93,12 +96,14 @@ def key_params(params):
     return {}
 
 
-def cut_extents(params, result):
+def cut_extents(params, result, count):
     if result is not None:
         gate = result.get("gate")       # a result no band was applied to keeps every row
         return [{"rows": rows} for rows in kept(np.ones(len(result["signal"]), bool) if gate is None else gate)]
     if not params["periods"]:
         raise ValueError("no periods; wire a file selector into periods" if not params["rows"] else "the file has no periods")
+    if params["rows"] and count is not None and params["rows"] != count:
+        raise ValueError(f"the footage is {count} rows and the file's {params['rows']}; a period's rows are its footage's")
     return [{"rows": (p["first"], p["end"])} for p in params["periods"]]
 
 
@@ -109,7 +114,7 @@ def reach_in_rows(params):
 def settings(parent=None):
     """The card: Write, live while a gate cuts the node, asks where with `<stem>_periods.json`
     beside the footage filled in, the dialog asking before it writes over a file, and writes the
-    periods the gate gives the node now."""
+    periods the gate gives the node now, none of them provisional."""
     from PySide6.QtWidgets import QFileDialog, QPushButton
 
     from sieve_player import ParamWidget
@@ -157,11 +162,3 @@ def settings(parent=None):
                                 "a file selector wired into periods, and the gate's wire broken, cuts by them")
 
     return _Widget(parent)
-
-
-def run(frames, row, params):
-    if params["rows"] and not params["periods"]:
-        raise ValueError("the file has no periods")
-    if params["rows"] and params["rows"] != frames.count:
-        raise ValueError(f"the footage is {frames.count} rows and the file's {params['rows']}; a period's rows are its footage's")
-    return frames(row)

@@ -12,13 +12,14 @@ from typing import NamedTuple
 
 import numpy as np
 
-from . import density
+from . import budget, density
+from .cut import among, touching
 from .registry import fold_of, imported_print
 from .graph import Series, absent_dtype, gated, kept
 from .stream import ASKED, GIVEN, HAND, SHAPE
 from .wire import ROWS, is_table, nbytes, own_bytes, share_bytes
 
-STACK_BYTES = 512 << 20   # the most a walk's stack and stepped results, the window's or the clip's, may take, as nbytes counts them
+STACK_BYTES = budget.here()["stack"]   # the most a walk's stack and stepped results, the window's or the clip's, may take, as nbytes counts them
 WALKED = "walk:stack"     # where a walk that keeps its stacks puts them among the chain's results: ((walked node, stacked_key, rows), ...)
 
 
@@ -416,17 +417,18 @@ def window_legs(p, s, n):
     """Each cut in time of the Plan `p` that the window of `n` rows from `s` overlaps, as the window
     walks it alone, a Leg each. The walk reaches past the window by its chain's largest bounded
     reach each side, a side with no bound reaching none, and never outside the cut; a node is best
-    effort where a side it has no bound on is cut short of the cut's edge."""
+    effort where a side it has no bound on is cut short of the cut's edge, and every node is over a
+    cut that is cut off."""
     legs = []
     for w in p.timed:
         reach = {nid: p.entries[nid].reach for nid in w.chain}
         before, after = (max((r[i] for r in reach.values() if r[i] is not None), default=0) for i in (0, 1))
-        for c in w.cuts:
+        for c in (w.cuts[i] for i in touching(w.cuts, [(s, s + n)])):
             first, end = c.extent.rows
-            if first >= end or end <= s or first >= s + n:
+            if first >= end:
                 continue
             a, b = max(first, s - before), min(end, s + n + after)
-            best = frozenset(nid for nid, (rb, ra) in reach.items() if (rb is None and a > first) or (ra is None and b < end))
+            best = frozenset(nid for nid, (rb, ra) in reach.items() if c.cut_off or (rb is None and a > first) or (ra is None and b < end))
             legs.append(Leg(p.entries[w.heads[0]].src, c, a, b, best))
     return legs
 
@@ -487,7 +489,7 @@ def run_chain(graph, stack, start, done, folds, stepped=None, p=None, cut=None):
 
     def told(nid):
         reads = p.entries[nid].reads
-        return reads[0] if len(reads) == 1 else cut if cut in reads else None
+        return reads[0] if len(reads) == 1 else cut if among(cut, reads) else None
 
     for nid, tool, params, band, src in chain:
         if stepped is not None and nid in stepped:

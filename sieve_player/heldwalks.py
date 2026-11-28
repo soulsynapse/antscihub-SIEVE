@@ -1,10 +1,14 @@
 """What the held runs are to a plan's walks, apart from the window: a chain as held.Runs is told it,
 held results as the worker is given them, what the runs hold of each cut in time and list of a node's, a walked
 period's results as the run they are held as, what the window shows of each period it overlaps and
-of the one holding a row, and the result a cutting node is cut by. No Qt; the window composes it with the worker."""
+of the one holding a row, and the result a cutting node is cut by, held or as the window walked it.
+No Qt; the window composes it with the worker."""
 from typing import NamedTuple
 
+import numpy as np
+
 from . import held, wire
+from .cut import among, touching
 from .walk import WALKED, HeldCut, period_keys, stacked_key, window_legs
 
 
@@ -42,26 +46,20 @@ def as_given(p, part):
             for nid, r in part.items()}
 
 
-def _apart(rows, moved):
-    return all(b <= rows[0] or rows[1] <= a for a, b in moved)
-
-
 def held_periods(p, runs, was=None, moved=None):
     """What the held.Runs `runs` hold of each cut in time of the Plan `p`, as Worker.give_periods
-    takes it. `was` is what it answered under the same chains of runs since changed by `moved`
-    alone, the rows Runs.hold returned: a cut holding no row of those is as `was` has it."""
-    out = {}
+    takes it. `was` is what it answered of this same Plan, the same object, and of runs since
+    changed by `moved` alone, the rows Runs.hold returned: a cut holding no row of those is as
+    `was` has it, and the answer costs the cuts that hold one. A provisional cut has nothing held."""
+    again = was is not None and moved is not None
+    out = dict(was) if again else {}
     for w in p.timed:
         sub, chain = p.of(w), held_chain(p, w.chain)
         src, stacks = p.entries[w.heads[0]].src, [(q.walk, stacked_key(q)) for q in sub.parts()]
         keys = period_keys(sub)
-        for c in w.cuts:
+        for c in [w.cuts[i] for i in touching(w.cuts, moved)] if again else w.cuts:
             s, e = c.extent.rows
-            if e <= s:
-                continue
-            had = None if was is None or moved is None else was.get((src, (s, e)))
-            if had is not None and had.keys == keys and _apart((s, e), moved):
-                out[(src, (s, e))] = had
+            if e <= s or c.provisional:
                 continue
             spared = runs.over(s, e - s, chain, (s, e), (s, e)) is not None
             given = {} if spared else as_given(p, runs.part(s, e - s, chain, (s, e), (s, e)))
@@ -72,24 +70,34 @@ def held_periods(p, runs, was=None, moved=None):
     return out
 
 
+def touched_periods(p, moved):
+    """The cuts in time of the Plan `p` holding a row of `moved`, the rows Runs.hold returned, each
+    as held_periods keys it."""
+    return [(p.entries[w.heads[0]].src, w.cuts[i].extent.rows) for w in p.timed for i in touching(w.cuts, moved)]
+
+
 def listed_cuts(runs, nid, chain, cuts, count, was=None, moved=None):
     """`nid`'s values in each cut.Record of `cuts`, a held.Listed each as Runs.listed answers under
-    `chain` and the footage's `count` rows. `was` is what it answered under the same of runs since
-    changed by `moved` alone, as held_periods takes them: a cut holding no row of those is as
-    `was` has it."""
-    had = {} if was is None or moved is None else {lst.record: lst for lst in was}
-    return [had[c] if c in had and _apart(c.extent.rows or (0, count), moved) else runs.listed(nid, chain, c, count) for c in cuts]
+    `chain` and the footage's `count` rows. `was` is what it answered of these same `cuts`, the
+    same tuple, and of runs since changed by `moved` alone, as held_periods takes them: a cut
+    holding no row of those is as `was` has it."""
+    if was is None or moved is None or len(was) != len(cuts):
+        return [runs.listed(nid, chain, c, count) for c in cuts]
+    out = list(was)
+    for i in touching(cuts, moved):
+        out[i] = runs.listed(nid, chain, cuts[i], count)
+    return out
 
 
 def period_run(p, results, start, of):
     """The PeriodRun `periodReady`'s `results` from `start` over the cut `of`, (the node its walk
-    reads, the cut.Record), are held as under the Plan `p`; None where `p` has no such cut, or the
-    results are not every chain node's over the cut whole."""
+    reads, the cut.Record), are held as under the Plan `p`; None where `p` has no such cut, it is
+    provisional, or the results are not every chain node's over the cut whole."""
     walked_node, cut = of
     has = {nid: r for nid, r in results.items() if isinstance(r, dict) and "signal" in r}
     rows = max((len(r["signal"]) for r in has.values()), default=0)
-    w = next((w for w in p.timed if p.entries[w.heads[0]].src == walked_node and cut in w.cuts), None)
-    if w is None or not rows or set(has) != set(w.chain) or cut.extent.rows != (start, start + rows):
+    w = next((w for w in p.timed if p.entries[w.heads[0]].src == walked_node and among(cut, w.cuts)), None)
+    if w is None or cut.provisional or not rows or set(has) != set(w.chain) or cut.extent.rows != (start, start + rows):
         return None
     folds = {q.walk: q.fold for q in p.of(w).parts()}
     walked = tuple((*stack, sum(wire.nbytes(None if folds[stack[0]] is not None else p.entries[stack[0]].produces, r) for r in stack[2]))
@@ -106,25 +114,64 @@ def gate_result(runs, src, key, within, count):
     if rows is None:
         run = runs.from_first_row(src, key)
         return run.results[src] if run is not None and run.rows >= count else None
-    run = next((run for run in runs if run.cut == rows and (run.start, run.start + run.rows) == rows
-                and held.good(run.results.get(src), key)), None)
+    run = next((run for run in runs.of_cut(rows) if held.good(run.results.get(src), key)), None)
     return None if run is None else run.results[src]
+
+
+def window_gate_result(results, start, shown, src, key, within):
+    """(the result of `src` under `key` over the cut.Record `within`, the footage rows it is over)
+    as the window walked it: for a `within` of every row its own walk's `results` from `start`,
+    and for a cut in time what `shown`, as window_periods answers, has of that cut. None where the
+    window has no such result."""
+    if within.extent.rows is not None:
+        rows = within.extent.rows       # compared first: a record's equality reads every cut it was made from
+        of = next((v for (_, c), v in shown.items() if c.extent.rows == rows and c == within and held.good(v.results.get(src), key)), None)
+        start, results = (of.start, of.results) if of is not None else (start, {})
+    r = results.get(src)
+    return (r, (start, start + len(r["signal"]))) if held.good(r, key) else None
+
+
+def cuts_alike(a, b):
+    """Whether the results `a` and `b` of one node, either None, cut a node they are wired into
+    alike: one key, and the signal and the gate of one equal to the other's."""
+    if a is None or b is None or a.get("key") != b.get("key"):
+        return False
+
+    def equal(f):
+        x, y = a.get(f), b.get(f)
+        if x is None or y is None:
+            return x is y
+        x, y = np.asarray(x), np.asarray(y)
+        return x.shape == y.shape and bool(np.array_equal(x, y, equal_nan=x.dtype.kind == "f" and y.dtype.kind == "f"))
+    return equal("signal") and equal("gate")
+
+
+def walked_before(shown, was, key_of):
+    """`shown`, as window_periods answers, with what `was`, an earlier answer, has of the window's
+    own walk of a cut both show from one row, under the keys `key_of` answers of its nodes now: a
+    plan moved under other cuts leaves what the window walked of this one."""
+    out = dict(shown)
+    for of, v in shown.items():
+        had = was.get(of)
+        if had is not None and not v.held and not had.held and had.start == v.start and not v.results:
+            out[of] = v._replace(results={nid: r for nid, r in had.results.items() if held.good(r, key_of(nid))})
+    return out
 
 
 def window_periods(p, runs, s, n):
     """What the window of `n` rows from `s` shows of each cut in time of the Plan `p` it overlaps:
     (the node its walk reads, the cut.Record) to its Shown. A cut whose every chain node the
     held.Runs `runs` serve over the whole cut, as the worker's give_periods is told it, is that walk
-    over the window's rows; another is the window's own walk of it, as walk.window_legs has it, its
-    results {} until the worker's windowPeriodReady hands them."""
+    over the window's rows; another, and every provisional one, is the window's own walk of it, as
+    walk.window_legs has it, its results {} until the worker's windowPeriodReady hands them."""
     out = {}
     for leg in window_legs(p, s, n):
         c = leg.cut
-        w = next(w for w in p.timed if c in w.cuts and p.entries[w.heads[0]].src == leg.walked)
+        w = next(w for w in p.timed if among(c, w.cuts) and p.entries[w.heads[0]].src == leg.walked)
         first, end = c.extent.rows
         lo, hi = max(first, s), min(end, s + n)
         chain = held_chain(p, w.chain)
-        if runs.over(first, end - first, chain, (first, end), (first, end)) is not None:
+        if not c.provisional and runs.over(first, end - first, chain, (first, end), (first, end)) is not None:
             out[(leg.walked, c)] = Shown(lo, runs.over(lo, hi - lo, chain, (first, end), (first, end)), frozenset(), True)
         else:
             out[(leg.walked, c)] = Shown(leg.first, {}, leg.best, False)

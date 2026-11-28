@@ -6,16 +6,27 @@ Graph calls it at every sync and holds the result under its lock; nothing here i
 """
 import hashlib
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import NamedTuple
 
-from .cut import Record
+from .cut import INF, Record
 from .document import INPUT, VIDEO_TOOL, fed, fits, frame_inputs, kind_of, produces, video_output, wants
 from .registry import cuts as tool_cuts
-from .registry import computed, cut_by, cut_extents_of, fold_of, is_selector, key_params_of, optional, paths, reach_of, serves_cut_file, static, steps
+from .registry import computed, cut_by, cut_by_a_part, cut_extents_of, fold_of, hands_down_what_it_reads, is_selector, key_params_of, optional, paths, reach_of, serves_cut_file, static, steps
 from .wire import overlaid
 
 
 FED_ABSENT = "a gated-out row is absent"     # in the key of a series node another feeds: what it is handed at a row that one's band shuts out
+
+
+class Provisional(NamedTuple):
+    """A cut_result answer the window walked: `result` over the footage's `rows`, (first, the row
+    past the last), the only rows of it known, and `held` the answer a run holds of the same cut,
+    None with none. A node is cut by the held answers where every cut it reads has one, and
+    else by what the window walked alone."""
+    result: object
+    rows: tuple
+    held: object = None
 
 
 def _key(*parts):
@@ -63,7 +74,8 @@ class Plan:
     shown: str | None = None                      # the display flag, when it names a node
     over: str | None = None                       # the overlay flag, when it names a one-plane node
     timed: list = field(default_factory=list)     # a Walk for each extent cut in time that heads read: none of it on `chain`
-
+    unheld: frozenset = frozenset()               # the cutting nodes whose CUT_BY wire's result is not held over every cut they read: each waits, or is cut provisionally
+    lacking: dict = field(default_factory=dict)   # each of `unheld` -> the rows of every cut it reads that no held result is over, None for the footage's own
     @property
     def walk(self):
         """The first of `walks`; with no chain, what is shown."""
@@ -156,13 +168,15 @@ def facts(p, pinned):
             "pinned": list(pinned)}
 
 
-def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=None):
+def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=None, cuts_made=None, held_as_of=None):
     """The plan for `doc` under `tools`, name to module, with `base` the video node's key,
     `footage` what the cuts' records say they are of, `base` with none, `count` the footage's rows,
     every cut's rows held short of it, None for no bound, `cut_result(nid, key, within)`
     answering the result a cutting node reads on its CUT_BY wire over `within`, one of the cuts it
     reads, its rows counted from that cut's first, `key` that of the node wired there and None with
-    none, the answer None where no such result is held, and
+    none, the answer None where no such result is held nor walked by the window, and a Provisional
+    where the window walked it, a node cut by the held answers where every cut it reads has one
+    and else by the Provisional alone, and
     `cut_file(nid, up)` answering (path, footage print) of the file that holds a cutting node's cut
     of the footage it reads, or None: `up` is that footage as the node above answered, None for the
     video. It is asked only of a node whose tool cuts, has the cut_file facet and that reads the video
@@ -175,13 +189,21 @@ def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=N
     registry's `computed`, or what its tool's `key_params` answers of them where it has one that
     does not raise. A node that serves its file reads nothing, and its key is the one a document opened on
     that file gives its video node, so everything below it is keyed as that document's is. A node that cuts
-    in its rows alone enters no key below it: what reads it is keyed by what it reads. A node's cuts are its inputs', and a cutting node's are made from them, one for
+    in its rows alone, its tool of no `run`, enters no key below it: what reads it is keyed by what it reads. A node's cuts are its inputs', and a cutting node's are made from them, one for
     each extent its tool's `cut_extents` answers of its params and of `cut_result` over each cut it
     reads, the rows it answers of a result over a cut in time lifted by that cut's first row. A cutting node
     is refused, saying why, where its CUT_BY input is wired beside a
     path input, and where the node wired into it reads it; one whose CUT_BY wire's result is not held
-    cuts no cut and waits on that node's walk, and one with neither wired is refused. A tool that
-    raises in `cut_extents` otherwise cuts nothing. A node's reach is its tool's, the registry's `reach_of`, added a side
+    over a cut it reads waits on that node's walk, and cuts no cut where no answer is Provisional,
+    or its tool does not say CUT_BY_A_PART, or the node wired there reads without bound a side, its
+    result over the rows the window walked not its result over them all,
+    and else cuts of each answer it has, provisionally of a Provisional one, as cut.Record says, and
+    serves no file; both are among `unheld`. One with neither wired is refused. A tool that
+    raises in `cut_extents` otherwise cuts nothing. `cuts_made` is a dict the caller keeps from one plan to the next, written here:
+    a cutting node asked the same of the same cuts, served from the same files, and results makes the tuple of cuts it made, itself, so what is
+    known of a tuple of cuts by its identity stands; with none every plan makes its cuts anew. `held_as_of`, where the caller hands
+    one, is the object it handed the plan before only while the held result in every answer of `cut_result` is the one it was then: a cutting
+    node cut by held results alone, asked the same of the very cuts it read then under its gate's key then, makes the cuts it made and asks nothing. A node's reach is its tool's, the registry's `reach_of`, added a side
     to the furthest of the nodes it reads, and without bound where either is; the video node and
     a node that serves its file read their own row. A node reads one piece of the plate: one
     whose inputs are of two, the plate among them, is not fed, nor is anything that reads it, and
@@ -242,7 +264,7 @@ def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=N
     def in_time_alone(nid, stack):
         """Whether `nid` cuts what it reads in its rows and nothing else, so that what it hands
         down is what it reads, row for row."""
-        if not cuts(nid) or file_of(nid):
+        if not hands_down_what_it_reads(tools.get(doc.node(nid).tool)) or file_of(nid):
             return False
         made_here = cuts_of(nid, stack)
         return made_here != reads_of(nid, stack) and all(
@@ -294,10 +316,13 @@ def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=N
             reads[nid] = (root,) if src is None else cuts_of(src, (*stack, nid))
         return reads[nid]
 
-    waiting = {}
+    waiting, provisional, lacking = {}, {}, {}
 
     def reads_node(nid, other, stack=()):
         return any(s == other or (s not in stack and reads_node(s, other, (*stack, nid))) for s in wired(nid).values() if s is not None)
+
+    def asked_of(nid, node, tool, gate):
+        return tool, json.dumps(computed(tool, node.params), sort_keys=True, default=repr), count, file_of(nid), gate is None
 
     def cuts_of(nid, stack=()):
         if nid not in made:
@@ -314,16 +339,33 @@ def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=N
                     refused[nid] = f"fed both: {', '.join(filed)} by a file and {by[0]} by {gate}; one cuts it"
                 elif gate is not None and reads_node(gate, nid):
                     refused[nid] = f"in a cycle: {by[0]} is fed by {gate}, which reads {nid}"
-                elif gate is not None and None in (results := [cut_result and cut_result(nid, key_of(gate, (*stack, nid)), r) for r in above]):
+                elif (gate is not None and held_as_of is not None and (had := (cuts_made or {}).get(nid)) is not None and had[1] is above
+                      and had[4:] == (held_as_of, gate, key_of(gate, (*stack, nid))) and had[0][:5] == asked_of(nid, node, tool, gate)):
+                    made[nid] = had[3]
+                elif gate is not None and _waits(results := _all_held_or_seen(nid, above, [cut_result and cut_result(nid, key_of(gate, (*stack, nid)), r) for r in above], lacking, cut_by_a_part(tool) and None not in reach_of_node(gate))):
                     waiting[nid], made[nid] = f"{by[0]} waits on {gate}'s walk", ()
                 else:
                     try:
                         given = results if gate is not None else [cut_result(nid, None, r) if cut_result else None for r in above]
-                        extents = [(r, list(cut_extents_of(tool)(computed(tool, node.params), g))) for r, g in zip(above, given)]
-                        file = file_of(nid) if sum(len(xs) for _, xs in extents) == 1 else None
-                        made[nid] = tuple(r.cut(**_within(_lifted(x, r, g), count), file=file) for (r, xs), g in zip(extents, given) for x in xs)
-                    except Exception:       # a tool's rule is user code: one that fails cuts nothing
-                        pass
+                        if any(isinstance(g, Provisional) for g in given):
+                            provisional[nid] = f"{by[0]} waits on {gate}'s walk; cut provisionally over the window meanwhile"
+                        asked = (*asked_of(nid, node, tool, gate), tuple(map(_files, above)))
+                        had = None if cuts_made is None else cuts_made.get(nid)
+                        if (nid not in provisional and had is not None and had[0] == asked and had[1] == above
+                                and len(had[2]) == len(given) and all(a is b for a, b in zip(had[2], given))):
+                            made[nid] = had[3]
+                            cuts_made[nid] = (*had[:4], held_as_of, gate, gate and key_of(gate, (*stack, nid)))
+                            return made[nid]
+                        extents = [(r, g, list(cut_extents_of(tool)(computed(tool, node.params), g.result if isinstance(g, Provisional) else g, count)))
+                                   for r, g in zip(above, given) if g is not None or gate is None]
+                        file = file_of(nid) if nid not in provisional and sum(len(xs) for *_, xs in extents) == 1 else None
+                        reach = reach_of_node(gate) if nid in provisional else (0, 0)
+                        made[nid] = tuple(_made(r, x, g, count, file, reach) for r, g, xs in extents for x in xs)
+                        if nid not in provisional and cuts_made is not None:
+                            cuts_made[nid] = (asked, above, given, made[nid], held_as_of, gate, gate and key_of(gate, (*stack, nid)))
+                    except Exception as e:  # a tool's rule is user code: one that fails cuts nothing, and the node says what it raised
+                        provisional.pop(nid, None)
+                        refused[nid] = f"cuts nothing: {e}" if str(e) else f"cuts nothing: its cut_extents raised {type(e).__name__}"
         return made[nid]
 
     reaches = {}
@@ -400,13 +442,57 @@ def plan(doc, tools, base, cut_file=None, cut_result=None, footage=None, count=N
         enders[nid] = nid if own else enders.get(e.src)
         e.steps, e.whole_by = enders[nid] is None, None if own else enders[nid]
     by_period = {nid: w for w in timed for nid in w.chain}
+    unsure = {id(w): sum(c.provisional for c in w.cuts) for w in timed}
     for nid, e in entries.items():
-        e.standing = (crossings.get(nid) or refused.get(nid) or waiting.get(nid)
-                      or (f"walked over each of {len(by_period[nid].cuts)} periods alone, by the clip walk and by the window where it overlaps one" if nid in by_period else "")
-                      or (f"reads {e.src}, which cuts no rows" if e.kind == "series" and e.fed and e.src and not entries[e.src].cuts else "")
+        e.standing = (crossings.get(nid) or refused.get(nid) or waiting.get(nid) or provisional.get(nid)
+                      or (f"walked over each of {len(by_period[nid].cuts)} periods alone, by the clip walk and by the window where it overlaps one"
+                          + (f"; {n} provisional, by the window alone" if (n := unsure[id(by_period[nid])]) else "") if nid in by_period else "")
+                      or (f"reads {e.src}, which cuts no rows" + next((f" of those the window walked; {c} waits on its gate's walk" for c in provisional if reads_node(nid, c)), "")
+                          if e.kind == "series" and e.fed and e.src and not entries[e.src].cuts else "")
                       or _standing(doc, tools, entries, heads, walked_chains, nid))
     over = doc.overlay if doc.overlay in entries and overlaid(produces(doc, tools, doc.overlay)) else None
-    return Plan(entries, heads, chain, [s for s in series if s not in walked_chains], doc.display if doc.display in entries else None, over, timed)
+    return Plan(entries, heads, chain, [s for s in series if s not in walked_chains], doc.display if doc.display in entries else None, over, timed,
+                frozenset({*waiting, *provisional}), lacking)
+
+
+def _all_held_or_seen(nid, above, answers, lacking, by_a_part=True):
+    """The cut_result `answers` of a node, one a cut of `above`, as it is cut by them: the held
+    ones where every cut has one, and else the Provisional alone, None for the rest, and None for
+    all where its tool is not cut `by_a_part`; `lacking[nid]` is then the rows of each cut with
+    none held."""
+    held = [g.held if isinstance(g, Provisional) else g for g in answers]
+    if None not in held:
+        return held
+    lacking[nid] = frozenset(r.extent.rows for r, h in zip(above, held) if h is None)
+    return [g if by_a_part and isinstance(g, Provisional) else None for g in answers]
+
+
+def _waits(results):
+    """Whether a cutting node answered `results`, one a cut it reads, cuts nothing and waits: one
+    is not held and none is provisional, so held answers alone never cut a part of what it reads."""
+    return None in results and not any(isinstance(g, Provisional) for g in results)
+
+
+def _files(record):
+    """The file of `record` and of every cut it was made from: what two equal records may differ in."""
+    return (record.file, *map(_files, record.made_from))
+
+
+def _made(within, extent, answer, count, file, reach=(0, 0)):
+    """The cut inside the cut.Record `within` of `extent`, as a tool's cut_extents answered it of
+    `answer`, served from `file`. Of a Provisional answer it is provisional, its rows counted from
+    the answer's first, and cut off where it comes within `reach`, the (rows before, rows after) a
+    row of the answer reads, of an edge of the answer's rows that is not `within`'s, the footage's
+    `count` rows its last: the answer there read rows it was not over."""
+    if not isinstance(answer, Provisional):
+        return within.cut(**_within(_lifted(extent, within, answer), count), file=file)
+    first, end = answer.rows
+    if (rows := extent.get("rows")) is not None:
+        extent = {**extent, "rows": (rows[0] + first, rows[1] + first)}
+    made = within.cut(**_within(extent, count), provisional=True)
+    lo, hi = within.extent.rows or (0, INF if count is None else count)
+    a, b = made.extent.rows or (lo, hi)
+    return replace(made, cut_off=True) if (a <= first + reach[0] and lo < first) or (b >= end - reach[1] and end < hi) else made
 
 
 def _within(extent, count):
@@ -432,6 +518,8 @@ def _lifted(extent, within, result):
 
 def _standing(doc, tools, entries, heads, chain, nid):
     e = entries[nid]
+    if e.tool is None and doc.node(nid).tool != VIDEO_TOOL:
+        return f"no tool named {doc.node(nid).tool} is loaded"
     if e.kind in ("video", "selector") or e.tool is None or e.file is not None:
         return ""
     for name, src in e.srcs.items():

@@ -1,4 +1,5 @@
 """The catalogue of tools. README.md beside this file is the spec; `__all__` is what it names."""
+import ast
 import hashlib
 import importlib
 import os
@@ -18,7 +19,7 @@ _HINTS = {
     "EXPECTS": 'EXPECTS = "gray"  # or a tuple; the report lists the types in use',
     "PRODUCES": 'PRODUCES = "gray"  # or "same": out as in',
     "PARAMS": 'PARAMS = {"radius": {"default": 3, "kind": "int", "range": (1, 15)}}  # every param, once, in the order of its rows: its default, the kind of its value among KINDS, and "range" for an int or a float, "decimals" for a float, "choices" for a choice with "unlisted": True where a value outside them is taken; one of a default alone has no row; "changes result": False for one a draw or a card alone reads: it is in no key, and run, step, key_params, reach_in_rows, cut_extents, cut_file, cut_files, select and matches are handed the params without it',
-    "run": "def run(frames, row, params): ...",
+    "run": "def run(frames, row, params): ...  # a cutting tool with none hands down each row as it read it and, cutting rows alone and serving no file, is in no key below it; one with a run is keyed as any tool",
     "fold": "def fold(frame): ...  # a series tool: what the walk stacks per row in place of the frame",
     "step": "def step(state, row, i, params): ...  # a series tool that steps: (the next state, {field: this row's share of run's result}); state is None at the first row",
     "settings": "def settings(parent=None): ...  # a card of the tool's own; unsaid, the player makes the widget of PARAMS",
@@ -29,11 +30,12 @@ _HINTS = {
     "STATIC": "STATIC = True  # the same output at every row: computed once per key, held once, counted per change",
     "PATHS": 'PATHS = {"settings": load_settings}  # path inputs: name -> params from the file',
     "CUT_BY": 'CUT_BY = {"gate": ("signal", "tracks")}  # a cutting tool\'s input that is no frame input: name -> the types it expects; the result its wire hands over each cut the node reads is the result cut_extents is handed, once a cut and never a row at a time',
+    "CUT_BY_A_PART": "CUT_BY_A_PART = True  # a tool with CUT_BY: the cuts its cut_extents answers of a part of the rows of its result are those it answers of them all, inside that part, a cut that touches the part's first or last row aside; the node is then cut by what the window walked before a walk of the clip is held, and unsaid it waits for that walk",
     "key_params": "def key_params(params): ...  # what of params run reads, a JSON value, the same for any two params under which run hands out the same result of the same input: the node is keyed by it in place of its params",
     "reach_in_rows": "def reach_in_rows(params): ...  # (rows before, rows after) the row it is asked at that its result there reads, each a count or None for a side without bound; a frame tool that reads a row outside what it says raises; unsaid, neither side has a bound",
     "select": "def select(folder, params): ...  # a selector: the path it picks under folder, or None",
     "matches": "def matches(folder, params): ...  # a selector: every path its rule matches, picked first",
-    "cut_extents": 'def cut_extents(params, result): ...  # the node cuts what it reads: the extent of each cut it makes, a list of dicts, each of "rows", (first, the row past the last) of the rows of the footage, of "rect", (y0, y1, x0, x1) in the pixels of the frame it reads, of both, or of "rows" and "rects", one rect a row; result is what the node reads on a wire over one cut it reads where its cuts are of one, else None, its rows from the first row of that cut and the rows answered of it lifted by that row; it need write no file',
+    "cut_extents": 'def cut_extents(params, result, count): ...  # the node cuts what it reads: the extent of each cut it makes, a list of dicts, each of "rows", (first, the row past the last) of the rows of the footage, of "rect", (y0, y1, x0, x1) in the pixels of the frame it reads, of both, or of "rows" and "rects", one rect a row; result is what the node reads on a wire over one cut it reads where its cuts are of one, else None, its rows from the first row of that cut and the rows answered of it lifted by that row; count is the rows of the footage, or None before they are known; it need write no file',
     "cut_file": "def cut_file(video, footage, params): ...  # a node that cuts serves a file: the path of the file the tool wrote of what run hands out of video, whose decoder.footage_print is footage, under params, exact or lossy as the tool wrote it, or None where the node is to run; FileNotFoundError, saying why, where the params say to serve a file and there is none, and the node then does not run; a node that reads the video node, or a node that serves a file, in which case video is that file, serves it; never a file written over",
     "cut_files": "def cut_files(video, footage, params): ...  # beside cut_file: every file the node would serve under some choice of its params",
 }
@@ -179,6 +181,11 @@ def cut_by(tool):
     return next(((n, _tuple(t)) for n, t in said.items()), None)
 
 
+def cut_by_a_part(tool):
+    """Whether the tool says its cuts of a part of its CUT_BY result's rows are its cuts of them all."""
+    return bool(probe(tool, "CUT_BY_A_PART"))
+
+
 def static(tool):
     """Whether the tool's output is the same at every row."""
     return bool(probe(tool, "STATIC"))
@@ -196,6 +203,11 @@ def is_selector(tool):
 def cuts(tool):
     """Whether the tool cuts what it reads, by its cut_extents."""
     return probe(tool, "cut_extents") is not None
+
+
+def hands_down_what_it_reads(tool):
+    """Whether the tool cuts what it reads and has no run: each row it hands down is the row it read."""
+    return cuts(tool) and probe(tool, "run") is None
 
 
 def cut_extents_of(tool):
@@ -260,7 +272,7 @@ def matches_of(tool):
 READERS = {
     "NAME": ("name", "by_name"), "KIND": ("kind",), "EXPECTS": ("expects", "is_selector"),
     "PRODUCES": ("produces", "is_selector"), "PARAMS": ("params", "defaults", "changes_nothing", "computed"), "settings": ("settings_of",), "INPUTS": ("inputs",),
-    "OPTIONAL": ("optional",), "STATIC": ("static",), "PATHS": ("paths",), "CUT_BY": ("cut_by",), "cut_extents": ("cuts", "cut_extents_of"), "cut_file": ("serves_cut_file",), "reach_in_rows": ("reach_of",),
+    "OPTIONAL": ("optional",), "STATIC": ("static",), "PATHS": ("paths",), "CUT_BY": ("cut_by",), "CUT_BY_A_PART": ("cut_by_a_part",), "cut_extents": ("cuts", "hands_down_what_it_reads", "cut_extents_of"), "cut_file": ("serves_cut_file",), "reach_in_rows": ("reach_of",),
     "cut_files": ("names_cut_files",), "step": ("steps",), "draw": ("draws",), "fold": ("fold_of",),
     "key_params": ("key_params_of",), "pick": ("pick_of",), "matches": ("matches_of",),
 }
@@ -285,8 +297,22 @@ class Entry:
         return [f for f in FACETS if self.get(f) is None]
 
 
-_FILES = {}     # path -> ((size, mtime), the digest of its bytes then)
+_FILES = {}     # path -> ((size, mtime), the digest of its code then, by _parsed)
 _IMPORTED = {}  # id of a module -> (the module, its code_print when discover first imported it); by id since a tool may be any object, hashable or not
+
+
+def _parsed(source):
+    """What of the Python `source`, bytes, its print is taken of: its parsed code less every
+    docstring, so a comment, a reflow or a docstring's edit is the same code; the bytes
+    themselves where they do not parse."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return source
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and ast.get_docstring(node, clean=False) is not None:
+            node.body = node.body[1:] or [ast.Pass()]
+    return ast.dump(tree).encode()
 
 
 def _file_print(path, seen=None):
@@ -296,7 +322,7 @@ def _file_print(path, seen=None):
     stamp = st.st_size, st.st_mtime_ns
     if _FILES.get(path, (None,))[0] != stamp:
         with open(path, "rb") as f:
-            _FILES[path] = (stamp, hashlib.sha1(f.read()).hexdigest())
+            _FILES[path] = (stamp, hashlib.sha1(_parsed(f.read())).hexdigest())
     if seen is not None:
         seen[path] = _FILES[path][1]
     return _FILES[path][1]
@@ -304,7 +330,8 @@ def _file_print(path, seen=None):
 
 def code_print(tool, seen=None):
     """A digest of the code `tool` is made of as it lies on disk now: its own file and every file
-    of its folder whose name begins with an underscore, what the tools there share. None for a
+    of its folder whose name begins with an underscore, what the tools there share, each as
+    `_parsed` has it, so a comment's or a docstring's edit leaves it. None for a
     module of no file, or one whose file is gone. `seen` is a dict of the caller's, empty at
     first, handed to each call that is to read the disk as one moment: a folder is listed and a
     file looked at once among them."""
@@ -420,4 +447,4 @@ def signature(tool):
 
 __all__ = ["MARKER", "FACETS", "WIDGET_FACETS", "READERS", "KINDS", "Entry", "is_tool", "probe", "hint", "discover", "code_print", "imported_print", "types", "CATEGORIES", "category",
            "description", "signature", "name", "by_name", "kind", "expects", "produces", "params", "defaults", "changes_nothing", "computed", "settings_of", "inputs", "optional", "cut_by", "static", "paths",
-           "is_selector", "cuts", "cut_extents_of", "reach_of", "serves_cut_file", "names_cut_files", "steps", "draws", "fold_of", "key_params_of", "pick_of", "matches_of"]
+           "is_selector", "cuts", "hands_down_what_it_reads", "cut_extents_of", "cut_by_a_part", "reach_of", "serves_cut_file", "names_cut_files", "steps", "draws", "fold_of", "key_params_of", "pick_of", "matches_of"]

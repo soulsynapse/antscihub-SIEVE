@@ -39,6 +39,13 @@
 - A test that fails some runs is a defect in the test or a race in the code, and is settled as one
   or the other: never rerun until green, never widened by a row, never measured for how often.
 
+## Specs
+- A spec under `docs/spec/` lives for the length of its branch: the merge that lands it deletes it.
+  By then what must stay true is in the code, a docstring or a seam test, what was left out is in
+  `docs/spec/todo.md`, and why is in the commit messages.
+- A spec still there whose branch has landed is a record of that branch and binds nothing: where it
+  and the code disagree the code stands, and the disagreement is not a finding.
+
 ## Running
 - Run Python and pytest through `.venv/Scripts/python.exe`; the anaconda `python` on PATH has no PySide6.
 - Files are LF. A script that rewrites one must open it with `newline="\n"` (or write bytes); Python's

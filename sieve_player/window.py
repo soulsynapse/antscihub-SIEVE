@@ -21,11 +21,11 @@ from PySide6.QtCore import QFileSystemWatcher, QProcess, QProcessEnvironment, QR
 from PySide6.QtGui import QImage, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-from . import bare, dev, document, filemenu, held, recent, store, theme, wire
+from . import bare, budget, dev, document, filemenu, held, recent, store, theme, wire
 from . import decoder as decoder_module
 from .canvas import Canvas
 from .catalogue import Log
-from .cut import cut_in_time, holding, place_in
+from .cut import cuts_in_time, holding, place_in
 from .decoder import Decoder
 from .graph import Graph
 from .ledger import Ledger, row_cost
@@ -34,7 +34,7 @@ from .pace import Pace, clock
 from .pacecontrol import PaceControl
 from .storecontrol import StoreControl
 from .pane import Pane
-from .plan import stands, walked_keys
+from .plan import Provisional, stands, walked_keys
 from . import registry
 from .registry import CATEGORIES, Entry, category, description, signature
 from .stream import ASKED, EDIT, HAND, Emitter
@@ -42,22 +42,16 @@ from .theme import GAP, PAD, ROW_H, readout
 from .timeline import Timeline
 from .trace import Dump
 from .plot import Plot, Stage
-from .heldwalks import Shown, as_given, gate_result, held_chain, held_periods, listed_cuts, period_run, shown_at, window_periods
+from .heldwalks import Shown, as_given, gate_result, held_chain, held_periods, listed_cuts, period_run, cuts_alike, shown_at, touched_periods, walked_before, window_gate_result, window_periods
 from .worker import Worker
 
+WHOLE_MS = 150              # how long what is held of the cuts outside the window may wait on a change of any of it
+STALE_MS = 250             # how long the cards' marks of other code may wait on a run held alone
 HOLD_MS = 2000              # how long the held runs rest, nothing new held, before they are written beside the document
-HELD_BYTES = 512 << 20      # what the held runs may take together, as wire.result_bytes counts them, before the oldest go
+HELD_BYTES = budget.here()["held"]      # what the held runs and the window's own take together, as wire.result_bytes counts them, before the oldest go
+WINDOW_RUNS_BYTES = HELD_BYTES // 8     # the window's own runs' part of it
 TELL = 0.1                  # s between the worker's tellings of a walk's rows; docs/findings/2026-11-13-a-signal-a-row.md
 DUMP_ENV = "SIEVE_DUMP"  # names the file every video opened in this process dumps its stream to
-MEMO_ENV, CACHE_ENV = "SIEVE_MEMO_GB", "SIEVE_CACHE_GB"   # the memo's and the decoder cache's limits; unset, each class's default
-
-
-def _gb(env):
-    """The limit in bytes the variable names, or None for the default; a value that is not a number reads as unset."""
-    try:
-        return int(float(os.environ[env]) * 2**30)
-    except (KeyError, ValueError):
-        return None
 
 
 class Lateness(QTimer):
@@ -87,7 +81,7 @@ def _save_held(file, runs, failed):
     """held.File.write on the writer's thread, where a failure can only be said on stderr;
     `failed` is set when the file did not land."""
     try:
-        for start, rows, _, _ in file.write(runs):
+        for start, rows, *_ in file.write(runs):
             print(f"SIEVE {time.strftime('%H:%M:%S')}: the run of {rows} rows from {start} does not pickle and is not in {file.path}", file=sys.stderr)
     except Exception as e:
         failed.set()
@@ -117,6 +111,11 @@ def to_qimage(a, top=None):
     """`a` as an image. uint8 and bool are shown as they are; any other plane is shown over `top`, its
     own maximum when not given. A flow field, (H, W, 2), is the colour wheel: hue is direction and
     brightness magnitude over `top`."""
+    return image_of(painted(a, top))
+
+
+def painted(a, top=None):
+    """The uint8 pixels to_qimage shows for `a` and `top`: (H, W) gray or (H, W, 3) BGR."""
     a = np.asarray(a)
     if a.dtype == bool:
         a = a.astype(np.uint8) * 255
@@ -128,6 +127,10 @@ def to_qimage(a, top=None):
         a = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
     elif a.dtype != np.uint8:
         a = over(a, flow_top(a) if top is None else top)
+    return np.ascontiguousarray(a)
+
+
+def image_of(a):
     a = np.ascontiguousarray(a)
     if a.ndim == 2:
         fmt = QImage.Format_Grayscale8
@@ -142,6 +145,24 @@ def over(a, top):
     """`a`, a measured plane, as uint8 over `top`: 0 at or below zero, 255 at `top` and above."""
     a = np.asarray(a).astype(np.float32, copy=False)
     return cv2.convertScaleAbs(cv2.max(a, 0.0), alpha=255.0 / max(float(top), 1e-6))   # abs, so zero the negatives first
+
+
+PROXY_W, PROXY_H, PROXY_QUALITY = 1280, 720, 85
+PROXY_BYTES = budget.here()["proxy"]
+
+
+def packed(img):
+    """`img`, uint8 pixels, as jpeg bytes within PROXY_W by PROXY_H, its aspect kept and never enlarged."""
+    h, w = img.shape[:2]
+    s = min(1.0, PROXY_W / w, PROXY_H / h)
+    if s < 1:
+        img = cv2.resize(img, (max(1, round(w * s)), max(1, round(h * s))), interpolation=cv2.INTER_AREA)
+    return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, PROXY_QUALITY])[1]
+
+
+def loop_spills(rows, plane, limit):
+    """Whether `rows` of the shown `plane` together pass `limit`, the memo's bytes."""
+    return rows * np.asarray(plane).nbytes > limit
 
 
 # BGRA LUT over theme.HEAT: the colour by value, alpha with it up to theme.HEAT_ALPHA. One cv2.LUT
@@ -183,7 +204,8 @@ class Display(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._pix, self.reason = None, ""
+        self._pix, self._size, self.reason = None, None, ""   # _size: the frame's own, which a proxy's smaller _pix stands for
+        self._proxies, self._proxy_under, self._proxy_bytes, self.proxied = {}, None, 0, False   # row -> proxy, oldest first; what they picture
         self._over, self._over_key, self._top = None, None, 0.0   # the overlay image, whose node's key, its running max
         self._frame_key, self._frame_top = None, 0.0               # the shown node's key and running max, for a measured plane
         self.drawers, self.row, self.results, self.start, self.starts = [], 0, {}, 0, {}   # drawers: [(node id, tool, node)]
@@ -208,12 +230,57 @@ class Display(QWidget):
         top = None
         if a.dtype not in (np.uint8, bool):
             self._frame_top = top = max(self._frame_top, flow_top(a))
-        self._pix, self.reason = QPixmap.fromImage(to_qimage(a, top)), ""
+        self._pix, self.reason, self.proxied = QPixmap.fromImage(to_qimage(a, top)), "", False
+        self._size = self._pix.size()
         self.update()
+
+    def keep(self, row, under, frame, plane, limit):
+        """Packs what was just painted at `row`, from `frame` and the overlay's `plane` as set_frame and
+        set_overlay were handed them and the drawers' frame_results and places, as a proxy of what
+        `under` names. Proxies of another `under` are let go first, and the oldest while all pass `limit` bytes."""
+        if under != self._proxy_under:
+            self.drop_proxies()
+            self._proxy_under = under
+        if row in self._proxies:
+            return
+        frame = np.asarray(frame)
+        top = None if frame.dtype in (np.uint8, bool) else self._frame_top
+        gray = otop = None
+        if plane is not None:
+            plane = np.asarray(plane)
+            otop = None if plane.dtype == bool else self._top
+            gray = packed(plane.view(np.uint8) * np.uint8(255) if otop is None else over(plane, otop))
+        jpg = packed(painted(frame, top))
+        results = dict(self.frame_results)
+        n = jpg.nbytes + (0 if gray is None else gray.nbytes) + sum(wire.table_bytes(v) for v in results.values())
+        self._proxies[row] = (jpg, top, gray, otop, self._size, results, dict(self.places), n)
+        self._proxy_bytes += n
+        while self._proxy_bytes > limit and self._proxies:
+            self._proxy_bytes -= self._proxies.pop(next(iter(self._proxies)))[-1]
+
+    def show_proxy(self, row, under):
+        """Paints the proxy of `row` kept under `under`, the measured planes over the running tops now;
+        False where there is none. Under another `under` than they were kept under, all are let go."""
+        if under != self._proxy_under:
+            self.drop_proxies()
+        got = self._proxies.get(row)
+        if got is None:
+            return False
+        jpg, top, gray, otop, self._size, self.frame_results, self.places, _ = got
+        img = cv2.imdecode(jpg, cv2.IMREAD_UNCHANGED)
+        if top is not None and self._frame_top > top:
+            img = cv2.convertScaleAbs(img, alpha=top / self._frame_top)
+        self._pix, self.reason, self.proxied = QPixmap.fromImage(image_of(img)), "", True
+        self._over = None if gray is None else heat(cv2.imdecode(gray, cv2.IMREAD_UNCHANGED), 255.0 if otop is None else 255.0 * max(self._top, otop) / max(otop, 1e-6))
+        self.update()
+        return True
+
+    def drop_proxies(self):
+        self._proxies, self._proxy_under, self._proxy_bytes = {}, None, 0
 
     def clear(self, reason=""):
         """No frame; `reason` is the one line that says why, so an empty frame never reads as a stall."""
-        self._pix, self.reason = None, reason
+        self._pix, self.reason, self.proxied = None, reason, False
         self.set_overlay(None, None)
 
     def set_overlay(self, a, key):
@@ -238,8 +305,8 @@ class Display(QWidget):
                 p.setPen(theme.qgray(theme.INK_2))
                 p.drawText(self.rect(), Qt.AlignCenter, self.reason)
             return
-        shrinking = self._pix.width() > self.width() or self._pix.height() > self.height()
-        # nearest-neighbour drops rows and columns when shrinking, which reads as stripes; grown, it shows each pixel as it is
+        shrinking = self._pix.width() > self.width() or self._pix.height() > self.height() or self.proxied
+        # nearest-neighbour drops rows and columns when shrinking, which reads as stripes; grown, it shows each pixel as it is, which a proxy's are not
         x, y, w, h = self.frame_rect()
         pix = self._pix.scaled(w, h, Qt.KeepAspectRatio, Qt.SmoothTransformation if shrinking else Qt.FastTransformation)
         p.drawPixmap(x, y, pix)
@@ -251,7 +318,7 @@ class Display(QWidget):
         # Window/viewport rather than translate/scale: the same mapping, and a drawer can read the
         # frame's rect back from painter.window() when its own data is another resolution.
         p.setViewport(x, y, pix.width(), pix.height())
-        p.setWindow(0, 0, self._pix.width(), self._pix.height())
+        p.setWindow(0, 0, self._size.width(), self._size.height())
         for nid, tool, node in self.drawers:
             if nid not in self.places:
                 continue
@@ -276,7 +343,7 @@ class Display(QWidget):
         """Where the frame sits in the widget, (x, y, width, height): fit inside, centred, or None with no frame."""
         if self._pix is None:
             return None
-        scaled = self._pix.size().scaled(self.size(), Qt.KeepAspectRatio)
+        scaled = self._size.scaled(self.size(), Qt.KeepAspectRatio)
         return (self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2, scaled.width(), scaled.height()
 
     def to_frame(self, pos):
@@ -285,13 +352,14 @@ class Display(QWidget):
         if r is None:
             return None
         x, y, w, h = r
-        fx, fy = (pos.x() - x) * self._pix.width() / w, (pos.y() - y) * self._pix.height() / h
-        return (fx, fy) if 0 <= fx < self._pix.width() and 0 <= fy < self._pix.height() else None
+        fw, fh = self._size.width(), self._size.height()
+        fx, fy = (pos.x() - x) * fw / w, (pos.y() - y) * fh / h
+        return (fx, fy) if 0 <= fx < fw and 0 <= fy < fh else None
 
     def mousePressEvent(self, e):
         if e.button() != Qt.LeftButton or (point := self.to_frame(e.position())) is None:
             return
-        shape = (self._pix.height(), self._pix.width())
+        shape = (self._size.height(), self._size.width())
         for nid, tool, node in reversed(self.drawers):
             pick, result = registry.pick_of(tool), self.frame_results.get(nid, self.results.get(nid))
             if pick is None or result is None or nid not in self.places:
@@ -417,21 +485,30 @@ class PlayerWindow(QMainWindow):
         self.dump = None                          # the stream's file, while DUMP_ENV names one
         self.fps, self.count = 30.0, 0
         self.row, self.playing, self.window_ = 0, False, (0, 0)
+        self._spill_under, self._spill_from = None, 0   # the picture proxies are of, and the memo's evictions when it was first shown
         self._bare = None          # the QProcess of a bare walk under way
         self._resume = False  # playback to restore when a playhead drag ends
         self.results, self.result_start = {}, 0   # node id -> the series chain's results, and the row they start at
         self.clip_results = {}                    # the same over the clip walk's rows, from row 0; {} when there are none
+        self._periods_drawn = {}                  # node to the list of its cuts in time the strip was last handed
+        self._lacking_of, self._lacking = None, {}  # a plan, and its `lacking` less every cut a run was held of since
+        self._as_of = None                        # (what _held_as_of answered, what it answered it of)
         self.window_periods = {}                  # what the window shows of each cut in time it overlaps, as heldwalks.window_periods has it
+        self._moved_in_periods = set()            # nodes whose result the window walked of a cut in time since the cuts were last made of them; a plan is asked once a pass, each costing every cut
         self._clip_asked = False                  # a clip walk was asked for and has not finished or been stopped
+        self._of_plan = None                      # the Plan _of_cuts was answered of
         self._of_cuts = (None, None, {})          # (the walked nodes' chain and the count, held_periods, node -> listed_cuts) as _show_held last answered them; the first None once the runs are taken whole
-        self.runs = held.Runs(HELD_BYTES, self._result_bytes) # the held runs, the file's and this session's walks'
+        self.runs = held.Runs(HELD_BYTES - WINDOW_RUNS_BYTES, self._result_bytes)  # the held runs, the file's and this session's walks of the clip and its cuts
+        self.window_runs = held.Runs(WINDOW_RUNS_BYTES, self._result_bytes)   # the window's own walks: they serve the window again and nothing else reads them
         self._spared = False                      # the window's results are a held run's, and the worker runs no chain over it
+        self._of_clip = False                     # that held run is a walk of the clip
+        self._cuts_of, self._cuts_now = None, {}  # the plan _of_no_cut last read, and its nodes below a cut in time to the rows of each cut
         self._clip_ended = False                  # the clip walk told of its last row and its results have not yet come
         self._clip_rests = False                  # the clip walk last told of every row of its range done: the clip's last, or the one it was stopped at
         self._given = False                       # the window walk was given held results for some of the chain and steps the rest
-        self._unwritten = False                   # a run was held since the file was written
+        self._unwritten = False                   # a run was held since the checkpoint was written
         self._file = None                         # the held.File the runs were read from or last written to; the writer's thread's while that lives
-        self._writer = None                       # the thread writing the held file, or the last that did
+        self._writer = None                       # the thread writing the checkpoint, or the last that did
         self._write_failed = threading.Event()    # the last writer's file did not land: the next write carries its runs
         self._taken = {}      # (node id, path input) -> (the file last handed to its loader, its mtime)
         self._watch = QFileSystemWatcher(self)
@@ -537,6 +614,14 @@ class PlayerWindow(QMainWindow):
         self._hold.setSingleShot(True)
         self._hold.setInterval(HOLD_MS)
         self._hold.timeout.connect(lambda: self._write_held())
+        self._stale_due = QTimer(self)            # running while a run held alone waits for the cards to be marked: the marks read the tools' files, once for however many are held meanwhile
+        self._stale_due.setSingleShot(True)
+        self._stale_due.setInterval(STALE_MS)
+        self._stale_due.timeout.connect(self._show_stale)
+        self._whole_due = QTimer(self)            # running while _show_held has answered of the window's cuts alone: a param dragged pays for the rest once
+        self._whole_due.setSingleShot(True)
+        self._whole_due.setInterval(WHOLE_MS)
+        self._whole_due.timeout.connect(self._show_held_whole)
         self.timeline.setEnabled(False)
         ct.progress.setText("no video")
         if from_file:
@@ -586,7 +671,9 @@ class PlayerWindow(QMainWindow):
             return False
         self._written = self._text()
         self._note()
-        self._unwritten |= was != self.doc.path
+        if self._writer is not None:
+            self._writer.join()
+        self._unwritten |= was != self.doc.path or (self.graph is not None and not (self._file is not None and self._file.has(self._runs_to_write())))
         self._write_held(wait=True)
         self._retitle()
         return True
@@ -776,9 +863,14 @@ class PlayerWindow(QMainWindow):
         self.pane.set_source(self.decoder.path, self.fps, {n.id: self.graph.footage(n.id) for n in self.doc.nodes})
         self.pane.set_cut_files_in_use(self.graph.cut_files_in_use())
         cutting = {n.id: e for n in self.doc.nodes if (e := self.graph.entry(n.id)) is not None and registry.cuts(e.tool)}
-        self.pane.set_cuts({nid: (e.cuts, self.count, w.src if (by := registry.cut_by(e.tool)) and (w := self.doc.source(nid, by[0])) else None)
+        unheld = self.graph.snapshot().unheld      # a card is handed no provisional cut, so none is written to a file
+        self.pane.set_cuts({nid: (tuple(c for c in e.cuts if not c.provisional) if nid in unheld else e.cuts, self.count,
+                                  w.src if (by := registry.cut_by(e.tool)) and (w := self.doc.source(nid, by[0])) else None)
                             for nid, e in cutting.items()})
-        self.timeline.strip.set_periods({nid: [s for r in e.cuts if (s := cut_in_time(r))] for nid, e in cutting.items()})
+        periods = {nid: cuts_in_time(e.cuts) for nid, e in cutting.items()}
+        if periods.keys() != self._periods_drawn.keys() or any(v is not self._periods_drawn[nid] for nid, v in periods.items()):
+            self._periods_drawn = periods
+            self.timeline.strip.set_periods(periods)
         for n in self.doc.nodes:
             text = self.graph.standing(n.id)
             self.pane.set_standing(n.id, text)
@@ -821,6 +913,7 @@ class PlayerWindow(QMainWindow):
         s, n = self.window_
         if s + n > count:
             self.set_window(s, n)
+        self._show_held()
         if self.row >= count:
             self.goto(count - 1, commit=True)
 
@@ -881,7 +974,7 @@ class PlayerWindow(QMainWindow):
         """The plan moved under the cuts in time and under nothing either own range walks: each lane
         walks the cuts the plan now has that the runs do not hold, and neither own range begins again."""
         self._restate()
-        self.window_periods = window_periods(self.graph.snapshot(), self.runs, *self.window_)
+        self.window_periods = walked_before(window_periods(self.graph.snapshot(), self.runs, *self.window_), self.window_periods, self._key)
         self._show_held()
         self.worker.recut()
         self.goto(self.row, commit=True)
@@ -891,6 +984,7 @@ class PlayerWindow(QMainWindow):
         gone, so they are dropped here and now rather than when the worker gets to it."""
         self.worker.invalidate()
         self._ask_window(EDIT)
+        self._show_held()
         self._clip_asked = False
         self.header.set_walking(False)
         self.header.clear_note()
@@ -1040,7 +1134,7 @@ class PlayerWindow(QMainWindow):
 
     def _open_video(self, path):
         try:
-            decoder = Decoder(path, **({"cache_bytes": c} if (c := _gb(CACHE_ENV)) else {}))
+            decoder = Decoder(path, cache_bytes=budget.here()["cache"])
         except IOError as e:
             if self.pane.video is not None:
                 self.pane.video.show_error(path, e)
@@ -1050,7 +1144,7 @@ class PlayerWindow(QMainWindow):
         decoder_module.STORE = store.folder
         decoder_module.read_frame_times_ahead(path, lambda rows, path=str(path): self.framesCounted.emit(path, rows))     # the first seek would wait on it: docs/findings/2026-11-15-a-file-whose-times-do-not-count-its-rows.md
         self.stream = Emitter()
-        self.graph = Graph(self.doc, decoder, self.tools, stream=self.stream, cut_result=self._cut_result, **({"memo_bytes": m} if (m := _gb(MEMO_ENV)) else {}))
+        self.graph = Graph(self.doc, decoder, self.tools, stream=self.stream, cut_result=self._cut_result, held_as_of=self._held_as_of, memo_bytes=budget.here()["memo"])
         # the one line a report of this video's run needs beside the log's tracebacks
         print(f"SIEVE {time.strftime('%H:%M:%S')}: opened {path}: {decoder.width}x{decoder.height} at {decoder.fps:.3f} fps, "
               f"{decoder.count} rows claimed, luma plane {'read' if decoder.luma else 'converted'}; "
@@ -1092,6 +1186,7 @@ class PlayerWindow(QMainWindow):
         selected, window = recent.view_of(recent.views_beside(self.noted), self.doc.path) if self.noted and self.doc.path else (None, None)
         s, n = window or (0, min(self.count, round(10 * self.fps)))
         self.set_window(s, n, by=HAND)
+        self._show_held()
         self.goto(self.window_[0], commit=True)
         if any(n.id == selected for n in self.doc.nodes):
             self.canvas.select([selected])
@@ -1129,7 +1224,7 @@ class PlayerWindow(QMainWindow):
         self._take_runs([])
         self._unwritten, self._file = False, None
         self._write_failed.clear()
-        self._spared = self._given = False
+        self._spared = self._given = self._of_clip = False
         self.worker.stop()
         self.lateness.stop()
         self.machine.close()
@@ -1150,11 +1245,13 @@ class PlayerWindow(QMainWindow):
         self.timeline.strip.set_series({})
         self.timeline.strip.set_held([])
         self.timeline.strip.set_periods({})
+        self._periods_drawn = {}
         self.row, self.window_ = 0, (0, 0)
         self.plot.set_window(0, 0)
         self.plot.set_lines({})
         self.plot.set_fields({}, 0)
         self.display.clear()
+        self.display.drop_proxies()
 
     # -- state (every entry is a no-op until something is loaded) --------
     def set_window(self, start, length, playhead=None, by=ASKED):
@@ -1178,7 +1275,7 @@ class PlayerWindow(QMainWindow):
 
     def goto(self, row, commit):
         """Show `row` of the flagged node. A commit may ask the worker; a guess is served from the
-        memo or not at all."""
+        memo, or while playing a display proxy, or not at all. A row a proxy shows asks nothing."""
         if self.graph is None:
             return
         self.row = row = max(0, min(self.count - 1, int(row)))
@@ -1228,6 +1325,8 @@ class PlayerWindow(QMainWindow):
             self.timer.start(max(1, int(round(1000 / self.fps))))
         else:
             self.timer.stop()
+            if self.display.proxied:
+                self.goto(self.row, commit=True)
         self.timeline.controls.set_playing(self.playing)
 
     def _tick(self):
@@ -1241,20 +1340,25 @@ class PlayerWindow(QMainWindow):
     def _show(self, row):
         """The shown node's frame at `row` from the memo, with the overlay node's plane over it and
         the drawing frame nodes' outputs if the memo has those too; False when any is not there
-        yet, so a commit asks the worker for them all. At a row outside the shown node's cuts the
-        frame says so, and nothing is asked."""
+        yet, so a commit asks the worker for them all. While playing, a row the memo lacks is
+        painted from the display's proxy of it where there is one, and True. A row painted whole
+        is kept as a proxy while the window's rows of its plane pass the memo's limit, or once the
+        memo has let anything go since this picture was first shown: the memo holds a row's other
+        planes too, which the first test does not count. At a row
+        outside the shown node's cuts the frame says so, and nothing is asked."""
         if outside := outside_cuts(self.graph.entry(self.graph.shown), self.graph.shown, row):
             self.display.clear(outside)
             return True
+        under = self._pictured()
         frame = self.graph.peek(row)
         if frame is None:
-            return False
+            return self.playing and self.display.show_proxy(row, under)
         src = self.graph.shown
         while not imageable(frame):       # a table, blobs: show the nearest image upstream, with its draw() over it
             src = self.graph.source(src)
             frame = None if src is None else self.graph.peek(row, src)
             if frame is None:
-                return False
+                return self.playing and self.display.show_proxy(row, under)
         self.display.set_frame(frame, self.graph.key(self.graph.shown))
         self.display.places = self._places(src, row, frame.shape[:2])
         walked = self._walked_nodes()
@@ -1263,7 +1367,21 @@ class PlayerWindow(QMainWindow):
         plane = None if over is None else self.graph.peek(row, over)
         self.display.set_overlay(plane, None if over is None else self.graph.key(over))
         drawn = all(self.display.frame_results.get(nid, True) is not None for nid in self.graph.drawing())
-        return drawn and (over is None or plane is not None)
+        if not (drawn and (over is None or plane is not None)):
+            return self.playing and self.display.show_proxy(row, under)
+        if under != self._spill_under:
+            self._spill_under, self._spill_from = under, self.graph.memo.evictions
+        if loop_spills(self.window_[1], frame, self.graph.memo.limit) or self.graph.memo.evictions > self._spill_from:
+            self.display.keep(row, under, frame, plane, PROXY_BYTES)
+        return True
+
+    def _pictured(self):
+        """What a proxy pictures, so one kept under another is let go: the shown node's key, the
+        overlay's, the nodes that draw and the keys of those the memo serves, which hold the
+        footage and every param, and the loop's range."""
+        walked, g = self._walked_nodes(), self.graph
+        drawers = tuple((nid, None if nid in walked else self._key(nid)) for nid, *_ in self.display.drawers)
+        return g.key(g.shown), None if g.over is None else g.key(g.over), drawers, self.window_
 
     def _row_ready(self, row):
         if row == self.row and self.graph is not None:
@@ -1271,10 +1389,11 @@ class PlayerWindow(QMainWindow):
 
     def _held_over(self, chain):
         """The chain's results over the window as the runs serve them: those of the clip's walk, or
-        else of the window's own, from its first row to its last; None with neither."""
+        else of a walk from the window's first row to its last, a window's own before it; None
+        with none."""
         s, n = self.window_
-        got = self.runs.over(s, n, chain, (0, self.count))
-        return got if got is not None else self.runs.over(s, n, chain, (s, s + n))
+        asks = ((self.runs, (0, self.count)), (self.runs, (s, s + n)), (self.window_runs, (s, s + n)))
+        return next((got for runs, walk in asks if (got := runs.over(s, n, chain, walk)) is not None), None)
 
     def _ask_window(self, by=ASKED):
         """Asks the worker for the window: spared the chain where the runs serve it, by _held_over,
@@ -1284,42 +1403,78 @@ class PlayerWindow(QMainWindow):
         s, n = self.window_
         chain = self._chain()
         got = self._held_over(chain)
-        part = {} if got is not None else self.runs.part(s, n, chain, (s, s + n))
+        part = {} if got is not None else self.runs.part(s, n, chain, (s, s + n)) or self.window_runs.part(s, n, chain, (s, s + n))
         self._spared, self._given = got is not None, bool(part)
+        self._of_clip = got is not None and self.runs.over(s, n, chain, (0, self.count)) is not None
         self.worker.set_window(s, n, self._spared, self._as_given(part), by)
         self.window_periods = window_periods(self.graph.snapshot(), self.runs, s, n)
         self._show_lines()
         if got is not None:
             self._series_ready(got, s, self.fps)
-        self._show_held()
+        else:
+            self._show_pinned()
 
     def _as_given(self, part):
         return as_given(self.graph.snapshot(), part)
 
     def _take_runs(self, runs):
         self.runs.take(runs)
+        self.window_runs.take([])
         self._of_cuts = (None, None, {})
 
-    def _show_held(self, moved=None):
+    def _show_held(self, moved=None, changed=None):
         """What is held, or the chain's keys, changed: the strip's bar is over the runs held under
         the keys the chain now has, and the worker is given what they have of the clip. `moved` is
-        what Runs.hold returned where one run held is all that changed since the last: what is held
-        and listed of a cut in time holding no row of it stands."""
+        what Runs.hold returned where one run held is all that changed since the last, and
+        `changed` the runs that went or came by it: what is held and listed of a cut in time
+        holding no row of `moved` stands, and so do the bar and what the worker has of the clip
+        where no run of `changed` has a result of the chain's."""
         chain = self._chain()
-        under = None if self.graph is None else (self._chain(self._walked_nodes()), self.count)
-        _, periods, listed = self._of_cuts if moved is not None and under == self._of_cuts[0] else (None, None, {})
-        periods = None if self.worker is None else held_periods(self.graph.snapshot(), self.runs, periods, moved)
-        self._of_cuts = (under, periods, {})
-        self.timeline.strip.set_held(self.runs.spans(chain))
+        p = None if self.graph is None else self.graph.snapshot()
+        under = None if p is None else (self._chain(self._walked_nodes()), self.count)
+        again = moved is not None and under == self._of_cuts[0] and p is self._of_plan
+        _, periods, listed = self._of_cuts if again else (None, None, {})
+        if self.worker is None:
+            periods = None
+        elif again:
+            periods = held_periods(p, self.runs, periods, moved)
+        else:
+            s, n = self.window_
+            periods = held_periods(p, self.runs, {}, [(s, s + n)])
+            self._whole_due.start()
+        waits = self.worker is not None and self._whole_due.isActive()
+        self._of_cuts, self._of_plan = (under, periods, {}), p
+        own = changed is None or any(nid in run.results for run in changed for nid in chain.keys)
+        if own:
+            self.timeline.strip.set_held(self.runs.spans(chain))
         if self.worker is not None:
-            self.worker.give_clip(self.count, self._as_given(self.runs.part(0, self.count, chain, (0, self.count))))
-            self.worker.give_periods(periods)
+            if own:
+                self.worker.give_clip(self.count, self._as_given(self.runs.part(0, self.count, chain, (0, self.count))))
+            self.worker.give_periods(periods, touched_periods(p, moved) if again else None, whole=not waits)
             self.window_periods.update({of: v for of, v in window_periods(self.graph.snapshot(), self.runs, *self.window_).items()
                                         if v.held and of in self.window_periods})
             self._show_lines()
-        self._show_stale(chain)
         self._show_pinned()
+        if waits:
+            return
+        if moved is None:
+            self._show_stale()
+        elif not self._stale_due.isActive():
+            self._stale_due.start()
         self._show_listed(listed, moved)
+
+    def _show_held_whole(self):
+        """What _show_held left of the cuts outside the window: the worker is given what is held of
+        every cut in time, and the cards their marks of other code and their values in every cut."""
+        self._whole_due.stop()
+        if self.graph is None or self.worker is None:
+            return
+        p = self.graph.snapshot()
+        periods = held_periods(p, self.runs)
+        self._of_cuts, self._of_plan = ((self._chain(self._walked_nodes()), self.count), periods, {}), p
+        self.worker.give_periods(periods)
+        self._show_stale()
+        self._show_listed({}, None)
 
     def _show_listed(self, was, moved):
         """Each card of a node below a cut in time is shown its values in every cut it is of, as the
@@ -1336,8 +1491,10 @@ class PlayerWindow(QMainWindow):
                     now[nid] = listed_cuts(self.runs, nid, chain, e.cuts, self.count, was.get(nid), moved)
                     w.show_listed(now[nid], self.fps)
 
-    def _show_stale(self, chain):
-        """Each card says whether its node is of held.marked, by the tools' files as they lie."""
+    def _show_stale(self):
+        """Each card says whether its node is of held.marked, by the tools' files as they lie, over every
+        node a walk holds results of, those below a cut in time among them."""
+        chain = self._chain() if self.graph is None else self._chain(self._walked_nodes())
         entries = {} if self.graph is None else {n.id: e for n in self.doc.nodes if (e := self.graph.entry(n.id)) is not None}
         ran = {nid: e for nid, e in entries.items() if e.file is None}
         seen = {}
@@ -1362,8 +1519,8 @@ class PlayerWindow(QMainWindow):
             self.let_go()
 
     def let_go(self):
-        """Lets go of every run held, the file's with them, and of the clip walk's results; the
-        window is walked again."""
+        """Lets go of every run held, the window's own and the file's with them, and of the clip
+        walk's results; a node cut by one is cut again and the window is walked again."""
         if self.graph is None:
             return
         self._hold.stop()
@@ -1377,8 +1534,12 @@ class PlayerWindow(QMainWindow):
             try:
                 self._file.write([])
             except OSError as e:
+                self._unwritten = True
+                self._hold.start()
                 self.timeline.controls.progress.setText(f"could not write {os.path.basename(self._file.path)}: {e}")
+        self._recut()
         self._ask_window(by=HAND)
+        self._show_held()
 
     def _chain(self, nodes=None):
         """The series chain, or `nodes` of the plan, as held.Runs is told it; one of no nodes with no video open."""
@@ -1397,18 +1558,20 @@ class PlayerWindow(QMainWindow):
         return None if e is None else e.key
 
     def _window_ready(self, results, start, fps):
-        """The window walk's results, held as a run once they reach the window's last row; one that
-        arrives while a held run is shown is of a walk since left. A walk given held rows is not
-        held: its run would hold those rows a second time, and the window is stepped from them
-        again for the rest when it returns."""
+        """The window walk's results, held among the window's own once they reach the window's last
+        row: they serve the window when it returns, and no walk of the clip, cut or file is handed
+        them. One that arrives while a held run is shown is of a walk since left. A walk given
+        held rows is not held: its run would hold those rows a second time, and the window is
+        stepped from them again for the rest when it returns."""
         if self._spared:
             return
         self._series_ready(results, start, fps)
         if start == self.window_[0] and not self._given:
-            self._hold_run(start, self.window_[1], results)
+            self.window_runs.hold(start, self.window_[1], results, self._chain())
 
     def _series_ready(self, results, start, fps):
         self.results, self.result_start = results, start
+        self._cut_again(results)
         self._show_lines()
         self._restate()
         for nid, result in results.items():
@@ -1473,6 +1636,8 @@ class PlayerWindow(QMainWindow):
                 left = f", {clock((total - done) / rate)} left" if rate else ""
                 self.header.note.setText(f"bare: {done} of {total} rows, {rate:.0f} a second{left}")
                 self._bare_rate = rate
+            elif "period" in said:
+                self.header.note.setText(f"bare: a period, {said['period']} of {said['of']}")
             elif "count" in said:
                 self.decoder.ends_at(said["count"])   # the bare walk found the stream's end; this process's decoder may not have read that far
                 self._shortened(self.decoder.count)
@@ -1481,16 +1646,25 @@ class PlayerWindow(QMainWindow):
                 if not self._bare_stands():
                     return
                 with open(said["results"], "rb") as f:
-                    results, start, fps = pickle.load(f)
+                    results, start, fps, periods = pickle.load(f)
                 self._end_bare(f"bare: the clip in {clock(took)}, {getattr(self, '_bare_rate', 0.0):.0f} rows a second"
-                               + (f"; {', '.join(results)} read back" if results else ""))
-                if results:
-                    self._clip_ready(results, start, fps)
+                               + (f"; {', '.join(results)} read back" if results else "")
+                               + (f", and {len(periods)} periods" if periods else ""))
+                self._take_bare(results, start, fps, periods)
             elif "refused" in said:
                 self._end_bare(f"bare: {said['refused']}")
             elif "failed" in said:
                 row, nid, text = said["failed"]
                 self._end_bare(f"bare: {nid or 'a tool'} raised at row {row}: {text}")
+
+    def _take_bare(self, results, start, fps, periods):
+        """What a bare walk left, as bare.py's file has it, is held as a clip walk's is: the clip's
+        results at once, so the cuts they make are the plan's before each cut's own are held."""
+        if results:
+            self._clip_ended = True
+            self._clip_ready(results, start, fps)
+        for got, first, of in periods:
+            self._period_ready(got, first, of, fps)
 
     def _bare_stands(self):
         """Whether the bare walk under way stands, by the keys it began under; one that does not is ended, its results dropped."""
@@ -1550,10 +1724,16 @@ class PlayerWindow(QMainWindow):
 
     def _window_period_ready(self, results, start, of, fps):
         """The window's walk of one cut in time, `of` as window_periods keys it; one of a window
-        since left, or of a cut whose walk is held, is dropped."""
+        since left, or of a cut whose walk is held, is dropped. Once every cut the window walks has
+        its results, the cuts are made again where a result among them cuts a node otherwise than
+        the one the window had of that cut."""
         got = self.window_periods.get(of)
         if got is not None and not got.held and got.start == start:
+            self._moved_in_periods |= {nid for nid, r in results.items() if isinstance(r, dict) and not cuts_alike(got.results.get(nid), r)}
             self.window_periods[of] = Shown(start, results, got.best, False)
+            if self._moved_in_periods and all(v.held or v.results for v in self.window_periods.values()):
+                moved, self._moved_in_periods = self._moved_in_periods, set()
+                self._cut_again(moved)
             self._show_lines()
             self._update_display()
             self._show_pinned()
@@ -1561,13 +1741,20 @@ class PlayerWindow(QMainWindow):
     def _show_lines(self):
         """The plot is handed each node's line in pieces: the window walk's from its first row, and
         one a period the window shows, each from the row its results begin at and said best effort
-        where window_periods says so of its node."""
+        where window_periods says so of its node. The walk's own is best effort where its node
+        reads without bound a side the results stop short of the clip's edge on, unless they are
+        a clip walk's: over those rows alone it is not the node's result over the clip."""
         lines = {}
-        for start, results, best in [(self.result_start, self.results, ()), *((v.start, v.results, v.best) for v in self.window_periods.values())]:
+        for start, results, best in [(self.result_start, self.results, None), *((v.start, v.results, v.best) for v in self.window_periods.values())]:
             for nid, r in results.items():
                 if isinstance(r, dict) and "signal" in r:
-                    lines.setdefault(nid, []).append((r["signal"], r.get("gate"), start, nid in best))
+                    lines.setdefault(nid, []).append((r["signal"], r.get("gate"), start,
+                                                      self._cut_short(nid, start, len(r["signal"])) if best is None else nid in best))
         self.plot.set_lines(lines)
+
+    def _cut_short(self, nid, start, rows):
+        e = None if self._of_clip or self.graph is None else self.graph.entry(nid)
+        return e is not None and ((e.reach[0] is None and start > 0) or (e.reach[1] is None and start + rows < self.count))
 
     def _clip_ready(self, results, start, fps):
         self.clip_results = results
@@ -1590,8 +1777,8 @@ class PlayerWindow(QMainWindow):
         return {nid: r for nid, r in has.items() if len(r["signal"]) == rows}, rows
 
     def _write_held(self, wait=False):
-        """A clip walk's results that stand are held as a run, and the runs held since the file was
-        written go beside the document when it has been saved, on a thread of their own, which
+        """A clip walk's results that stand are held as a run, and the runs held since the checkpoint
+        was written go into it when the document has been saved, those of _runs_to_write alone, on a thread of their own, which
         pickles only the runs the file has not had; `wait` returns once the file has landed. A
         write that did not land is made again with the next, the one at the video's close included."""
         if self.graph is None:
@@ -1612,29 +1799,107 @@ class PlayerWindow(QMainWindow):
             self._unwritten = False
             if self._file is None or self._file.path != path:
                 self._file = held.File(path)       # the document saved under another name: nothing there is known to be this one's
-            self._writer = threading.Thread(target=_save_held, args=(self._file, list(self.runs), self._write_failed), name="held")
+            self._writer = threading.Thread(target=_save_held, args=(self._file, self._runs_to_write(), self._write_failed), name="held")
             self._writer.start()
             if wait:
                 self._writer.join()
+
+    def _runs_to_write(self):
+        """The held runs the checkpoint is to have: while the document is as it was last saved,
+        those with a result under a key its node now has that were walked inside no cut in time
+        or one that is a cut now, a result made under other code among them; every run while it
+        differs, the saved document's keys and cuts then not the ones to ask."""
+        if self.differs():
+            return list(self.runs)
+        of_no_cut = self._of_no_cut()
+        return [run for run in self.runs if any(held.good(r, self._key(nid)) for nid, r in run.results.items()) and not (of_no_cut and of_no_cut(run))]
 
     def _hold_run(self, start, rows, results, chain=None, cut=None, of_clip=False, walked=None):
         """Holds `results` as a run where held.Runs.hold does, under `chain`, the window's with none,
         inside a cut of rows `cut`, with `walked` as hold takes it, weighed against the others by
         every walk's chain; and one held is written once nothing more has been for HOLD_MS. A run
-        `of_clip` is a clip walk's."""
-        if moved := self.runs.hold(start, rows, results, chain or self._chain(), cut, worth=self._chain(self._walked_nodes()), walked=walked):
+        `of_clip` is a clip walk's. The cuts are made again only where a run that went or came has
+        a result some cutting node is cut by, and that node's cuts could be others for it: no other
+        run moves a cut."""
+        was, as_of = set(self.runs), self._held_as_of()
+        wired = [self.doc.source(n.id, by[0]) for n in self.doc.nodes if (by := registry.cut_by(self.tools.get(n.tool)))]
+        if moved := self.runs.hold(start, rows, results, chain or self._chain(), cut, worth=self._chain(self._walked_nodes()), walked=walked,
+                                   cut_by={w.src: self._key(w.src) for w in wired if w}, serves_nothing=self._of_no_cut()):
             self._unwritten = True
             self._hold.start()
-            self._show_held(moved)
-            self._recut(resume=of_clip)
+            changed = was ^ set(self.runs)
+            self._show_held(moved, changed)
+            if self._could_cut_anew(changed, was):
+                self._recut(resume=of_clip)
+            else:
+                self._as_of = (as_of, self._held_now())      # no cut is another for these runs: what the plan kept of the held results stands
+
+    def _of_no_cut(self):
+        """Answers of a held run whether it was walked inside a cut in time that no node it has a
+        result of is cut by now; None while a cutting node waits or is cut provisionally, its
+        cuts then not the ones it will have."""
+        p = self.graph.snapshot()
+        if self._cuts_of is not p:
+            self._cuts_of, self._cuts_now = p, {nid: frozenset(c.extent.rows for c in w.cuts) for w in p.timed for nid in w.chain}
+        now = self._cuts_now
+        return None if p.unheld else lambda run: run.cut is not None and not any(run.cut in now.get(nid, ()) for nid in run.results)
+
+    def _could_cut_anew(self, changed, was):
+        """Whether the runs `changed`, each held now or in `was` and gone, could move a cutting
+        node's cuts: one has a result the node is cut by, and the node is cut by held results, or
+        a run it could be cut by went, or no cut it reads is left with none held. A node that
+        waits, or is cut by what the window walked, is cut the same until the last comes."""
+        p = self.graph.snapshot()
+        if self._lacking_of is not p:
+            self._lacking_of, self._lacking = p, {nid: set(rows) for nid, rows in p.lacking.items()}
+        for n in self.doc.nodes:
+            by = registry.cut_by(self.tools.get(n.tool))
+            w = by and self.doc.source(n.id, by[0])
+            touched = [run for run in changed if w and w.src in run.results]
+            if not touched:
+                continue
+            left = self._lacking.get(n.id)
+            if left is None or any(run in was for run in touched):
+                return True
+            left.difference_update(run.cut for run in touched)
+            if not left:
+                return True
+        return False
 
     def _cut_result(self, nid, key, within):
         """What plan.plan asks of a cutting node `nid` cut by a result on a wire over `within`, a
         cut.Record: the result of the node wired there under `key`, as a held run from row 0 to the
-        clip's last row has it, or for a cut in time a run of that cut walked whole; None with none."""
+        clip's last row has it, or for a cut in time a run of that cut walked whole; where the
+        window walked it, by heldwalks.window_gate_result, a plan.Provisional with the held one in
+        it; None with neither."""
         by = registry.cut_by(self.tools.get(self.doc.node(nid).tool))
         w = by and self.doc.source(nid, by[0])
-        return gate_result(self.runs, w.src, key, within, self.count) if w else None
+        if not w:
+            return None
+        got = gate_result(self.runs, w.src, key, within, self.count)
+        if seen := window_gate_result(self.results, self.result_start, self.window_periods, w.src, key, within):
+            return Provisional(*seen, got)
+        return got
+
+    def _held_as_of(self):
+        """plan.plan's `held_as_of`: one object while the held runs _cut_result answers of and the
+        footage's rows are what they were, and another once they are not."""
+        now = self._held_now()
+        was = self._as_of
+        if was is None or was[1][0] is not now[0] or was[1][1:] != now[1:]:
+            self._as_of = was = (object(), now)
+        return was[0]
+
+    def _held_now(self):
+        return self.runs.all, len(self.runs.all), self.count       # the runs' list is added to in place and is otherwise another list
+
+    def _cut_again(self, results):
+        """The window walked `results`: where one is of a node whose result a cutting node waits on or
+        is cut provisionally by, the cuts are made again. Nothing is asked where none is."""
+        unheld = self.graph.snapshot().unheld
+        if unheld and any((w := self.doc.source(nid, by[0])) and w.src in results
+                          for nid in unheld if (by := registry.cut_by(self.tools.get(self.doc.node(nid).tool)))):
+            self._recut()
 
     def _recut(self, resume=False, by_count=False):
         """The graph synced where a cutting node is cut by a result on a wire, or any cutting node
@@ -1719,6 +1984,10 @@ class PlayerWindow(QMainWindow):
         first as held.Runs.over serves, so no row is drawn twice. A node below a cut in time has no
         range of its own: its signal is over each run held under its key, or with none held over
         each period the window walked."""
+        self.timeline.strip.show_series(self._pinned_series)
+
+    def _pinned_series(self):
+        """(series, selection, more) as timeline's set_series takes them, of the player as it is when asked."""
         series, more = {}, {}
         below = set() if self.graph is None else {nid for w in self.graph.snapshot().timed for nid in w.chain}
         for nid in document.shown(self.selection, self.doc.pinned) if self.doc is not None else []:
@@ -1733,7 +2002,7 @@ class PlayerWindow(QMainWindow):
                     (v.results[nid]["signal"], v.start, v.results[nid].get("gate")) for v in self.window_periods.values()
                     if isinstance(v.results.get(nid), dict) and "signal" in v.results[nid]]):
                 series[nid], more[nid] = pieces[0], pieces[1:]
-        self.timeline.strip.set_series(series, self.selection, more)
+        return series, self.selection, more
 
     def _set_length(self, rows):
         """The plot's x axis is the window, so a walk fills in at its place instead of stretching."""

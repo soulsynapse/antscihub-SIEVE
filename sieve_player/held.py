@@ -1,11 +1,11 @@
-"""A document's held series: the runs its walks made, in one file beside the document, good under
-its keys alone. A run is a Run, (start, rows, {node: result}, bytes, cut, walked), a walk's
-results over `rows` rows from `start` inside a cut, what they hold, and each walked node's rows they were
-stepped over. The file is the stamp and then a record a run, and
-File pickles a run once however often it writes. Runs is the runs held and which of them a range is
-served from, a node at a time, told the chain as a Chain, and a node's values in a cut listed as a Listed; `marked` is the nodes whose held results were made under
-other code than lies on disk. Imports nothing of sieve_player but cut; the window says when a run
-is held and written, and what the chain now is."""
+"""A document's checkpoint, one file beside it that opens it on the runs its walks made, good under
+its keys alone. A run is a Run, (start, rows, {node: result}, bytes, cut, walked), a walk's results
+over `rows` rows from `start` inside a cut, what they hold, and each walked node's rows they were
+stepped over. The file is the stamp and then a record a run, and File pickles a run once however
+often it writes. Runs is the runs held and which of them a range is served from, a node at a time,
+told the chain as a Chain, and a node's values in a cut listed as a Listed; `marked` is the nodes
+whose held results were made under other code than lies on disk. Imports nothing of sieve_player
+but cut and replacing; the window says when a run is held and written, and what the chain now is."""
 import os
 import pickle
 from typing import NamedTuple
@@ -13,15 +13,16 @@ from typing import NamedTuple
 import numpy as np
 
 from .cut import read, reading
+from .replacing import replace_retried
 
-EXT = ".series"
-VERSION = 7
+EXT = ".checkpoint"
+VERSION = 10
 SAMPLE = 256    # the most rows per_row pickles
 COPY = 1 << 20  # the most bytes of a kept record in memory as the file is made again
 
 
 def path_for(document):
-    """Where the held file of the document saved at `document` lives; None for one never saved."""
+    """Where the checkpoint of the document saved at `document` lives; None for one never saved."""
     return f"{document}{EXT}" if document else None
 
 
@@ -103,10 +104,9 @@ def _dump(f, runs):
 
 
 class File:
-    """The held file at `path`. It knows where the record of
-    each run it has read or written lies, by the run's identity, so the interpreter's time in a
-    write is the runs the file has not had and never those it has: a run is pickled once. One
-    thread at a time may call it."""
+    """The checkpoint at `path`. It knows where the record of each run it has read or written
+    lies, by the run's identity, so the interpreter's time in a write is the runs the file has not
+    had and never those it has: a run is pickled once. One thread at a time may call it."""
 
     def __init__(self, path):
         self.path = path
@@ -130,6 +130,12 @@ class File:
                     self._end = f.tell()
         except Exception:       # the file's end, or a truncated or foreign pickle, which raises whatever its bytes spell
             return [run for run, _, _ in had]
+
+    def has(self, runs):
+        """Whether the path is known to hold `runs` and no other run; of no runs, whether nothing is there."""
+        if self._had is None:
+            return not runs and not os.path.exists(self.path)
+        return len(self._had) == len(runs) and {id(run) for run, _, _ in self._had} == {id(run) for run in runs}
 
     def write(self, runs):
         """Leaves `runs` at the path in their order, those the file has first: the new are added
@@ -167,7 +173,7 @@ class File:
                                     raise OSError(f"{self.path} ends inside a record it had")
                     at = _dump(f, new)
                     end = f.tell()
-                os.replace(part, self.path)      # the old file is closed by here: an open reader refuses the replace on Windows
+                replace_retried(part, self.path)      # the old file is closed by here: an open reader refuses the replace on Windows
             finally:
                 if os.path.exists(part):
                     os.remove(part)
@@ -225,6 +231,48 @@ class Runs:
 
     def __init__(self, limit, size_of):
         self.limit, self.size_of, self.all = limit, size_of, []
+        self._made = (None, 0, set())
+        self._by_node = (None, 0, {}, {})
+        self._index = (None, None, None, 0)     # (`all` as indexed, each run's first row, its row past the last, their bytes together)
+
+    def _indexed(self):
+        """`_index` of the runs as they are: made again where `all` is another list or another length,
+        so a caller that sets or takes `all` needs say nothing."""
+        if self._index[0] is not self.all or len(self._index[1]) != len(self.all):
+            rows = np.array([(run.start, run.start + run.rows) for run in self.all], np.int64).reshape(-1, 2)
+            self._index = (self.all, rows[:, 0].copy(), rows[:, 1].copy(), sum(run.size for run in self.all))
+        return self._index
+
+    def made_under(self):
+        """_made_under of the runs as they are, made again where `_indexed` would be."""
+        if self._made[0] is not self.all or self._made[1] != len(self.all):
+            self._made = (self.all, len(self.all), _made_under(self.all))
+        return self._made[2]
+
+    def _holding(self, nodes, over=None):
+        """The runs with a result of any of `nodes`, oldest first; with `over`, (first row, row past
+        the last), those that hold a row of it, and any other run that does. At the cost of the
+        fewer of the runs with such a result and the runs holding such a row, never of every run."""
+        if self._by_node[0] is not self.all or self._by_node[1] != len(self.all):
+            by = {}
+            for run in self.all:
+                for nid in run.results:
+                    by.setdefault(nid, []).append(run)
+            self._by_node = (self.all, len(self.all), by, {run: i for i, run in enumerate(self.all)})
+        _, _, by, age = self._by_node
+        if over is not None and len(near := self._near(*over)) <= sum(len(by.get(nid, ())) for nid in nodes):
+            return near
+        return sorted({run for nid in nodes for run in by.get(nid, ())
+                       if over is None or (run.start < over[1] and over[0] < run.start + run.rows)}, key=age.get)
+
+    def _near(self, a, b):
+        """The runs holding a row of `a` to `b`, oldest first, at the cost of those and not of every run."""
+        runs, starts, ends, _ = self._indexed()
+        return [runs[i] for i in np.flatnonzero((starts < b) & (a < ends)).tolist()]
+
+    def of_cut(self, rows):
+        """The runs of the cut in time of `rows` walked whole, oldest first, at _near's cost."""
+        return [run for run in self._near(*rows) if run.cut == rows and (run.start, run.start + run.rows) == rows]
 
     def __iter__(self):
         return iter(self.all)
@@ -239,7 +287,7 @@ class Runs:
     def _earliest(self, over=None):
         """The runs, the one that began earliest first; with `over`, (first row, row past the last),
         those alone that hold a row of it."""
-        runs = self.all if over is None else [run for run in self.all if run.start < over[1] and over[0] < run.start + run.rows]
+        runs = self.all if over is None else self._near(*over)
         return sorted(runs, key=lambda run: (run.start, -run.rows))
 
     @staticmethod
@@ -265,13 +313,13 @@ class Runs:
         """Node of `nodes` to its result over `n` rows from `s`, cut from the run that began earliest
         and serves it, for each one served."""
         out = {}
-        for run in self._earliest((s, s + n)):
+        for run in sorted(self._holding(nodes, (s, s + n)), key=lambda run: (run.start, -run.rows)):
             for nid in nodes:
                 if nid not in out and self._serves(run, nid, s, n, walk, cut, chain):
                     out[nid] = rows_of(run.results[nid], run.rows, s - run.start, n)
         return out
 
-    def hold(self, start, rows, results, chain, cut=None, worth=None, walked=None):
+    def hold(self, start, rows, results, chain, cut=None, worth=None, walked=None, cut_by=None, serves_nothing=None):
         """Holds `results` as a run over `rows` rows from `start` inside a cut of rows `cut` when every
         chain node has `rows` rows in it under a key, unless a run held serves every node it has over
         its rows under the same key and its walk and cut, and holds the walked rows if it has them.
@@ -281,7 +329,15 @@ class Runs:
         together pass the limit the oldest goes that is not the one
         `worth`, a Chain and `chain` with none, has most of, a run it has nothing of before any other.
         What it has of a run is the run's rows for each node of `_has`, the longer run of two it has
-        as much of and the one held last of two as long. The last run stays whatever it takes."""
+        as much of and the one held last of two as long. The last run stays whatever it takes, and
+        where the one that came is the one to go, the runs it served stay as they were.
+        `cut_by` is node to key of each result a cutting node is cut by: a run good of one goes
+        after every run that is not, and of those the one held last first, so with such runs
+        alone past the limit the one that came is the one refused and the runs held do not
+        change. A caller that walks again what went would else walk without end.
+        `serves_nothing` answers of a run whether it can serve no node as the plan now is, its keys
+        good or not, as a run walked inside a cut that is no cut now: `worth` has nothing of such
+        a run and it is good of no `cut_by`, so it goes before any run that serves."""
         nodes = list(chain.keys)
         if not nodes or not all(isinstance(r := results.get(nid), dict) and "signal" in r and len(r["signal"]) == rows
                                 and r.get("key") is not None for nid in nodes):
@@ -294,18 +350,39 @@ class Runs:
         kept = {nid: results[nid] for nid in nodes}
         new = Run(start, rows, kept, sum(self.size_of(nid, r) for nid, r in kept.items()) + sum(w[3] for w in walked or ()),
                   cut, None if walked is None else tuple(tuple(w[:3]) for w in walked))
-        if any(stands_in(run, new) and (new.walked is None or run.walked is not None) for run in self.all):
+        near = self._near(start, start + rows)      # a run that serves the new one, or that it serves, holds a row of it
+        if any(stands_in(run, new) and (new.walked is None or run.walked is not None) for run in near):
             return False
-        was = self.all
-        self.all = [run for run in self.all if not stands_in(new, run) or (run.walked is not None and new.walked is None)]
-        self.all.append(new)
-        while len(self.all) > 1 and sum(run.size for run in self.all) > self.limit:
-            has = {run: len(self._has(run.results, worth or chain)) * run.rows for run in self.all}
+        gone = [run for run in near if stands_in(new, run) and not (run.walked is not None and new.walked is None)]
+        before, served = self.all, len(gone)
+        if gone:
+            self.all = [run for run in self.all if not any(run is g for g in gone)]
+        runs, starts, ends, size = self._indexed()
+        runs.append(new)
+        self._index = (runs, np.append(starts, start), np.append(ends, start + rows), size + new.size)
+        if self._made[0] is runs and self._made[1] == len(runs) - 1:
+            self._made = (runs, len(runs), self._made[2] | _made_under([new]))
+        if self._by_node[0] is runs and self._by_node[1] == len(runs) - 1:
+            for nid in new.results:
+                self._by_node[2].setdefault(nid, []).append(new)
+            self._by_node[3][new] = len(runs) - 1
+            self._by_node = (runs, len(runs), *self._by_node[2:])
+        came = [new]
+        while len(self.all) > 1 and self._indexed()[3] > self.limit:
+            dead = {run for run in self.all if serves_nothing and run is not new and serves_nothing(run)}
+            has = {run: 0 if run in dead else len(self._has(run.results, worth or chain)) * run.rows for run in self.all}
             most = max(reversed(self.all), key=lambda run: (has[run], run.rows))
             spare = [run for run in self.all if run is not most]
-            left = [run for run in spare if not has[run]]
-            self.all.remove((left or spare)[0])
-        return [(run.start, run.start + run.rows) for run in set(was) ^ set(self.all)]
+            uncut = [run for run in spare if run in dead or not any(good(run.results.get(nid), key) for nid, key in (cut_by or {}).items())]
+            out = ([run for run in uncut if not has[run]] or uncut)[0] if uncut else new if came else spare[-1]
+            if out is new:      # refused: the runs it stood in for stay
+                came.clear()
+                del gone[:served]
+                self.all = [run for run in before if run is not new and not any(run is g for g in gone)]
+            else:
+                gone.append(out)
+                self.all = [run for run in self.all if run is not out]
+        return [(run.start, run.start + run.rows) for run in (*gone, *came)]
 
     def over(self, s, n, chain, walk, cut=None):
         """The chain's results over `n` rows from `s` to a walk over `walk`, (first row, row past the
@@ -369,7 +446,7 @@ class Runs:
         none touching the next: the union of those runs. `over` serves a range inside one run,
         so one that lies in a stretch across two is not served."""
         spans = []      # says whether a row is served, never how many times
-        for s, n in sorted((run.start, run.rows) for run in self.all if self._whole(run.results, chain)):
+        for s, n in sorted((run.start, run.rows) for run in self._holding(chain.keys) if self._whole(run.results, chain)):
             if spans and s <= sum(spans[-1]):
                 spans[-1] = (spans[-1][0], max(sum(spans[-1]), s + n) - spans[-1][0])
             else:
@@ -399,6 +476,12 @@ class Runs:
         return out
 
 
+def _made_under(runs):
+    """Each (node, key, the items of its "code") some series result of `runs` says, once."""
+    return {(nid, r["key"], frozenset((r.get("code") or {}).items()))
+            for _, _, results, *_ in runs for nid, r in results.items() if isinstance(r, dict) and "signal" in r and r.get("key") is not None}
+
+
 def marked(runs, chain, now, above):
     """The nodes whose results held in `runs` under the keys of `chain` are to be said stale.
     `now` is node to the digest of its tool's code as it lies, of every node whose tool runs and
@@ -408,18 +491,19 @@ def marked(runs, chain, now, above):
     result says another digest of it or none, and with it every node below one marked. A result
     under a key the chain has left marks nothing."""
     out = set()
-    for _, _, results, *_ in runs:
-        for nid in Runs._has(results, chain):
-            made = results[nid].get("code") or {}
-            todo, seen = [nid], set()
-            while todo:
-                n = todo.pop()
-                if n in seen:
-                    continue
-                seen.add(n)
-                if n in now and made.get(n) != now[n]:
-                    out.add(n)
-                todo += above.get(n, ())
+    for nid, key, code in runs.made_under() if isinstance(runs, Runs) else _made_under(runs):
+        if key != chain.keys.get(nid):
+            continue
+        made = dict(code)
+        todo, seen = [nid], set()
+        while todo:
+            n = todo.pop()
+            if n in seen:
+                continue
+            seen.add(n)
+            if n in now and made.get(n) != now[n]:
+                out.add(n)
+            todo += above.get(n, ())
     while more := {n for n, ups in above.items() if n not in out and any(u in out for u in ups)}:
         out |= more
     return out

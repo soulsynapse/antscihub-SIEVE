@@ -85,8 +85,6 @@ Each oracle is of G1, G2 or G3. O2, O3 and O6 were of a store's entries and went
   (`docs/findings/experiments/2026-11-21-the-gui-thread-while-the-clip-lane-walks-periods.py`).
 - What did not: a ledger of my own beliefs rechecked on a file's change. A belief that bites is
   one never written down.
-- `contract.md` is the design as assertions. Most of it is not built; a line of it is no
-  evidence about the tree.
 
 ## The audit of what each act costs
 

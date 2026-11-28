@@ -125,6 +125,7 @@ def test_a_wire_let_go_in_space_offers_what_its_loose_end_may_join():
 def test_a_pulled_wire_offers_what_may_sit_in_it_and_splices_the_choice():
     doc = D.from_tools([gray, thresh])
     canvas = canvas_with(doc)
+    canvas.tools = {**TOOLS, "back": Tool(NAME="back", KIND="frame", EXPECTS="gray", PRODUCES="bgr")}   # fits the wire's far end and not its near
     w = doc.source("gray")
     mid = canvas.path_of(w).pointAtPercent(0.5)
     assert canvas.wire_at(mid) is w and canvas.wire_at(mid + QPointF(40, 0)) is None

@@ -41,7 +41,7 @@ def test_tracks_kept_by_their_properties_leave_every_row_with_ids_intact():
     assert ids(tracks_filter.keep(ROWS, "displacement", "", "", "20"))[0] == [2, 3]
     assert ids(tracks_filter.keep(ROWS, "path", "", "5", ""))[0] == [1, 3]
     assert ids(tracks_filter.keep(ROWS, "mean", "area", "15", "25"))[0] == [3]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="no column"):
         tracks_filter.keep(ROWS, "mean", "hue", "", "")
     with pytest.raises(ValueError):
         tracks_filter.keep(ROWS, "speed", "area", "", "")

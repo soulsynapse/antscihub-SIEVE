@@ -39,6 +39,8 @@ def test_signal_passes_through_and_the_file_reads_back(tmp_path):
         "row,time,period_first,period_end,signal,gate", "7,0.233333,7,9,0.5,1", "8,0.266667,7,9,0,0",
         "8,0.266667,8,10,0,0", "9,0.300000,8,10,2,1"]
     assert _csvfile.read(p)[1:3] == (7, 3)
+    late = csv.of_periods([Listed(Record("v", (), Extent((7, 10))), [(9, rows_of(result, 3, 2, 1))])])
+    assert csv.text(late, 0, 30.0, "ants.mp4").splitlines()[2] == "9,0.300000,7,10,2,1"   # the period's first row, not the part's
 
 
 def test_tables_pass_through_with_their_count_and_write_one_line_per_record(tmp_path):

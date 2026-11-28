@@ -28,5 +28,7 @@ def test_motion_per_row_across_a_gap_nan_on_a_first_record():
     assert out["signal"].tolist() == [0.0, 3.0] + [np.float32(10 / 3)]
     two = kinematics.kinematics(ROWS, span=2)
     assert col(two, "dx") == [[None, None], [None, None], [3.0, 0.0, None]] and col(two, "dy")[2] == [0.0, 2.0, None]
+    uneven = kinematics.kinematics([table([(1, 0, 0, 10)]), table([(1, 1, 0, 10)]), table([(1, 5, 0, 10)])])
+    assert col(uneven, "dx")[2] == [4.0]                                 # from the row before, not the id's first
     with pytest.raises(ValueError):
         kinematics.kinematics(rows)

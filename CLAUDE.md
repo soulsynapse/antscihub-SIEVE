@@ -38,7 +38,7 @@
   must come is allowed; asserting what it passed through on the way is not.
 - A test's name and docstring claim only what it checks: the rule taken out of the code turns that
   test red. A claim nothing checks is a defect in the test, settled by an assertion or by cutting
-  the claim, and a new assertion is shown to hold its rule by taking the rule out once.
+  the claim.
 - A wait on another thread fails the test where what it waits for never comes; it does not fall
   through to the assertions after it.
 - A test puts back what it changed of a module as it found it, never as a figure written in the test.

@@ -49,6 +49,20 @@ def tool(name, expects="gray", produces="gray", fn=None, kind="frame"):
     return t
 
 
+def until(met):
+    """Hands the worker's queued signals on until `met()`, and fails the test where it never is:
+    a wait for an end state that must come, never a look at what was passed on the way."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    for _ in range(1000):
+        if app is not None:
+            app.processEvents()
+        if met():
+            return
+        time.sleep(0.01)
+    pytest.fail("what was waited for never came")
+
+
 gray = tool("gray", "bgr", "gray", lambda f, p: f[..., 0] + p["k"])
 add = tool("add", fn=lambda f, p: f + p["k"])
 same = tool("same", fn=lambda f, p: f)
@@ -339,29 +353,40 @@ def test_a_job_stands_by_the_keys_it_began_under_and_by_no_other_change():
 
 
 def test_rewire_during_walk():
-    slow = tool("slow", fn=lambda f, p: time.sleep(0.001) or f + 100)
+    """A rewire and a sync made from another thread while a run is inside its tool: the walk goes
+    on under the new plan with nothing raised but a read cancelled."""
+    from sieve_player.graph import Cancelled
+    ran, mid_run, synced = [], threading.Event(), threading.Event()
+
+    def held_at_the_third(f, p):
+        ran.append(1)
+        if len(ran) == 3:
+            mid_run.set()
+            synced.wait(30)
+        return f + 100
+
+    slow = tool("slow", fn=held_at_the_third)
     doc = fan_out()
     doc.add_node("slow", (0, 400))
     doc.connect("add", "slow")
-    tools = {**TOOLS, "slow": slow}
-    g = Graph(doc, Dec(), tools)
+    g = Graph(doc, Dec(), {**TOOLS, "slow": slow})
     errors = []
 
-    walking = threading.Event()
-
     def walk():
-        try:
-            for r in range(300):
+        for r in range(30):
+            try:
                 g.compute("slow", r % 10)
-                walking.set()
-        except Exception as e:
-            errors.append(e)
+            except Cancelled:
+                pass
+            except Exception as e:
+                errors.append(e)
 
     t = threading.Thread(target=walk)
     t.start()
-    walking.wait(30)
+    mid_run.wait(30)
     doc.connect("gray", "slow")
     g.sync()
+    synced.set()
     t.join()
     assert not errors and (g.compute("slow", 0) == g.compute("gray", 0) + 100).all()
 
@@ -554,10 +579,7 @@ def test_events_say_whether_they_served_the_scrub_or_the_walk():
     mid_walk.wait(30)
     w.request_row(7)
     asked.set()
-    for _ in range(500):
-        if any(ev.node == "add" and ev.row == 9 for ev in events):
-            break
-        time.sleep(0.01)
+    until(lambda: any(ev.node == "add" and ev.row == 9 for ev in events))
     w.stop()
     served = {(ev.row, ev.serves) for ev in events if ev.node == "add"}
     assert (0, None) in served and (7, "scrub") in served and (9, "walk") in served
@@ -697,11 +719,7 @@ def test_the_clip_walk_runs_behind_the_window_and_a_frame_change_drops_it():
     w.set_window(4, 3)
     w.walk_clip()
     w.start()
-    for _ in range(500):
-        QApplication.processEvents()
-        if clips and len(clips[-1][0].get("head", {}).get("signal", ())) == 10:
-            break
-        time.sleep(0.01)
+    until(lambda: clips and len(clips[-1][0].get("head", {}).get("signal", ())) == 10)
     assert walked[-1] == (10, 10) and clips[-1][1] == 0
     assert clips[-1][0]["head"]["signal"].tolist() == [r + 1 + 1 for r in range(10)]   # gray adds k=1, head adds k=1
     assert windows and len(windows[-1][0]["head"]["signal"]) == 3 and windows[-1][1] == 4
@@ -711,19 +729,11 @@ def test_the_clip_walk_runs_behind_the_window_and_a_frame_change_drops_it():
     with w._cv:                                 # a row request pending beside the rerun must not swallow it
         w.request_row(2)
         w.rerun_series()
-    for _ in range(500):
-        QApplication.processEvents()
-        if clips[-1][0]["head"]["signal"][0] == 6:
-            break
-        time.sleep(0.01)
+    until(lambda: clips[-1][0]["head"]["signal"][0] == 6)
     assert clips[-1][0]["head"]["signal"].tolist() == [r + 1 + 5 for r in range(10)]
     assert windows[-1][0]["head"]["signal"].tolist() == [r + 1 + 5 for r in range(4, 7)]    # emitted before the clip's, in its turn
     w.invalidate()
-    for _ in range(500):
-        QApplication.processEvents()
-        if clips[-1][0] == {} and walked[-1] == (0, 0):
-            break
-        time.sleep(0.01)
+    until(lambda: clips[-1][0] == {} and walked[-1] == (0, 0))
     w.stop()
     assert clips[-1] == ({}, 0) and walked[-1] == (0, 0)
 
@@ -750,11 +760,7 @@ def test_the_window_and_the_clip_are_one_walk_over_two_ranges():
     w.set_window(0, 6)
     w.walk_clip()
     w.start()
-    for _ in range(500):
-        QApplication.processEvents()
-        if clips and len(clips[-1].get("head", {}).get("signal", ())) == 10:
-            break
-        time.sleep(0.01)
+    until(lambda: clips and len(clips[-1].get("head", {}).get("signal", ())) == 10)
     w.stop()
     runs = [(ev.node, ev.row) for ev in events if ev.kind == "run" and ev.serves == "walk"]
     assert [r for n, r in runs if n == "gray"] == list(range(10))              # the window's six, then the clip's four the memo lacks
@@ -851,45 +857,25 @@ def test_a_tool_raising_indexerror_fails_the_walk():
     w.seriesReady.connect(lambda r, s, fps: ready.append(r))
     w.set_window(0, 8)
     w.start()
-    for _ in range(300):
-        QApplication.processEvents()
-        if failed:
-            break
-        time.sleep(0.01)
+    until(lambda: failed)
     assert failed == [(2, "bad")] and walked[-1] == (2, 2) and g.standing("bad").startswith("raised at row 2: IndexError")
     w.request_row(2)                            # the display asking for the row fails the same way, and says so
-    for _ in range(300):
-        QApplication.processEvents()
-        if len(failed) == 2:
-            break
-        time.sleep(0.01)
+    until(lambda: len(failed) == 2)
     assert failed[-1] == (2, "bad")
     doc.add_node("always", (0, 300))            # the close's own chain run now raises too, and the thread must survive it
     doc.connect("bad", "always")
     g.sync()
     w.invalidate()
-    for _ in range(300):
-        QApplication.processEvents()
-        if len(failed) == 3:
-            break
-        time.sleep(0.01)
+    until(lambda: len(failed) == 3)
     assert failed[-1] == (2, "always") and walked[-1] == (2, 2) and w.isRunning()
     rows = []
     w.rowReady.connect(rows.append)
     w.request_row(1)                            # the thread survived the double raise and still serves
-    for _ in range(300):
-        QApplication.processEvents()
-        if rows:
-            break
-        time.sleep(0.01)
+    until(lambda: rows)
     assert g.standing("always").startswith("raised over 2 rows")
     always.run = lambda series, params: {"signal": np.zeros(len(series.data))}
     w.rerun_series()                            # a run that goes through clears the note the raise left
-    for _ in range(300):
-        QApplication.processEvents()
-        if ready and "always" in ready[-1]:
-            break
-        time.sleep(0.01)
+    until(lambda: ready and "always" in ready[-1])
     w.stop()
     assert g.standing("always") == "" and rows == [1] and len(failed) == 3
     walks = led.view().walks
@@ -928,11 +914,7 @@ def test_a_clip_stack_of_tables_is_counted_through_its_object_columns():
         w.set_window(0, 2)
         w.walk_clip()
         w.start()
-        for _ in range(500):
-            QApplication.processEvents()
-            if refused:
-                break
-            time.sleep(0.01)
+        until(lambda: refused)
         w.stop()
     finally:
         W.STACK_BYTES = was
@@ -961,8 +943,8 @@ def test_a_clip_stack_of_tables_is_counted_through_its_object_columns():
 
 
 def test_a_shown_table_walks_without_a_series_node():
-    """blobs shown with nothing reading it: the walk is that node, each row a table of its own length,
-    and the walk finishes instead of reading every row as a shape change and starting over."""
+    """blobs shown with nothing reading it: the walk is that node, each row a table of its own
+    length, and no stack is held."""
     from PySide6.QtWidgets import QApplication
     from sieve_player.worker import Worker
     QApplication.instance() or QApplication([])
@@ -975,17 +957,13 @@ def test_a_shown_table_walks_without_a_series_node():
     w.walked.connect(lambda d, n: walked.append((d, n)))
     w.set_window(0, 6)
     w.start()
-    for _ in range(300):
-        QApplication.processEvents()
-        if walked and walked[-1] == (6, 6):
-            break
-        time.sleep(0.01)
+    until(lambda: walked and walked[-1] == (6, 6))
     w.stop()
     assert walked[-1] == (6, 6) and len(walked) <= 7 and w._win.stack is None     # nothing reads a stack, so none is held
 
 
 def test_a_window_stack_stops_at_the_byte_limit_as_the_clip_stack_does():
-    """The window's stack is forecast from the first row and summed as it fills; past STACK_BYTES the
+    """The window's stack is summed as it fills; past STACK_BYTES the
     walk closes at the rows it has, the chain runs over them, and the transport is told why."""
     from PySide6.QtWidgets import QApplication
     from sieve_player import walk as W
@@ -1006,11 +984,7 @@ def test_a_window_stack_stops_at_the_byte_limit_as_the_clip_stack_does():
     try:
         w.set_window(0, 20)
         w.start()
-        for _ in range(500):
-            QApplication.processEvents()
-            if refused:
-                break
-            time.sleep(0.01)
+        until(lambda: refused)
         w.stop()
     finally:
         W.STACK_BYTES = was
@@ -1041,22 +1015,14 @@ def test_two_heads_with_different_folds_each_run_on_their_own_folding(monkeypatc
     w.seriesReady.connect(lambda r, s, fps: got.append(r))
     w.set_window(0, 4)
     w.start()
-    for _ in range(500):
-        QApplication.processEvents()
-        if got and len(got[-1].get("size", {}).get("signal", ())) == 4:
-            break
-        time.sleep(0.01)
+    until(lambda: got and len(got[-1].get("size", {}).get("signal", ())) == 4)
     assert got[-1]["count"]["signal"].tolist() == [2, 3, 4, 5]          # gray is row + 1; the table has row + 1 + k records
     assert got[-1]["size"]["signal"].tolist() == [1.5, 2, 2.5, 3]       # mean area of 1..n
     assert got[-1]["lengths"]["signal"].tolist() == [2, 3, 4, 5] and len(folded) == 4
     doc.node("table").params["k"] = 2
     g.sync()
     w.invalidate()                              # a new stack of the same shape, likely at the freed one's address, folded afresh
-    for _ in range(500):
-        QApplication.processEvents()
-        if got[-1]["count"]["signal"].tolist() == [3, 4, 5, 6]:
-            break
-        time.sleep(0.01)
+    until(lambda: got[-1]["count"]["signal"].tolist() == [3, 4, 5, 6])
     w.stop()
     assert got[-1]["count"]["signal"].tolist() == [3, 4, 5, 6] and len(folded) == 8
 
@@ -1127,11 +1093,7 @@ def test_a_scrub_past_the_end_says_the_count_and_leaves_the_walk_standing():
     w.shortened.connect(short.append)
     w.set_window(0, 12)
     w.start()
-    for _ in range(300):
-        QApplication.processEvents()
-        if short and walked and walked[-1] == (10, 10):
-            break
-        time.sleep(0.01)
+    until(lambda: short and walked and walked[-1] == (10, 10))
     w.stop()
     assert short == [10] and walked[-1] == (10, 10) and not failed
     ran, mid_walk, asked = [], threading.Event(), threading.Event()
@@ -1154,11 +1116,7 @@ def test_a_scrub_past_the_end_says_the_count_and_leaves_the_walk_standing():
     mid_walk.wait(30)
     w.request_row(11)
     asked.set()
-    for _ in range(300):
-        QApplication.processEvents()
-        if short and walked and walked[-1] == (10, 10):
-            break
-        time.sleep(0.01)
+    until(lambda: short and walked and walked[-1] == (10, 10))
     w.stop()
     assert short == [10, 10] and walked[-1] == (10, 10) and not failed      # said at the scrub, and again where the walk met the end
 

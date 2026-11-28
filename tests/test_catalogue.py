@@ -312,7 +312,9 @@ def test_the_cold_projection_sums_what_the_plan_reaches_by_the_walk_each_node_la
     second = under(t0=1.0, keys={"a": "ka", "b": "kb2", "c": "kc2"}, a=Node(runs=runs({("cache", "walk", "c"): [8, 2.0, 0]}), held=8),
                    b=Node(runs=runs({("run", "walk", "c"): [4, 12.0, 0], ("fold", "fold", "b"): [8, 1.0, 0]}), ran=8),
                    c=ran(8.0))     # a row a cache held is no walk the node ran in, and a row only b's fold ran on is none b ran on
+    second.unprobed = 16.0
     p = cold(View(0.25, 0, [], [first, second]))
+    assert p.unprobed == 2.0                                                     # the newest walk's of those a figure is from
     assert {n: (c.ms_row, c.walk, c.stale) for n, c in p.nodes.items() if c.walk} == {
         "a": (1.0, ("window", 0.0), False), "b": (3.0, ("window", 1.0), False), "c": (1.0, ("window", 1.0), False)}
     served = under(served=True, t0=2.0, keys={"a": "ka", "b": "kb3", "c": "kc3"})
@@ -320,6 +322,10 @@ def test_the_cold_projection_sums_what_the_plan_reaches_by_the_walk_each_node_la
     p = cold(View(0.25, 0, [], [first, second, served]))
     assert reach(served.plan) == {"b", "c", "s"} and "a" not in p.nodes         # nothing behind the served node
     assert {n: (c.walk, c.stale) for n, c in p.nodes.items() if c.walk} == {"b": (("window", 1.0), True), "c": (("window", 1.0), True)}
+    back = under(t0=3.0, keys=first.keys)
+    back.done = 0
+    p = cold(View(0.25, 0, [], [first, second, served, back]))                  # under the first walk's keys again: its figures, past a later walk's
+    assert {n: (c.walk, c.stale) for n, c in p.nodes.items() if c.walk} == {n: (("window", 0.0), False) for n in "abc"}
 
 
 @pytest.mark.simulation

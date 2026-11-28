@@ -66,6 +66,7 @@ def test_drawn_is_a_saved_list_and_a_file_with_none_loads_with_every_draw():
     assert doc.drawn == ["marks", "marks_2"]
     doc.set_drawn("marks", False)
     doc.set_drawn("marks_2", True)
+    assert doc.drawn == ["marks_2"]
     assert D.Document.from_dict(json.loads(json.dumps(doc.to_dict())), tools).drawn == ["marks_2"]
     doc.remove_node("marks_2")
     assert doc.to_dict()["drawn"] == [] and D.Document.from_dict(doc.to_dict(), tools).drawn == []   # none wanted is not none said
@@ -84,6 +85,7 @@ def test_pinning_a_second_frame_node_unpins_the_first_and_a_series_rides_beside(
     doc.pin("motion", TOOLS)
     doc.pin("gray", TOOLS)
     doc.pin("gray", TOOLS)
+    doc.pin("motion", TOOLS)
     assert doc.pinned == ["motion", "gray"]
     doc.pin("threshold", TOOLS)
     assert doc.pinned == ["motion", "threshold"]
@@ -105,12 +107,19 @@ def test_band_rides_with_its_node_and_is_absent_until_set():
     assert back.node("gray").band == (40.0, 200.5) and back.node("video").band is None
 
 
-def test_round_trip(tmp_path):
+def test_round_trip(tmp_path, monkeypatch):
     doc = two_nodes()
     D.save(doc, tmp_path / "a.sieve")
     assert D.load(tmp_path / "a.sieve") == doc and list(tmp_path.iterdir()) == [tmp_path / "a.sieve"]   # written whole: no part left
     with pytest.raises(OSError):
         D.save(doc, tmp_path / "a.sieve" / "under-a-file")       # a save that fails leaves no part either
+    assert list(tmp_path.iterdir()) == [tmp_path / "a.sieve"]
+
+    def refused(part, path):
+        raise OSError("held open")
+    monkeypatch.setattr(D, "replace_retried", refused)
+    with pytest.raises(OSError):
+        D.save(doc, tmp_path / "b.sieve")                         # its part written, where the save above never opened one
     assert list(tmp_path.iterdir()) == [tmp_path / "a.sieve"]
 
 
@@ -205,10 +214,10 @@ def test_a_bake_node_in_a_file_loads_as_its_readers_wired_to_what_it_read():
     d = two_nodes().to_dict()
     d["nodes"] += [{"id": "bake", "tool": "bake", "params": {}, "mode": "baked", "baked": {"key": "k"}}, {"id": "threshold", "tool": "threshold"}]
     d["wires"] += [{"from": "gray", "to": "bake"}, {"from": "bake", "to": "threshold"}]
-    d["display"], d["pinned"] = "bake", ["bake"]
+    d["display"], d["overlay"], d["pinned"] = "bake", "bake", ["bake"]
     doc = D.Document.from_dict(d)
     assert [n.id for n in doc.nodes] == ["video", "gray", "threshold"] and doc.source("threshold").src == "gray"
-    assert (doc.display, doc.pinned) == ("gray", []) and "bake" not in json.dumps(doc.to_dict())
+    assert (doc.display, doc.overlay, doc.pinned) == ("gray", "gray", []) and "bake" not in json.dumps(doc.to_dict())
 
 
 def test_validate_type_cycle_unfed():
@@ -243,3 +252,5 @@ def test_load_fills_missing_params_from_defaults(tmp_path):
     assert loaded.node("threshold").params == {"thresh": 128}
     assert loaded.node("gray").params == {"k": 3}
     assert D.load(tmp_path / "a.sieve", known={"gray", "threshold"}).node("threshold").params == {}
+    doc.node("threshold").params["thresh"] = 9
+    assert D.Document.from_dict(doc.to_dict(), {"gray": gray, "threshold": threshold}).node("threshold").params == {"thresh": 9}

@@ -97,6 +97,9 @@ def test_two_threads_and_either_install_order_write_one_whole_dump(tmp_path):
     dump.close()
     t.join()
     header, events, _ = read_dump(dump.path)
+    queued = len(dump._buf)
+    dump.event(events[0])
+    assert len(dump._buf) == queued     # dropped, not queued for a writer that has gone
     assert header["count"] == 10 and sum(ev.kind == "sync" for ev in events) == 50
     assert 30 <= sum(ev.kind == "progress" for ev in events) <= 40 and stats.snapshot()["nodes"]["add"]["n"] >= 10   # the memo dedups the three walks
     (tmp_path / "empty.jsonl").write_bytes(b"")

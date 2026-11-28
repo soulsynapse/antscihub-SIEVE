@@ -5,7 +5,6 @@ and which node ended the prefix, and the walk steps the prefix once a row, runs 
 emits at one cadence over both ranges, and given a stepped head's result stacks no row for it
 and walks the range again once the plan has left that result."""
 import os
-import time
 from dataclasses import fields
 from types import SimpleNamespace
 
@@ -20,6 +19,7 @@ from sieve_player.plan import base_key, plan
 from sieve_player.walk import run_chain
 from sieve_player.registry.__main__ import check, report
 from tests import stepping
+from tests.test_graph import until
 from tools import blobs, gray, kinematics, smooth, track, tracks_filter, transitions
 
 TOOLS = {t.NAME: t for t in (blobs, gray, kinematics, smooth, track, tracks_filter, transitions)}
@@ -104,17 +104,6 @@ def equal(a, b):
     return True
 
 
-def wait_for(cond, timeout=10.0):
-    from PySide6.QtWidgets import QApplication
-    t = time.perf_counter()
-    while time.perf_counter() - t < timeout:
-        QApplication.processEvents()
-        if cond():
-            return
-        time.sleep(0.005)
-    pytest.fail(f"not within {timeout} s")
-
-
 def stepping_worker(g, every, start, length):
     """A worker started on the window, with the lists its seriesReady results and the probe's events land in."""
     from PySide6.QtWidgets import QApplication
@@ -152,7 +141,7 @@ def test_the_walk_steps_the_prefix_once_a_row_runs_the_suffix_per_emit_and_match
     g = Graph(doc, Dec(), tools)
     assert g.chain == ["track", "kinematics", "tracks-filter"] and [g.entry(n).steps for n in g.chain] == [True, True, False]
     w, events, got = stepping_worker(g, 3, 0, 7)
-    wait_for(lambda: got and len(got[-1]["tracks-filter"]["signal"]) == 7)
+    until(lambda: got and len(got[-1]["tracks-filter"]["signal"]) == 7)
     steps, runs = steps_and_runs(events, g.chain)
     assert sorted(steps) == sorted([(n, r) for n in ("track", "kinematics") for r in range(7)])
     assert runs == [("tracks-filter", 2), ("tracks-filter", 5), ("tracks-filter", 6)]
@@ -168,7 +157,7 @@ def test_the_walk_steps_the_prefix_once_a_row_runs_the_suffix_per_emit_and_match
     events.clear()
     got.clear()
     w.invalidate()
-    wait_for(lambda: got and len(got[-1]["tracks-filter"]["signal"]) == 7)
+    until(lambda: got and len(got[-1]["tracks-filter"]["signal"]) == 7)
     steps, runs = steps_and_runs(events, g.chain)
     assert sorted(steps) == sorted([(n, r) for n in ("track", "kinematics") for r in range(7)]) and not [r for r in runs if r[0] != "tracks-filter"]
     assert not [ev for ev in events if ev.kind == "run" and ev.node in ("gray", "table")]        # the memo held the frames
@@ -178,7 +167,7 @@ def test_the_walk_steps_the_prefix_once_a_row_runs_the_suffix_per_emit_and_match
     doc.node("track").params["max_step"] = 9.0
     g.sync()
     w.rerun_series()
-    wait_for(lambda: got)
+    until(lambda: got)
     steps, runs = steps_and_runs(events, g.chain)
     assert [r for n, r in steps if n == "track"] == list(range(7)) and [r for n, r in steps if n == "kinematics"] == list(range(7))
     assert runs == [("tracks-filter", 6)] and equal(got[-1], run_chain(w.graph, w._win.stack, 0, 7, {}))
@@ -187,7 +176,7 @@ def test_the_walk_steps_the_prefix_once_a_row_runs_the_suffix_per_emit_and_match
     doc.node("tracks-filter").params["lo"] = "2"
     g.sync()
     w.rerun_series()
-    wait_for(lambda: got)
+    until(lambda: got)
     steps, runs = steps_and_runs(events, g.chain)
     assert steps == [] and runs == [("tracks-filter", 6)] and equal(got[-1], run_chain(w.graph, w._win.stack, 0, 7, {}))
     events.clear()
@@ -195,7 +184,7 @@ def test_the_walk_steps_the_prefix_once_a_row_runs_the_suffix_per_emit_and_match
     doc.node("track").band = (2.0, 3.0)
     g.sync()
     w.rerun_series()
-    wait_for(lambda: got)
+    until(lambda: got)
     steps, runs = steps_and_runs(events, g.chain)
     assert [r for n, r in steps if n == "track"] == [] and [r for n, r in steps if n == "kinematics"] == list(range(7))
     assert equal(got[-1], run_chain(w.graph, w._win.stack, 0, 7, {}))
@@ -265,6 +254,6 @@ def test_the_cadence_is_one_setting_read_over_both_ranges_and_the_throttle_is_go
         clip = []
         w.clipReady.connect(lambda r, s, fps: clip.append(r))
         w.walk_clip()
-        wait_for(lambda: clip and len(clip[-1].get("head", {}).get("signal", ())) == 10)
+        until(lambda: clip and len(clip[-1].get("head", {}).get("signal", ())) == 10)
         w.stop()
         assert (len(got), len(clip)) == (windows, clips), every

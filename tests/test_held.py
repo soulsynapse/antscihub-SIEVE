@@ -49,6 +49,7 @@ def test_a_held_file_reads_back_by_the_form_of_its_records_alone_and_is_let_go_b
     with open(path, "wb") as f:
         f.write(b"not a pickle")
     assert read() == [] and held.File(str(tmp_path / "absent")).load() == []
+    assert not held.File(path).has([]) and held.File(str(tmp_path / "absent")).has([])      # a file not read holds no runs only where none is there
 
 
 def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_refused_leaves_the_file_as_it_was(tmp_path, monkeypatch):
@@ -64,19 +65,21 @@ def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_r
         was[2]["track"]["unpicklable"] = lambda: None       # a second pickling of a run the file has would raise
     file.write([a, b, c])                                   # added behind
     file.write([a, c, d])                                   # b let go: the file made again
-    never = run(40, fn=lambda: None)
-    assert file.write([a, c, d, never]) == [never] and file.write([a, c, d, never]) == []     # left out once, the others' records standing
+    never = run(40, long=np.zeros(1 << 17), fn=lambda: None)      # long enough that pickle writes it before it meets what it refuses
+    size = os.path.getsize(file.path)
+    assert file.write([a, c, d, never]) == [never] and os.path.getsize(file.path) == size and file.write([a, c, d, never]) == []     # left out once, the others' records standing
     back = held.File(file.path)
     kept = back.load()
     assert [(s, r["track"]["signal"].tolist()) for s, _, r, *_ in kept] == [(0, [0.0] * 3), (20, [20.0] * 3), (30, [30.0] * 3)]
     first = kept[0][2]["track"]["rows"]
     assert [len(t) for t in first] == [2, 0, 1] and first[0].dtype == tables[0].dtype
     assert [float(x) for x in kept[0][2]["track"]["scalars"]] == [0.0, 1.0, 2.0]
+    whole = os.path.getsize(file.path)
     with open(file.path, "r+b") as f:
-        f.truncate(os.path.getsize(file.path) - 4)          # a write cut short in its last record
+        f.truncate(whole - 4)                               # a write cut short in its last record
     kept = back.load()
     back.write([*kept, d])
-    assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30]
+    assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30] and os.path.getsize(file.path) == whole     # written over what was cut short, not behind it
     was, tries = Path(file.path).read_bytes(), []
 
     def refused(part, path):
@@ -89,12 +92,13 @@ def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_r
         with pytest.raises(PermissionError):
             back.write(kept)                                # d let go: the file made again, its replace refused after every wait
     assert len(tries) == 3 and Path(file.path).read_bytes() == was and not os.path.exists(f"{file.path}.part") and not back.has(kept)
+    assert not back.has([*kept, d])                         # nor what it had: the file is taken as unknown
     back.write(kept)
     assert [s for s, *_ in held.File(file.path).load()] == [0, 20]
 
 
 def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge_has_a_colour_for_no_other():
-    assert [held.in_units(n) for n in (0, 1536, 3 << 30, 1 << 50)] == [("0", "B"), ("1.5", "KB"), ("3.0", "GB"), ("1024.0", "TB")]
+    assert [held.in_units(n) for n in (0, 1024, 1536, 3 << 30, 1 << 50)] == [("0", "B"), ("1.0", "KB"), ("1.5", "KB"), ("3.0", "GB"), ("1024.0", "TB")]
     assert set(theme.HELD) <= set(held.UNITS)
 
 
@@ -112,6 +116,7 @@ def test_a_range_is_served_from_the_run_that_covers_it_under_the_chains_keys_and
     assert runs.over(12, 3, moved, walk) is None and runs.spans(moved) == [] and runs.spans(now) == [(0, 20)]
     part = runs.part(12, 3, moved, walk)
     assert list(part) == ["a"] and part["a"]["signal"].tolist() == [12.0, 13.0, 14.0]       # b is not stepped, nor under its key
+    assert list(runs.part(12, 3, now, walk)) == ["a"]       # nor handed under its key, not being stepped
     assert hold(30, 4, moved) and hold(40, 4, now) and len(runs) == 3
     assert runs.from_first_row("a", "ka")[:2] == (0, 20) and runs.from_first_row("b", "kb2") is None
     assert hold(50, 4, moved) and [run[0] for run in runs] == [0, 40, 50]       # 0 has the most rows of a under its key, what part hands a walk: the oldest other goes
@@ -135,6 +140,10 @@ def test_a_range_is_served_from_the_run_that_covers_it_under_the_chains_keys_and
     by_rows = held.Runs(12, lambda nid, r: len(r["signal"]))
     assert by_rows.hold(0, 5, of(0, 5, now), now) and by_rows.hold(10, 1, of(10, 1, now), now)
     assert not by_rows.hold(10, 4, of(10, 4, now), now) and [run[:2] for run in by_rows] == [(0, 5), (10, 1)]      # refused for the limit: the run it stood in for is held still
+    stacked, rows = held.Runs(100, lambda nid, r: 0), (("walked", "kw", np.zeros(4), 0),)
+    assert stacked.hold(0, 4, of(0, 4, now), now) and stacked.hold(0, 4, of(0, 4, now), now, walked=rows) and not stacked.hold(0, 4, of(0, 4, now), now)
+    assert [run.walked is not None for run in stacked] == [True]      # the run with the walked rows came for the one without, which does not come for it
+    assert stacked.hold(0, 8, of(0, 8, now), now) and [run.rows for run in stacked] == [4, 8]       # nor goes for a longer run without them
 
 
 def test_a_run_serves_a_node_where_its_rows_read_the_same_of_the_run_as_of_the_walk_asking():
@@ -154,6 +163,7 @@ def test_a_run_serves_a_node_where_its_rows_read_the_same_of_the_run_as_of_the_w
     assert only_clip.over(40, 5, chain, window) is None and only_clip.part(40, 5, chain, window) == {}
     assert set(only_clip.part(41, 4, chain, window)) == {"travel"}       # track's rows of row 0 hand a walk from 40 nothing to step count from
     assert set(only_clip.over(41, 4, chain, clip)) == {"travel", "track", "count"}
+    assert only_clip.over(0, 5, chain, (0, 50), (0, 50)) is not None        # a cut from the footage's first row has no first row to read: the footage's is no cut's
     ends = held.Chain({"smooth": "ks"}, frozenset(), {"smooth": (2, 2)})
     short = held.Runs(1 << 20, lambda nid, r: 0)
     short.hold(0, 60, {"smooth": {"signal": np.zeros(60, np.float32), "key": "ks"}}, ends)        # a clip walk cut short at 60

@@ -109,8 +109,10 @@ def test_a_span_is_spread_over_its_buckets_and_a_cost_keeps_its_place_along_the_
     assert [b.ms.get("w", {}).get("slow") for b in v.buckets[:4]] == [pytest.approx(250.0)] * 3 + [None] and v.first == 4
     assert v.buckets[4].ms["w"] == {"outer": pytest.approx(80.0 + 50.0), "video": pytest.approx(20.0)}
     assert v.buckets[5].ms["w"] == {"outer": pytest.approx(50.0)} and v.buckets[5].own == {"w": {"monitor outer": pytest.approx(10.0)}}
+    kept = copy.deepcopy(v)
+    led.event(event("run", 2.3, 10.0, "outer"))                # into a bucket the view holds
     led.event(event("run", 100.0, 3100.0, "long"))             # thirteen buckets touched
-    assert len(led.view().buckets) == 8 and led.view().first == 405 and len(v.buckets) == 6     # the bound; the view held is as it was
+    assert len(led.view().buckets) == 8 and led.view().first == 405 and len(v.buckets) == 6 and v == kept     # the bound; the view held is as it was
 
     led = Ledger(width=0.25)                                    # the GUI thread's spans apart from the worker's, and what a span spent off its CPU
     led.event(event("begin", 0.0, row=0, length=1))

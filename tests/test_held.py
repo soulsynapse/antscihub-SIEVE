@@ -317,7 +317,8 @@ def test_a_press_holds_its_runs_told_the_code_on_disk_a_save_leaves_the_checkpoi
     win._toggle_clip()
     turned()
     assert sorted(r.cut for r in win.runs if r.cut) == cuts and len(win.runs) == 7 and len(win.window_runs) == 1
-    assert len(told) >= 7 and all(d is not None and d == win._code for d in told)
+    now, above, runs = win._code_now()
+    assert len(told) >= 7 and all(d is not None and d == win._code for d in told) and win._code == held.code_on_disk(now, runs, above)
     assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 1, 7)     # a run left out while it served nothing is written once it serves again
 
     def refused(part, path):

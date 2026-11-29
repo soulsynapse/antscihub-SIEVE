@@ -1613,7 +1613,8 @@ class PlayerWindow(QMainWindow):
             self.header.clear_note()
         else:
             self._clip_asked = True
-            self._code = self._code_given = held.code_on_disk(*self._code_now())
+            now, above, runs = self._code_now()
+            self._code = self._code_given = held.code_on_disk(now, runs, above)
             self._show_held()
             self.worker.walk_clip(HAND)
             self.header.note.setText(NEWER if self._newer() else "clip: after the window")

@@ -54,7 +54,7 @@ def report(entries, view, context=None):
         w = view.walks[at]
         own, legs = with_legs(view, at)
         first = own or legs[0] if legs else own or w
-        prev = next((x for x in reversed(view.walks[:view.walks.index(first)]) if x.lane == w.lane and x.cut is None), None)
+        prev = next((x for x in reversed(view.walks[:view.walks.index(first)]) if x.lane == w.lane and x.walk_of[1:] == (None, False)), None)
         plan = first.plan or {}
         out += ["WALK     " + said(first),
                 "BEFORE   " + ("-" if prev is None else said(prev) + (" · the same plan" if prev.keys == w.keys else " · another plan")),

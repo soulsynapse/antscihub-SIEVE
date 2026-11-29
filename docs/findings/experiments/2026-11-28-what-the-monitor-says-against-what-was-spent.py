@@ -207,7 +207,7 @@ print(f"  the worst lateness sampled 40 ms, said {late:g}")
 from sieve_player.dev.timeview import Table  # noqa: E402
 
 table = Table()
-table.refresh(Tool(walk=max((x for x in view.walks if x.done), key=lambda x: x.t1), view=view, nodes={}, rate=None, marked=frozenset()))
+table.refresh(Tool(walk=max((x for x in view.walks if x.done), key=lambda x: x.t1), view=view, nodes={}, rate_of=lambda walk: None, marked=frozenset()))
 for line in table.lines:
     print("  " + "  ".join(f"{cell:<14}" for cell in line[:2]))
 print(f"\n{wrong} figure(s) that differ")

@@ -7,7 +7,7 @@ import pytest
 
 from sieve_player import document as D
 from sieve_player.catalogue import CLASSES, CLOCK, SOURCES, SPANS, STALLS, Log, cold, reach, stores_at, thrash, unread
-from sieve_player.dev.simulations import HEALTHY, SIMULATIONS, run
+from sieve_player.dev.simulations import ALSO, HEALTHY, SIMULATIONS, run
 from sieve_player.graph import Graph
 from sieve_player.ledger import Bucket, Ledger, Node, Total, Under, View, Walk
 from sieve_player.report import report, text
@@ -342,7 +342,7 @@ def test_the_cold_projection_sums_what_the_plan_reaches_by_the_walk_each_node_la
 @pytest.mark.parametrize("name", list(SIMULATIONS))
 def test_a_simulation_surfaces_its_class_alone(name, tmp_path):
     seen = run(name, tmp_path)
-    assert {e.problem.kind for e in seen.log.ordered()} == {SIMULATIONS[name][1]}, [e.problem.line for e in seen.log.ordered()]
+    assert {e.problem.kind for e in seen.log.ordered()} == {SIMULATIONS[name][1]} | ALSO.get(name, set()), [e.problem.line for e in seen.log.ordered()]
     subjects = {e.problem.subject for e in seen.log.ordered()}
     want = {"unread": {"work"}, "memo": {"memo"}, "cache": {"video"}, "reader": {"cut"}, "grows": {"pile"},
             "seeks": {"video"}, "slower": {"work"}, "held": {"unprobed"}, "slot": {"slot walked"}, "signals": {"slot walked"},

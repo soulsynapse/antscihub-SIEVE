@@ -454,6 +454,7 @@ SIMULATIONS = {"unread": (unread, "unread"), "memo": (memo, "thrash"), "cache": 
                "held": (held, "slower"), "slot": (slot, "waits"), "signals": (signals, "signals"),
                "frozen": (frozen, "late"), "holds": (holds, "late"), "unspanned": (unspanned, "late"),
                "again": (again, "restarts"), "stuck": (stuck, "stalls"), "unreturned": (unreturned, "late")}     # name -> (it, the class it builds)
+ALSO = {"unreturned": {"stalls"}}       # name -> the classes its fault is rightly found as beside the one it builds
 HEALTHY = {"walk": _healthy(_Run.walk), "rewalk": _healthy(_Run.walk, _Run.walk),
            "midclip": _healthy(lambda r: r.walk(r.rows // 4, r.rows // 2)), "scrub": _healthy(_scrubbed),
            "drag": _healthy(lambda r: _again(r, HAND)),
@@ -512,7 +513,7 @@ if __name__ == "__main__":
         t = time.perf_counter()
         seen = run(name, rows=rows)
         took = time.perf_counter() - t
-        found, want = {e.problem.kind for e in seen.log.ordered()}, {SIMULATIONS[name][1]} if name in SIMULATIONS else set()
+        found, want = {e.problem.kind for e in seen.log.ordered()}, {SIMULATIONS[name][1]} | ALSO.get(name, set()) if name in SIMULATIONS else set()
         late = [e.problem.subject for e in seen.log.ordered()       # with --long, a class judged under way is to be found there
                 if rows == LONG and e.problem.kind in want and e.problem.kind in CLASSES and e.problem.kind not in WHOLE and not under_way(e, seen.view)]
         wrong += found != want or bool(late)

@@ -95,7 +95,7 @@ class Dump:
                 # The writer's own cost as a span on its own thread, so a reader sees a node inflated or
                 # a GUI tick late while the writer held the GIL for what it is.
                 own = Event(DUMP, None, None, DUMP, n, (time.perf_counter() - t) * 1000, t,
-                            DUMP, (time.thread_time() - c) * 1000, None, None, None, None, None, None, None, None, None)
+                            DUMP, (time.thread_time() - c) * 1000, None, None, None, None, None, None, None, None, None, None)
                 self._write(as_dict(own))
                 if self._prev is not None:
                     self._prev(own)

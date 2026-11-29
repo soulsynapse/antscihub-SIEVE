@@ -693,7 +693,7 @@ class Table(QWidget):
                 r = by[nid]
                 self.lines.append((nid, f"{r.ms_row:.2f}", "-" if r.median is None else f"{r.median:.2f} – {r.p99:.2f}",
                                    "-" if r.per_mp is None else f"{r.per_mp:.2f}", r.asked_by(),
-                                   "-" if (free := r.rate_if_free(window.rate)) is None else f"{free:.1f}×"))
+                                   "-" if (free := r.rate_if_free(window.rate_of(w))) is None else f"{free:.1f}×"))
                 self._bars.append((r.ms_row, window.nodes.get(nid, OTHER), nid in window.marked))
             if w.done:
                 self._bars.append((unprobed_row_ms(w), OTHER, False))
@@ -831,7 +831,7 @@ class Panel(QWidget):
 
 
 class StoresPanel(Panel):
-    """Each store: what it holds of its limit and what the window lane's last walk ran again of
+    """Each store: what it holds of its limit and what the window lane's last walk of its own range and of each cut in time since ran again of
     it, over what the range of each lane's last walk needs of it by `catalogue.asked_of`, which
     stands before the store discards anything; a store a range does not fit has its bar drawn to
     the most needed of it, hatched past the limit."""
@@ -839,12 +839,14 @@ class StoresPanel(Panel):
 
     def read(self, window):
         view = window.view
-        w = next((w for w in reversed(view.walks) if w.lane == "window"), window.walk)
+        at = next((i for i in range(len(view.walks) - 1, -1, -1) if view.walks[i].lane == "window"), None)
+        own, legs = (window.walk, []) if at is None else with_legs(view, at)
+        walked = [w for w in (own, *legs) if w is not None]
         stores = stores_at(view)
         asked = asked_of(view)
         out = []
         for s, (held, limit) in sorted(stores.items(), key=lambda x: (x[0] != "memo", store_name(x[0], view))):
-            again, need = 0 if w is None else w.recomputed.get(s, 0), asked.get(s, [])
+            again, need = sum(w.recomputed.get(s, 0) for w in walked), asked.get(s, [])
             over = any(n.over for n in need)
             full = max([n.bytes for n in need] + [limit or 0]) or 1
             out.append(Line(store_name(s, view), f"{size(held)} of {size(limit or 0)} · {again or 'none'} again",
@@ -957,6 +959,7 @@ class Window(QWidget):
         self.log = self._log = Log()        # what the parts read, and the ledger's as last polled: one Log but while paused
         self._known = set()                 # the keys of the entries whose first sighting was said
         self.walk, self.rate, self.nodes, self.picked, self.marked, self._pick = None, None, {}, None, frozenset(), None
+        self._fps = None
         self.marked_turns = frozenset()
         self.parts, self.compact, self._armed = [], False, None
         self._judged, self._said, self._until = None, "", -math.inf     # (the view last polled, its now); the status's word and when it lapses
@@ -1082,7 +1085,12 @@ class Window(QWidget):
         self.walk = w = max((w for w in self.view.walks if w.done), key=lambda w: w.t1, default=None)
         self.rate = (None if w is None else figure.multiple if figure is not None and figure.lane == w.lane and figure.multiple
                      else realtime_multiple(w, graph.fps))
+        self._fps = graph.fps
         self._show()
+
+    def rate_of(self, walk):
+        """The multiple of real time `walk` went at: the pace's figure for the one the window shows, each other's its own."""
+        return self.rate if walk is self.walk else realtime_multiple(walk, self._fps)
 
     def _show(self):
         """Hands the parts what the last poll read, about the entry now picked."""

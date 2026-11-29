@@ -6,7 +6,7 @@ import pytest
 
 from sieve_player import document as D
 from sieve_player.graph import Graph
-from sieve_player.catalogue import asked_of, needs, with_legs
+from sieve_player.catalogue import asked_of, needs, shut, with_legs
 from sieve_player.ledger import BACKLOG, PARTS, Ledger, replay, save, saved
 from sieve_player.report import report
 from sieve_player.stream import Event
@@ -16,7 +16,8 @@ from tests.test_graph import TOOLS, Dec, add, gray
 
 def walk(g, rows, every=1, cut=None):
     g.serving("walk", "window")
-    g.began(rows[0], len(rows), cut=cut)
+    g.inside(cut)
+    g.began(rows[0], len(rows))
     for i, r in enumerate(rows):
         g.walk_row(r)
         if (i + 1) % every == 0 or i + 1 == len(rows):
@@ -68,14 +69,42 @@ def test_a_dump_replays_into_the_ledger_the_live_one_was(tmp_path):
     with pytest.raises(ValueError, match="a sync's facts.*pinned"):      # a fact gone from a sync fails where the ledger takes it, not where one is read
         short.view()
     queued = Ledger()
-    for t, facts in enumerate(({"by": "asked"}, {"by": "asked", "cut": ["gray", 2, 5]}, {"by": "shape", "cut": ["gray", 2, 5]})):
-        queued.event(event("begin", float(t), row=2, length=3, facts=facts))
+    for t, (by, cut) in enumerate((("asked", None), ("asked", ["gray", 2, 5]), ("shape", ["gray", 2, 5]))):
+        queued.event(event("begin", float(t), row=2, length=3, facts={"by": by}, cut=cut))
     assert [b.begins for b in queued.view().buckets if b.begins] == [{"window": {"asked": 1}}, {"window": {"shape": 1}}]   # a lane going on to its next cut has not begun again
     stacked = Ledger()
-    for t, kind, facts in ((0.0, "begin", None), (0.01, "progress", {"stack": {"bytes": 5, "limit": 9}}),
-                           (0.02, "begin", {"cut": ["gray", 2, 5]}), (0.03, "progress", {"stack": {"bytes": 3, "limit": 9}})):
-        stacked.event(event(kind, t, row=1, length=3, facts=facts))
+    for t, kind, cut, facts in ((0.0, "begin", None, None), (0.01, "progress", None, {"stack": {"bytes": 5, "limit": 9}}),
+                                (0.02, "begin", ["gray", 2, 5], None), (0.03, "progress", ["gray", 2, 5], {"stack": {"bytes": 3, "limit": 9}})):
+        stacked.event(event(kind, t, row=1, length=3, facts=facts, cut=cut))
     assert stacked.view().buckets[-1].stores == {"window stack": (5, 9), "window cut stack": (3, 9)}    # the lane's own stack is held beside the cut's
+
+
+def test_an_event_is_of_the_walk_its_cut_names_and_a_rest_is_no_walks_time():
+    """A lane's own range and each cut in time are walked in turns of one thread: an event is kept
+    in the walk of its own cut whichever began last, a rest between two rows is not their unprobed
+    time, a walk with its rows done is not shut until its thread says something else, and a refold
+    is no walk of the range."""
+    led, leg = Ledger(), ["gray", 2, 8]
+
+    def tell(*events):
+        for t, kind, row, length, cut, facts in events:
+            led.event(event(kind, t, row=row, length=length, cut=cut, facts=facts))
+        return led.view()
+
+    view = tell((0.0, "wake", None, None, None, None), (0.0, "begin", 0, 3, None, None), (0.01, "progress", 3, 3, None, None))
+    assert view.walks[0].closing and not shut(view, view.walks[0])      # its whole runs may be still to come
+    tell((0.02, "begin", 2, 6, leg, None), (0.03, "progress", 3, 6, leg, None), (0.04, "rest", None, None, None, None),
+         (3.04, "wake", None, None, None, None), (3.05, "progress", 4, 6, leg, None),
+         (3.06, "begin", 0, 3, None, None),             # the lane is asked again with the leg under way
+         (3.07, "progress", 4, 4, leg, None))           # and the leg, halted, says where it stopped
+    view = tell((3.08, "progress", 1, 3, None, None))
+    assert [(w.cut, w.start, w.done, w.length) for w in view.walks] == [(None, 0, 3, 3), (tuple(leg), 2, 4, 4), (None, 0, 1, 3)]
+    assert round(view.walks[1].unprobed) == 50 and sum(n for b in view.buckets for n in b.rows.values()) == 8
+    assert shut(view, view.walks[0]) and shut(view, view.walks[1]) and not any(w.closing for w in view.walks)
+    view = tell((3.09, "progress", 3, 3, None, None), (3.10, "rest", None, None, None, None), (3.11, "wake", None, None, None, None),
+                (3.12, "begin", 0, 3, None, {"refold": True}), (3.13, "progress", 3, 3, None, None))
+    own, legs = with_legs(view, len(view.walks) - 1)
+    assert own.id == view.walks[2].id and [w.fold for w in legs] == [True] and shut(view, own)
 
 
 def test_a_walk_says_how_cold_it_was_and_what_a_store_made_it_compute_again():

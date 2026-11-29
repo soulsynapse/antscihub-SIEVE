@@ -136,18 +136,20 @@ is its own, beside `worker._Legs`. Its decode cache at `HOLD` had a served file 
 machine quiet; a decode cache at the player's limit decodes none again and is a fifth slower for
 the frames it holds, so the cache stays small. The folder `_start_bare` makes is never removed.
 
-- [ ] `python -m sieve_player.bare <document>` walks a saved document with no player and leaves
+- [x] `python -m sieve_player.bare <document>` walks a saved document with no player and leaves
   beside it the held file a player opening the document reads, as a clip walk and a save would.
   Check: a one-off walks a copy of the light document so, opens it in a player offscreen and
   prints what is held; the miniature's O8 holds that against a clip walk's.
   As built: `docs/findings/experiments/2026-11-29-a-document-walked-bare-with-no-player.py`
-  walks a copy so and asks the checkpoint of a new Graph's chain with no player: the light
+  walks a copy so and asks the checkpoint of a new Graph's chain, not of a player: the light
   document's one run serves every chain node over 11308 rows, and the stress document's 1035
-  runs serve its chain and each of 1034 cuts in time whole. A player opened on screen on the light document's copy, by a script
-  kept nowhere, held the one run, counted 11308 rows, and a press on Walk clip walked none.
-  Not done: the stress document in a player, and the miniature's O8. A Decoder made bare says
-  the rows the file's header says until it has read to the stream's end, 11328 for 11308 on
-  this footage; the player opened so said 11308 from the start, and why was not read.
+  runs serve its chain and each of 1034 cuts in time whole. The player offscreen is the
+  miniature's: `docs/playground/sim/miniature.py`'s second O8 walks a saved document by
+  bare.main and opens a player on it that serves what a clip walk's player held, without
+  walking. A player opened on screen on the light document's copy, by a script kept nowhere,
+  held the one run and a press on Walk clip walked none. Where a file's stream ends short of its
+  header, what the bare walk holds is of the header's count and is served under the stream's:
+  `docs/findings/2026-11-29-a-result-of-the-headers-count-served-under-the-streams.md`.
 - [ ] Nothing a bare walk wrote outside the document's folder outlives it.
   As built: the folder the window makes for a job is removed as the bare walk ends, however it
   ends, and a walk of a document writes the checkpoint beside it and nothing else. Seen

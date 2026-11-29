@@ -66,8 +66,8 @@ def report(entries, view, context=None):
         for leg in legs:
             if leg is not first:
                 out += ["", "LEG      " + said(leg) + ("" if leg.keys == first.keys else " · another plan"), *table(leg)]
-        res, like = machine(view, w), alike(view, w)
-        late, turns = gui(view, w)
+        res, like = machine(view, w, first.t0), alike(view, w)
+        late, turns = gui(view, w, first.t0)
         stores, need = stores_at(view, w.t1), needs(view, w)
         out += ["", "MACHINE  " + "\n         ".join([tight(res), *(f"{r.name} {r.value} · {r.note}" for r in res),
                                                  *([f"{len(like)} walks under this plan and as cold, {min(like):.2f} to {max(like):.2f} ms a row"]

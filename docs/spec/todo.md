@@ -2,6 +2,10 @@
 
 This is kendrick's running list of todos.
 
+- 
+
+
+
 - Figure out why track file is so big
 - Tab menu filters, maximize, visual indicators, sorting..
 - Make things that invalidate the cache loud so it doesn't surprise the user

@@ -551,7 +551,7 @@ class Ledger:
                 bucket.unprobed += gap * share
             spent = self._spent[ev.thread] = spent + gap
             walk.unprobed += gap
-        lane.t, lane.at, lane.thread = ev.t, spent, ev.thread
+        lane.t, lane.at, lane.thread = None if ev.row >= ev.length else ev.t, spent, ev.thread     # a walk with its rows done has no time between rows
         rows = ev.row - walk.done
         walk.done, walk.length, walk.t1 = ev.row, ev.length, ev.t
         walk.replanned = walk.replanned or lane.synced

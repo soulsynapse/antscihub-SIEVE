@@ -25,7 +25,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QSizePolic
 
 from .. import stream, theme
 from ..canvas import type_color
-from ..catalogue import (Log, alike, asked_of, bucket_row_ms, gui, machine, ranged, realtime_multiple, resource_shares, rows,
+from ..catalogue import (Log, alike, asked_of, bucket_row_ms, gui, machine, own_began, ranged, realtime_multiple, resource_shares, rows,
                          size, store_name, stores_at, tight, unprobed_row_ms, walk_row_ms, with_legs)
 from ..document import produces
 from ..ledger import coarsen, save
@@ -855,21 +855,21 @@ class StoresPanel(Panel):
 
 
 class GuiPanel(Panel):
-    """The GUI thread over the walk the window shows, by `catalogue.gui`: its worst lateness, and
+    """The GUI thread over the walk the window shows and since its lane's own range began, by `catalogue.gui`: its worst lateness, and
     its slots, its paints and the monitor's own as shares of the wall, the longest of each named."""
     title, about = "The interface thread", "gui"
 
     def read(self, window):
         if window.walk is None:
             return []
-        late, turns = gui(window.view, window.walk)
+        late, turns = gui(window.view, window.walk, own_began(window.view, window.walk))
         return [Line("worst", f"{late:.0f} ms late"),
                 *(Line("this monitor" if what == MONITOR else f"{what}s" + (f", {top} the longest" if top else ""), f"{share:.1%}")
                   for what, share, top in turns)]
 
 
 class MachinePanel(Panel):
-    """The machine over the walk the window shows, by `catalogue.machine`: in one sentence which
+    """The machine over the walk the window shows and since its lane's own range began, by `catalogue.machine`: in one sentence which
     resource is tight or that none is, each resource as SIEVE's and everything else's against the
     whole, and by `catalogue.alike` the walks under the plan now walked and as cold, a mark each
     from the least ms a row to the most."""
@@ -878,7 +878,7 @@ class MachinePanel(Panel):
     def read(self, window):
         if window.walk is None:
             return []
-        res, like = machine(window.view, window.walk), alike(window.view, window.walk)
+        res, like = machine(window.view, window.walk, own_began(window.view, window.walk)), alike(window.view, window.walk)
         self.says = tight(res)
         out = [Line(r.name, r.value, None if r.ours is None else [(0, r.ours, "ours"), (r.ours, r.ours + r.others, "else")],
                     r.note, r.tight) for r in res]

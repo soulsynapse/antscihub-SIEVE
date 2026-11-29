@@ -6,7 +6,7 @@
 A second reader was set against the monitor to find where it says what is not so and where it says
 nothing. It found twelve, each printed by a section of the script. Before the change this is filed
 with, every one printed a wrong figure or no entry; after it, each prints the right one, but for
-the two under "Left as they are".
+the one under "Left as it is".
 
 ## What was wrong, and what now holds
 
@@ -29,12 +29,11 @@ each cut in time and its refolds in turns of one thread. Every event now says th
 | `row_cost` of a series node run whole under a cut | 200 ms "a row" | None |
 | a display request not returned for 29 s, every walk done | no entry | `stalls` on the node |
 
-## Left as they are
+## Left as it is
 
-A begin over rows drops the walk's stack and the stores say the old bytes until that walk's first
-progress, one turn later. The time view's interface and machine panels are of the buckets under
-the last walk with a row done, which beside legs is the last leg and not the whole of what the
-table shows.
+A walk begun again short of its range drops its stack and the stores say the old bytes until the
+new walk's first progress, one turn later; one that had done its range says the stack gone as it
+begins again.
 
 ## Not examined
 

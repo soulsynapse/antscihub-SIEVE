@@ -146,9 +146,9 @@ def store_name(store, view):
     return store if store == "memo" or store.endswith(" stack") else names.get(store, store[:6]) + " cache"
 
 
-def span(view, walk):
-    """The buckets of `view` that `walk` ran over."""
-    i0, i1 = (int(t // view.width) - view.first for t in (walk.t0, walk.t1))
+def span(view, walk, since=None):
+    """The buckets of `view` that `walk` ran over, or with `since` those from then to its last progress."""
+    i0, i1 = (int(t // view.width) - view.first for t in (walk.t0 if since is None else min(since, walk.t0), walk.t1))
     return view.buckets[max(i0, 0):max(i1 + 1, 0)]
 
 
@@ -986,10 +986,19 @@ def naming(entries):
     return out
 
 
-def gui(view, walk):
-    """The GUI thread over `walk`: (its worst lateness in ms, [(what, its share of the wall, the
-    longest of them)]) for its slots, its paints and the monitor's own of both."""
-    bs, by = span(view, walk), {}
+def own_began(view, walk):
+    """When the walk of its own range that `walk`'s lane last began at or before `walk` began, by
+    `with_legs`: with `walk` a leg, since when the lane has been on what a table of it shows. None
+    where the history has dropped that walk or `walk` is not the view's."""
+    at = next((i for i, w in enumerate(view.walks) if w.id == walk.id), None)
+    own = None if at is None else with_legs(view, at)[0]
+    return None if own is None else own.t0
+
+
+def gui(view, walk, since=None):
+    """The GUI thread over `walk`, or from `since` to its last progress: (its worst lateness in ms,
+    [(what, its share of the wall, the longest of them)]) for its slots, its paints and the monitor's own of both."""
+    bs, by = span(view, walk, since), {}
     for b in bs:
         for name, ms in b.turns.items():
             by[name] = by.get(name, 0.0) + ms
@@ -1016,13 +1025,13 @@ class Resource:
     tight: bool
 
 
-def machine(view, walk):
+def machine(view, walk, since=None):
     """[Resource] for `walk`, memory, cores, disk and GPU, from the "machine" samples in the buckets
-    it ran over, or the last before it when it was shorter than their period; [] with none, and a
+    it ran over, or those from `since`, or the last before it when it was shorter than their period; [] with none, and a
     resource the sample could not read is left out. Memory's hard faults are a figure beside it and
     no part of whether it is tight: a mapped file's first read is one as a page file's is."""
     at = max(int(walk.t1 // view.width) - view.first + 1, 0)
-    seen = [b for b in span(view, walk) if b.machine] or [b for b in reversed(view.buckets[:at]) if b.machine][:1]
+    seen = [b for b in span(view, walk, since) if b.machine] or [b for b in reversed(view.buckets[:at]) if b.machine][:1]
 
     def most(name, share):
         return max((b.machine[name] for b in seen if b.machine.get(name)), key=share, default=None)

@@ -437,9 +437,10 @@ def _given_long(r):
     given = as_given(g.snapshot(), {nid: r.series[-1][0][nid] for nid in g.chain if g.entry(nid).steps or nid in g.heads})
     r.worker.give_clip(r.rows, {nid: (key, fields, None) for nid, (key, fields, _) in given.items()})     # under no code: what runs whole is run again
     r.worker.walk_clip(HAND)
-    r.wait(lambda: made, "the clip walk given its stepped nodes")
+    r.wait(lambda: r.tools["pile"].long is None, "the clip walk to run pile over the clip")
+    before = len(made)      # a result made before that run is not the walk's last
+    r.wait(lambda: len(made) > before, "the clip walk given its stepped nodes")
     r.worker.clipReady.disconnect(hook)
-    assert r.tools["pile"].long is None, "the clip walk did not run pile over the clip"
 
 
 def _behind(r):

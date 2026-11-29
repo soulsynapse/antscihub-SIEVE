@@ -375,7 +375,7 @@ class Graph:
         self.halt = False                   # set by whoever is stopping the worker: every Frames read from then on raises Cancelled
         self.stream = stream or Emitter()
         self._base = None                   # the video node's key: the footage and what the decoder hands out; set at sync()
-        self._hits = {}                     # lane -> {node: [results the memo held, folds it held]} since that lane's last progress
+        self._hits = {}                     # Emitter.walking -> {node: [results the memo held, folds it held]} since that walk's last progress
         # The stores report what they discard into the same stream: the memo's entry by its key and row,
         # the decoder cache's frame by its row under the video's key, a served reader's under the served node's.
         self.memo.on_evict = lambda k, n: self.stream.emit("evict", None, k[1], k[0], n)
@@ -702,7 +702,7 @@ class Graph:
         the two. A lane that reports no progress keeps its count."""
         if self.stream.on_event is None:
             return
-        hits = self._hits.pop(self.stream.lane, {})
+        hits = self._hits.pop(self.stream.walking, {})
         with self._lock:
             plan = self._plan
         m = self.memo
@@ -723,8 +723,8 @@ class Graph:
         it, that as its facts' "by"; `refold`, it folds again rows already walked, as their "refold".
         Whoever drives the walk says so as it starts or starts over,
         so a reader tells the walk's first row from what the walk before ran after its last. The
-        lane's hits not yet reported were the walk before's and are dropped."""
-        self._hits.pop(self.stream.lane, None)
+        hits not yet reported of what it walks were the walk before's and are dropped."""
+        self._hits.pop(self.stream.walking, None)
         facts = ({} if by is None else {"by": by}) | ({"refold": True} if refold else {})
         self.stream.emit("begin", None, start, None, 0, length=length, facts=facts or None)
 
@@ -737,7 +737,7 @@ class Graph:
         return self.memo.misses + sum(d.reads - d.cache_hits for d in [self.decoder, *self.readers.decoders()])
 
     def _hit(self, nid, fold):
-        self._hits.setdefault(self.stream.lane, {}).setdefault(nid, [0, 0])[fold] += 1
+        self._hits.setdefault(self.stream.walking, {}).setdefault(nid, [0, 0])[fold] += 1
 
     @property
     def on_event(self):

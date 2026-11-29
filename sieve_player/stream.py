@@ -83,6 +83,11 @@ class Emitter:
         """The lane this thread last said it serves, or None."""
         return getattr(self._thread, "lane", None)
 
+    @property
+    def walking(self):
+        """(the lane, the cut in time inside it or None) this thread last said its events are of."""
+        return getattr(self._thread, "lane", None), getattr(self._thread, "cut", None)
+
     def emit(self, kind, nid, row, key, nbytes, ms=0.0, t=None, cpu_ms=0.0, length=None, keys=None, reader=None, facts=None, shape=None):
         """One Event to `on_event`, stamped here with what every event carries: its start, the
         thread, and what the thread says it is serving, the demand open on it and its lane. The probe

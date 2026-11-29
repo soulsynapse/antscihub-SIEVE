@@ -35,6 +35,20 @@ A walk begun again short of its range drops its stack and the stores say the old
 new walk's first progress, one turn later; one that had done its range says the stack gone as it
 begins again.
 
-## Not examined
+## Read afterwards, by one reader and not driven
 
-`save`/`saved`, `machine.py`, `trace.py`, `stats.py`, and events from a second emitting thread.
+`machine.py`: one sample over a second of one busy thread gave 1.00 of a core as this process's,
+and `thread_cpu` of the calling thread equals `time.thread_time()`. Nothing found. A sampler whose
+read raises ends its thread and says so nowhere; the report then says the machine was not sampled.
+
+`trace.py`: the writer took the queued events by swapping the list for a new one, and an emitter
+that had read the old list and not yet appended lost its event to a batch already written. The
+queue is now taken from the left, an item at a time. Not driven: the gap is between two bytecodes.
+
+`stats.py`: the bench's rate took a leg's progress for the window's. It reads the own range alone.
+
+A second emitting thread: the graph tallied what the memo held by lane, so a refold's progress
+told the hits of a leg under way; the tally is by lane and cut, and a test holds it. A dump and the
+live ledger each take two threads' events in the order each was handed them, which for events
+emitted within a few bytecodes of one another need not be one order: a sync and a begin so close
+may give a walk one plan live and the other on replay. Left as it is.

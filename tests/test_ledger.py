@@ -105,6 +105,14 @@ def test_an_event_is_of_the_walk_its_cut_names_and_a_rest_is_no_walks_time():
                 (3.12, "begin", 0, 3, None, {"refold": True}), (3.13, "progress", 3, 3, None, None))
     own, legs = with_legs(view, len(view.walks) - 1)
     assert own.id == view.walks[2].id and [w.fold for w in legs] == [True] and shut(view, own)
+    g, told = Graph(D.from_tools([gray, add]), Dec(), TOOLS), []
+    g.on_event = lambda ev: told.append((ev.cut, ev.facts["hits"])) if ev.kind == "progress" else None
+    g.serving("walk", "window")
+    g._hit("gray", 0)
+    for cut in (tuple(leg), None):
+        g.inside(cut)
+        g.progress(1, 3)
+    assert told == [(tuple(leg), {}), (None, {"gray": 1})]      # what the memo held for the range is not told by a leg's progress
 
 
 def test_a_walk_says_how_cold_it_was_and_what_a_store_made_it_compute_again():

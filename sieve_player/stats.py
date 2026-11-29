@@ -41,7 +41,7 @@ class Stats:
         if self._prev is not None:
             self._prev(ev)
         if ev.kind == PROGRESS:
-            if ev.lane != "clip":           # the rate is the window's
+            if ev.lane != "clip" and ev.cut is None:    # the rate is the window's, over its own range
                 with self._lock:
                     if self._walk and ev.row < self._walk[-1][1]:
                         self._walk.clear()  # a new walk; the rate is this one's

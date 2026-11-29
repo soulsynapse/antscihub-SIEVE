@@ -67,10 +67,18 @@ as a key moves; a held cut short of its rows is refused. A key does not see a to
 it, and a press takes it as any, so a press over results of other code ends in a turn with the
 mark still on.
 
-- [ ] A press is given nothing held that was made under other code than the player runs, of the
-  node or of one above it: those rows are walked.
+Opening a document is as it is: what is held loads and draws whatever code it was made under, and
+nothing is walked for having opened.
+
+- [ ] A press is given nothing held that was made under other code than the files as they lie, of
+  the node or of one above it: those rows are walked, and no others.
   Check: `tests/test_cut.py` or beside it, a seam: with the clip held under the plan's keys and
-  another code, a press walks every row; under the same code it walks none.
+  another code at one node, a press walks that node's rows and those of the nodes below it; under
+  the same code it walks none.
+- [ ] Where a tool's file is not the code the player runs, a press walks nothing of that node or
+  below it, leaves what is held of them, and the header says the files are newer than the player
+  and that a restart or Walk bare walks them.
+  Check: the same seam, the tool's imported print made to differ from its file's.
 - [ ] As a press ends the header says the rows walked and the rows taken from what was held, and
   of the rows walked how many ran against how many a store answered.
   Check: a one-off presses over a clip held whole, held in part and not held, and prints the line.

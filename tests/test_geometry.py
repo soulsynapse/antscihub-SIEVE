@@ -187,6 +187,9 @@ def test_a_draw_each_drag_and_a_delete_are_one_undo_step_each():
     assert ed.shapes == [drawn]
     ed.redo()
     assert ed.shapes == [first]
+    ed.undo()
+    ed.undo()
+    assert ed.shapes == []                       # the draw's two clicks were one step
 
 
 def test_the_table_selects_with_the_frame_refuses_a_taken_name_and_deletes(window):
@@ -517,7 +520,7 @@ def test_a_kept_configuration_is_listed_on_the_next_run_and_loads_under_the_plat
     assert again.kept_names() == ["rig"] and f"{W}×{H}" in again.kept_list.item(0).text()
     assert again.load_configuration("rig") and again.file.endswith("doc.json")
     assert [(s.name, s.kind, s.primitive()) for s in again.editor.shapes] == drawn
-    assert again.rename_configuration("rig", "arena") and not again.rename_configuration("arena", "a/b")
+    assert again.rename_configuration("rig", "arena") and not again.rename_configuration("arena", "a/b") and "holds none of" in again.message.text()
     (tmp_path / "library" / "big.json").write_text(json.dumps(
         {"plate": [200, 200], "shapes": [{"name": "far", "circle": [180, 180, 10]}]}), encoding="utf-8")
     again.refresh_library()

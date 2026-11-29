@@ -35,5 +35,5 @@ def test_entries_exits_and_any_change_between_consecutive_rows():
     assert signal() == [0, 0, 1, 1, 1, 1]
     assert signal(lo="0") == [0, 0, 1, 0, 0, 1] and signal(hi="2") == [0, 0, 0, 0, 0, 1]
     assert transitions.changed(ROWS[0], table([]), "nest") == 0
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="no column"):
         signal(column="burrow")

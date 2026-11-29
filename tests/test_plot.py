@@ -284,10 +284,14 @@ def test_pinned_lines_each_span_the_height_in_one_ink_and_the_selection_is_drawn
     kept, shut = img.pixelColor(int(w._x(5)), int(w._y(5.0, "s"))), img.pixelColor(int(w._x(9)), int(w._y(9.0, "s")))
     assert shut.red() == shut.green() == shut.blue() and 50 < shut.red() + 25 < kept.red()
     assert img.pixelColor(int(w._x(5)) + 3, int(w._y(9.0, "s")) + 3).red() == img.pixelColor(int(w._x(5)) + 3, int(w._y(0.0, "s")) - 3).red()
+    assert img.pixelColor(int(w._x(5)) + 3, int(w._y(9.0, "s")) + 3).red() == img.pixelColor(int(w._x(5)) + 3, int(w._y(3.0, "s"))).red()   # shut out and kept alike
     w.set_bands({})
     w.set_selection("l")
     w.set_bands({"l": (10000.0, 40000.0)})                           # handles clear of the peak the pixel below reads
+    drawn, paint_line = [], w._paint_line
+    w._paint_line = lambda p, inner, nid, *a: (drawn.append(nid), paint_line(p, inner, nid, *a))
     img = w.grab().toImage()
+    assert drawn.count("l") == 1                                     # ink under the colour would not show in a pixel
     assert coloured(img, inner)
     top = img.pixelColor(int(w._x(9)), int(inner.top()))
     assert top.green() > top.red() + 60                              # the one drawing of l at its peak is the series colour, no ink under it
@@ -305,6 +309,9 @@ def test_a_pinned_field_is_drawn_first_under_the_selection_s_line():
     w.set_pinned(["f"])
     w.set_selection("a")
     w.set_bands({"a": (1.0, 4.0)})                                   # handles clear of the line at its top
+    order = []                                                       # the line is opaque and half above the field's clip: what was drawn over what is not in a pixel
+    for name in ("_paint_field", "_paint_line"):
+        setattr(w, name, lambda p, inner, nid, *a, paint=getattr(w, name): (order.append(nid), paint(p, inner, nid, *a)))
     w.grab()
     y = int(w._y(5.5, "f"))                                        # the lit bin's centre, cropped to the occupied bins
     img = w.grab().toImage()
@@ -312,6 +319,7 @@ def test_a_pinned_field_is_drawn_first_under_the_selection_s_line():
     c = img.pixelColor(int(inner.center().x()), y)
     assert c.blue() > c.red() + 20 and c.green() > c.red() + 20      # the field's ramp, dimmed, where no line is
     assert w.field_shown() == "f" and coloured(img, QRectF(inner.left(), inner.top() - 0.5, inner.width(), 4))   # a's flat line at its own top, over the field
+    assert order == ["f", "a"]
 
 
 def test_the_hover_reads_each_shown_line_by_name_and_value_and_two_equal_values_are_pushed_apart():
@@ -326,7 +334,7 @@ def test_the_hover_reads_each_shown_line_by_name_and_value_and_two_equal_values_
     w.set_pinned(["twin", "short", "absent"])
     w.set_hover(40)
     outs = w.readouts()
-    assert [o[0] for o in outs] == ["up", "twin"]      # a NaN is a row absent: it reads nothing and all(o[1] == f"{o[0]} 40" for o in outs)
+    assert [o[0] for o in outs] == ["up", "twin"] and all(o[1] == f"{o[0]} 40" for o in outs)      # a NaN is a row absent: it reads nothing
     assert outs[0][2] == outs[1][2] and not outs[0][3].intersects(outs[1][3])
     img = w.grab().toImage()
     assert coloured(img, outs[0][3]) and not coloured(img, outs[1][3])    # the selection's in the series colour, the pinned's in ink

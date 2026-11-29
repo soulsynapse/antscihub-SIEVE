@@ -36,6 +36,12 @@
   the worker's turns are taken on the test's thread, a clock is handed in, a value a timer may have
   moved is read before the act and compared after. Waiting on another thread for an end state that
   must come is allowed; asserting what it passed through on the way is not.
+- A test's name and docstring claim only what it checks: the rule taken out of the code turns that
+  test red. A claim nothing checks is a defect in the test, settled by an assertion or by cutting
+  the claim.
+- A wait on another thread fails the test where what it waits for never comes; it does not fall
+  through to the assertions after it.
+- A test puts back what it changed of a module as it found it, never as a figure written in the test.
 - A test that fails some runs is a defect in the test or a race in the code, and is settled as one
   or the other: never rerun until green, never widened by a row, never measured for how often.
 

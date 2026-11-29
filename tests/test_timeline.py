@@ -37,6 +37,8 @@ def test_a_series_is_drawn_at_its_rows_and_a_column_is_its_rows_envelope():
     s.set_series({"a": (np.array([1.0, 1.0, 1.0]), 100, None)}, "a")
     c = s.grab().toImage().pixelColor(10, y_top)
     assert c.blue() > c.red() and c.green() > c.red()       # no gate: a plain series, teal
+    s.set_series({"a": (np.tile([0.0, 8.0], 50), 100, None)}, "a")
+    assert s.grab().toImage().pixelColor(15, s.H // 2) == theme.SERIES      # ten rows a column, both values in each: filled from its least to its most
     rng = np.random.default_rng(0)
     for count, width in ((20000, 300), (300, 300), (40, 300)):  # many rows a column, one, and columns between the rows
         signal, grown = rng.random(count), Strip()

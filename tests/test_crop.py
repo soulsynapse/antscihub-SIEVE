@@ -38,7 +38,7 @@ def build(at, border=0):
 
 
 def test_the_cut_is_the_roi_box_at_row_0_grown_clipped_and_held_a_mask_cuts_itself_and_an_empty_roi_is_said():
-    doc, g = build(lambda r: (1, 2) if r == 0 else (0, 0))
+    doc, g = build(lambda r: (1, 2) if r == 0 else (3, 5))             # Dec's frames are flat, so a cut that followed the roi shows in its shape alone: past row 0 the frame's corner leaves the blob one pixel
     out = g.compute("crop", 0)
     assert out.shape == (2, 2, 3) and np.array_equal(out, g.compute("video", 0)[1:3, 2:4])
     assert g.compute("crop", 5).shape == (2, 2, 3) and np.array_equal(g.compute("crop", 5), g.compute("video", 5)[1:3, 2:4])

@@ -259,12 +259,13 @@ def test_clicking_a_match_makes_it_the_choice_a_stale_choice_falls_back_and_brow
     assert win.doc.node("file").params["choice"] == "b.mp4" and win.doc.video == "b.mp4"
     w.set_params({**w.params(), "pattern": "a*"})                   # the choice is no longer a match
     assert win.doc.video == "a.mp4" and win.doc.node("file").params["choice"] == "b.mp4"
-    assert w.chooser.status.text()                                          # and the card says so
+    assert "b.mp4 is not among the matches" in w.chooser.status.text()      # and the card says so
     w.set_params({**w.params(), "pattern": "*.mp4"})
     w.chooser.list.itemClicked.emit(w.chooser.list.item(1))                         # clicking the choice clears it
     assert win.doc.node("file").params["choice"] == "" and w.chooser.status.text() == ""
     (tmp_path / "else").mkdir()
     (tmp_path / "else" / "d.avi").write_bytes(b"")
+    w.set_params({**w.params(), "recurse": True})                   # so the rule is seen to turn it off
     changes = []
     w.changed.connect(lambda: changes.append(1))
     w.choose(str(tmp_path / "else" / "d.avi"))                      # browsing to a file makes it the rule, as one change

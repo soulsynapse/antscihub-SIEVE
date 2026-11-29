@@ -6,9 +6,9 @@ import pytest
 
 from sieve_player import document as D
 from sieve_player import registry
-from sieve_player.cut import Extent, Record, holding, place_in
+from sieve_player.cut import Extent, Record, holding, place_in, touching
 from sieve_player.graph import Graph
-from sieve_player.plan import Provisional, _all_held_or_seen, plan
+from sieve_player.plan import Provisional, _all_held_or_seen, _waits, plan
 from sieve_player.walk import window_legs
 from sieve_player.worker import _clip_legs
 from tests.cutting import cuts, hold
@@ -51,7 +51,9 @@ def test_a_region_within_a_period_and_a_period_within_a_region_have_one_extent_a
     assert served.cut(rows=ROWS).served() == ("clip.mp4", "clip print") and around.served() is None
     assert (served & footage.cut(rows=ROWS)).served() is None and served == footage.cut(rect=RECT)
     assert holding((footage.cut(rows=(0, 3)), within), 4) is within and holding((within,), 9) is None
+    assert touching((footage.cut(rows=(0, 3)), within), [(3, 4)]) == [1] and touching((footage.cut(rows=(0, 3)), within), [(2, 3)]) == [0]
     assert place_in(footage, within, 4, (20, 30), (48, 64)) == (-20, -10) and place_in(within, footage, 4, (48, 64), (48, 64)) == (20, 10)
+    assert place_in(within, footage, 4, (24, 32), (48, 64)) is None
     assert place_in(within, around, 4, (7, 7), (48, 64)) == (0, 0) and place_in(footage, within, 4, (10, 15), (48, 64)) is None
 
 
@@ -110,6 +112,8 @@ def test_a_tool_cuts_by_its_declaration_alone_and_a_tool_below_two_cuts_is_told_
     p = seen(Provisional([(0, 2), (3, 5)], (3, 9)))     # the window's walk of the gate over rows 3 to 9, nothing held
     cuts = p.entries["below"].cuts
     assert [(c.extent.rows, c.provisional, c.cut_off) for c in cuts] == [((3, 5), True, True), ((6, 8), True, False)]
+    assert [(c.provisional, c.cut_off) for c in (cuts[0].cut(rect=RECT), cuts[1].cut(rect=RECT))] == [(True, True), (True, False)]      # and so is a cut inside one
+    assert [c.cut_off for c in seen(Provisional([(0, 2), (17, 20)], (0, 20))).entries["below"].cuts] == [False, False]     # an edge of the rows walked that is the footage's own cuts nothing off
     assert p.entries["below"].fed and p.unheld == {"gated"} and p.entries["gated"].standing.startswith("gate waits on sig's walk")
     assert _clip_legs(p) == [] and [leg.best for leg in window_legs(p, 3, 6)] == [{"under"}, set()]
     assert seen(Provisional([], (3, 9))).entries["under"].standing == "reads below, which cuts no rows of those the window walked; gated waits on its gate's walk"
@@ -120,6 +124,7 @@ def test_a_tool_cuts_by_its_declaration_alone_and_a_tool_below_two_cuts_is_told_
     a, b, lacking = Record("print").cut(rows=(0, 4)), Record("print").cut(rows=(4, 8)), {}
     walked = Provisional("seen", (0, 2))       # one cut held and one not: cut by what the window walked alone, the held one left out
     assert _all_held_or_seen("n", (a, b), [walked, "held"], lacking) == [walked, None] and lacking == {"n": {(0, 4)}}
+    assert not _waits([walked, None]) and _waits(["held", None])
     del gated.CUT_BY_A_PART        # a tool that does not say its cuts of a part stand waits for the walk
     p = seen(Provisional([(0, 2), (3, 5)], (3, 9)))
     assert p.entries["gated"].cuts == () and p.entries["gated"].standing == "gate waits on sig's walk" and p.unheld == {"gated"}
@@ -351,10 +356,11 @@ def test_a_node_above_a_period_is_walked_as_with_none_and_one_below_is_walked_ov
     g.sync()
     q = g.snapshot()
     (timed,) = q.timed
-    w.give_periods({("period", (9, 10)): HeldCut(period_keys(q.of(timed)), True, {}, None)})
+    w.give_periods({("period", (9, 10)): HeldCut(period_keys(q.of(timed)), True, {}, None),
+                    ("period", (4, 8)): HeldCut({}, True, {}, None)})        # held under keys the plan has left: walked as with nothing held
     w.walk_clip()
     turned()
-    assert periods == [4] and told[-1] == (4, 4, 0)                         # the new legs walked, the held one passed over and the end told
+    assert periods == [4] and told[-2:] == [(4, 4, 0)] * 2                  # the new legs walked, the held one passed over and the end told, once more
 
     periods.clear()
     doc.node("period").params["rows"] = [[4, 8], [9, 10], [0, 2]]
@@ -408,6 +414,7 @@ def test_a_period_cut_by_a_gate_is_cut_by_the_gates_held_run_and_holding_its_per
     q = g.snapshot()
     cuts = q.entries["period"].cuts
     assert [c.extent.rows for c in cuts] == [(0, 2), (4, 6), (8, 10)]
+    assert gate_result(runs, "sig", q.entries["sig"].key, Record("f"), Dec.count + 1) is None      # a run short of the footage's rows is no gate's
     (w,) = q.timed
     worth = held_chain(q, [*q.chain, *w.chain])
     read = q.entries[w.heads[0]].src

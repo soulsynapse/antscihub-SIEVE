@@ -1,7 +1,7 @@
 """The catalogue: each class read off a view, each simulation surfacing its class alone, the log and an entry's text."""
 import json
-import time
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -269,8 +269,10 @@ def test_a_bucket_under_a_span_still_out_is_not_judged():
     assert list(often.view().found.entries) == [("late", "node", "x")] and once.view().found.entries == often.view().found.entries
 
 
-def test_a_changed_param_between_two_walks_is_compared_with_nothing():
-    slow = tool("slow", fn=lambda f, p: (time.sleep(p["k"] / 1000), f)[1])
+def test_a_changed_param_between_two_walks_is_compared_with_nothing(monkeypatch):
+    wall = [0.0]
+    monkeypatch.setattr("sieve_player.stream.time", SimpleNamespace(perf_counter=lambda: wall[0], thread_time=lambda: 0.0))
+    slow = tool("slow", fn=lambda f, p: (wall.__setitem__(0, wall[0] + p["k"] / 1000), f)[1])      # its k ms pass on the probe's clock, handed in
     doc = D.from_tools([gray, slow])
     g = Graph(doc, Dec(), {**TOOLS, "slow": slow})
     led = Ledger()
@@ -310,7 +312,9 @@ def test_the_cold_projection_sums_what_the_plan_reaches_by_the_walk_each_node_la
     second = under(t0=1.0, keys={"a": "ka", "b": "kb2", "c": "kc2"}, a=Node(runs=runs({("cache", "walk", "c"): [8, 2.0, 0]}), held=8),
                    b=Node(runs=runs({("run", "walk", "c"): [4, 12.0, 0], ("fold", "fold", "b"): [8, 1.0, 0]}), ran=8),
                    c=ran(8.0))     # a row a cache held is no walk the node ran in, and a row only b's fold ran on is none b ran on
+    second.unprobed = 16.0
     p = cold(View(0.25, 0, [], [first, second]))
+    assert p.unprobed == 2.0                                                     # the newest walk's of those a figure is from
     assert {n: (c.ms_row, c.walk, c.stale) for n, c in p.nodes.items() if c.walk} == {
         "a": (1.0, ("window", 0.0), False), "b": (3.0, ("window", 1.0), False), "c": (1.0, ("window", 1.0), False)}
     served = under(served=True, t0=2.0, keys={"a": "ka", "b": "kb3", "c": "kc3"})
@@ -318,6 +322,10 @@ def test_the_cold_projection_sums_what_the_plan_reaches_by_the_walk_each_node_la
     p = cold(View(0.25, 0, [], [first, second, served]))
     assert reach(served.plan) == {"b", "c", "s"} and "a" not in p.nodes         # nothing behind the served node
     assert {n: (c.walk, c.stale) for n, c in p.nodes.items() if c.walk} == {"b": (("window", 1.0), True), "c": (("window", 1.0), True)}
+    back = under(t0=3.0, keys=first.keys)
+    back.done = 0
+    p = cold(View(0.25, 0, [], [first, second, served, back]))                  # under the first walk's keys again: its figures, past a later walk's
+    assert {n: (c.walk, c.stale) for n, c in p.nodes.items() if c.walk} == {n: (("window", 0.0), False) for n in "abc"}
 
 
 @pytest.mark.simulation

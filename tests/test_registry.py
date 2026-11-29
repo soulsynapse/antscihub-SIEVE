@@ -13,6 +13,7 @@ def test_the_first_rule_that_fits_decides_the_category():
     assert category(Tool(EXPECTS="blobs", PRODUCES="blobs", INPUTS={"plane": "gray"})) == "relate"
     assert category(Tool(EXPECTS=("bgr", "gray"), PRODUCES="same", INPUTS={"roi": "mask"})) == "relate"
     assert category(Tool(EXPECTS="gray", PRODUCES="mask")) == "convert"
+    assert category(Tool(EXPECTS="gray", PRODUCES="mask", INPUTS={"roi": "mask"})) == "convert"
     assert category(Tool(EXPECTS="gray", PRODUCES="same")) == "transform"
     assert category(Tool(EXPECTS="signal", PRODUCES="signal")) == "transform"
 

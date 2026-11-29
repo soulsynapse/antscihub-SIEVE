@@ -8,9 +8,14 @@ order they depend in. Validation is not among them: it is coming, across several
    it held none; a result made under one count of the footage's rows is not served under another.
    The checkpoint is still one file written whole, so a player open on a document while a bare
    walk of it runs elsewhere keeps only its own runs at its next write, and that is said.
-2. Results named by what they hold. A held result is a file beside the document, named by its
-   key, landed whole and never written over, as a cut file is; what is held in memory is a cache
-   over them. Cases 1, 2, 3 and 9 hold of one video. The miniature holds it first.
+2. Results filed by what does not shift. What is held of one video and one region is one file
+   beside the document, named as that region's cut file is, by the footage, the extent and how it
+   is cut, so a region drawn again is another file and never taken for the old. The runs in it,
+   the periods' among them, are records and no files of their own: periods move with every band
+   and a file each would be made and orphaned at each move. A writer touches the one file it
+   walked, so a walk of one region and a walk of another never meet, and two of one region each
+   keep what the other wrote. What is held in memory is a cache over the files. Cases 1, 2, 3
+   and 9 hold of one video. The miniature holds it first.
 3. What is kept. What the document as last saved reaches is kept, every region of it; the rest is
    kept under a size he sets and shown as one, and a save that would pass it says so. Cases 4, 5
    and 10.

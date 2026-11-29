@@ -56,8 +56,9 @@ Each oracle is of G1, G2 or G3. O2, O3 and O6 were of a store's entries and went
   not: `sim/audit.py`'s cell of a window moved with cuts held says what it takes now. O7 is two
   acts by one size; the audit is every act by every size, and a cost is judged there.
 
-- O8, his: a bare walk and a clip walk leave the same held; bare is only the faster for having
-  no window beside it.
+- O8, his: a bare walk and a clip walk leave the same held; they differ in rate alone, and what
+  the rate is of is `docs/findings/2026-11-28-the-clip-walk-and-the-bare-walk-under-one-ledger.md`'s
+  to say.
 - O9, his: nothing computed only for the window reaches a tool, a walk of the clip or the held
   file.
 - O10, his: the window shows what is asked of it, every series node's line over its rows, whether

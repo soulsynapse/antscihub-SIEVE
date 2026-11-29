@@ -31,8 +31,8 @@ Assumes: nothing.
   Check: a one-off prints the processor a clip walk's thread is on at each telling, over the light
   document's clip, in a player and in the process a bare walk is started as: none past 15.
 
-Worth a look: whether a bare walk started by a player on the screen is moved today. It was moved
-in every console process measured, at a rate 1.7 times lower after.
+Facts to weigh. A walk's thread was moved to the efficiency cores in every process measured that
+did not opt out, a player on the screen and the bare walk it started among them.
 
 ## Walk reuses only what is current, and says what it reused
 
@@ -72,8 +72,5 @@ is its own, beside `worker._Legs`. Its decode cache at `HOLD` had a served file 
 - [ ] Which cuts in time a clip walk walks, and in what order, is said once and read by both.
   Check: `tests/test_seams.py`.
 
-Open: whether the monitor sees a bare walk. Recommended: no; its rate and its end are on the
-header, and a walk to be watched is Walk's.
-
-Open: the journal's O8 says bare is "only the faster for having no window beside it", and it is
-faster for its small memo and slower for its small cache. Kendrick's to reword.
+The monitor does not see a bare walk: its rate and its end are on the header, and a walk to be
+watched is Walk's.

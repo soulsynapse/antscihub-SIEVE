@@ -32,6 +32,13 @@ affinity, light: 2893 and 3164 on processors 0 to 15, 2023 and 2022 on 16 to 31.
 Every figure below that does not say unthrottled was taken by a process so moved, and each way was
 moved alike.
 
+A player on the screen is moved too, and the bare walk it starts. One run, the light document in a
+`PlayerWindow` on the second monitor, shown and not the active window: the worker's thread walked
+the clip on processors 4 and 6 at 2250 to 2850 rows a second for 2 s, then on 16 to 31 for most
+tellings at 1350 to 1900; the bare walk after it ran at 3150 to 3730 with the busiest processor 4
+or 6 for 2.6 s, then 2450 to 2650 with it 16, 20 or 28. From a scratch script that opens the
+window and polls, not kept.
+
 ## The memo slows the tools as it fills
 
 Stress document, unthrottled, the memo and the decode cache at the player's 4 GB: the rate falls
@@ -118,9 +125,7 @@ their chains step, and `smooth` ran 38 times for 0.002 ms a row.
 
 ## Not measured
 
-- Whether the `QProcess` the player starts for a bare walk is moved as these console processes
-  were, and whether the worker's thread of a player in the foreground on the screen is. The
-  processes here were children of a terminal and had no window.
+- A player that is the active window. The one on the screen here was shown and not active.
 - What in the process is slow beside many arrays held. The 2026-11-21 finding pointed at the
   allocator without showing it; here the count of arrays is shown to be it and the bytes not, and
   no routine is named.

@@ -253,7 +253,7 @@ def test_a_gate_inside_a_cut_in_time_is_answered_by_the_windows_walk_of_that_cut
 
 
 @pytest.mark.parametrize("cuts_with", ("period", "padded"))
-def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
+def test_a_press_holds_its_runs_told_the_code_on_disk_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
     import cv2
     from PySide6.QtWidgets import QApplication
 
@@ -313,9 +313,12 @@ def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_g
         return len(held.File(held.path_for(path)).load())
 
     turned()
+    told, hold = [], win.runs.hold
+    monkeypatch.setattr(win.runs, "hold", lambda *a, **k: told.append(k.get("disk")) or hold(*a, **k))
     win._toggle_clip()
     turned()
     assert sorted(r.cut for r in win.runs if r.cut) == cuts and len(win.runs) == 7 and len(win.window_runs) == 1
+    assert len(told) >= 7 and all(d is not None and d == win._disk for d in told)
     assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 1, 7)     # a run left out while it served nothing is written once it serves again
 
     def refused(part, path):

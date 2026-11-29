@@ -109,7 +109,7 @@ nothing is walked for having opened.
   chain node unwalked, which it has no way to be told. What such a walk makes puts out no held
   run of the code on disk and is not held beside one that serves it: `Runs.hold`'s `disk`, which
   the press hands the window's holds until an edit, so a run a stopped press leaves is held so
-  too, and `tests/test_held.py` holds it. Such a run with walked rows the held one has not is
+  too, and `tests/test_held.py` holds it, and that the window's press hands it. Such a run with walked rows the held one has not is
   held beside it.
 
 Open, from a pass against the code:
@@ -128,7 +128,8 @@ Open, from a pass against the code:
   cuts that waited on the clip's result, so it is of the press to its last cut. A walk's rows are
   counted as it ends or halts, so one begun again counts its rows once, a press begun over a
   walk under way counts that walk's rows to the press before, and a row at which no walked node
-  read has a value is counted neither walked nor taken. No test holds the counting. A recut after
+  read has a value is counted neither walked nor taken. `tests/test_cut.py` holds a Worker's line
+  of each press and of one begun over a leg under way; a walk begun again is held by none. A recut after
   a press, of something else, still adds to its line. Seen on screen
   over the light document: held whole, 11308 taken; held of other code, 11308 walked, 11068 ran
   and 240 a store answered, the rows the window's own walk had put in the memo.

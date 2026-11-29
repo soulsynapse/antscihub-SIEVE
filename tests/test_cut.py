@@ -339,6 +339,8 @@ def test_a_node_above_a_period_is_walked_as_with_none_and_one_below_is_walked_ov
     g.on_event = on_event
     w.periodReady.connect(lambda r, s, of, fps: periods.append(s))
     w.periodWalked.connect(lambda *t: told.append(t))
+    pressed = []
+    w.pressWalked.connect(lambda *t: pressed.append(t))
 
     def turned(until=lambda: False):
         while not until():
@@ -377,6 +379,12 @@ def test_a_node_above_a_period_is_walked_as_with_none_and_one_below_is_walked_ov
     w.walk_clip()
     turned()
     assert periods == [4] and told[-2:] == [(4, 4, 0)] * 2                  # the new legs walked, the held one passed over and the end told, once more
+    assert pressed == [(7, 0, 0), (4, 0, 1)]                                   # each press's rows walked and taken, a halted press telling none
+    w.walk_clip()
+    turned(lambda: w._clip_legs.walk.i == 1)
+    w.walk_clip()                                                             # pressed again over a leg under way: its row is the press before's
+    turned()
+    assert pressed[-1] == (4, 0, 1)
 
     periods.clear()
     doc.node("period").params["rows"] = [[4, 8], [9, 10], [0, 2]]

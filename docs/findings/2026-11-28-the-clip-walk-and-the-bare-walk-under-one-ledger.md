@@ -63,9 +63,16 @@ clip walk of a `PlayerWindow`, paused, 696 and 1095.
 
 Light document, three rounds by turns: driven with no stream 2815, 2791, 2823; the worker's lane
 with a ledger 2220, 2208, 2226; the window paused 1748, 1737, 1760; the window paused with nothing
-listening to its stream 2033, 1998, 2015; playing, 1602 and 1616. The ledger is 0.05 to 0.09 ms
-a row and the window 0.14 of a 0.36 ms row, and on the stress document's 0.8 ms row the window is
-a tenth.
+listening to its stream 2033, 1998, 2015; playing, 1602 and 1616. On the stress document's 0.8 ms
+row the window is a tenth.
+
+The light document again with every process unthrottled, three rounds by turns, ms a row: driven
+with no stream 0.284, 0.279, 0.281; driven with a ledger 0.332, 0.326, 0.327; the worker's lane
+with a ledger 0.350, 0.358, 0.351; the window paused with nothing listening 0.307, 0.304, 0.303;
+the window paused 0.354, 0.349, 0.371; playing 0.368, 0.364, 0.393. So the window is 0.02 to 0.03
+ms a row, the stream with a ledger on it 0.05, and a playing window 0.02 more; the window paused
+is the worker's lane with no window. The 0.14 a row the throttled rounds give the window is not
+the window's.
 
 The chain run at the worker's cadence against once at the end changed neither document's rate:
 their chains step, and `smooth` ran 38 times for 0.002 ms a row.

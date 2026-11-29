@@ -5,8 +5,7 @@
 
 A second reader was set against the monitor to find where it says what is not so and where it says
 nothing. It found twelve, each printed by a section of the script. Before the change this is filed
-with, every one printed a wrong figure or no entry; after it, each prints the right one, but for
-the one under "Left as it is".
+with, every one printed a wrong figure or no entry; after it, each prints the right one.
 
 ## What was wrong, and what now holds
 
@@ -29,17 +28,16 @@ each cut in time and its refolds in turns of one thread. Every event now says th
 | `row_cost` of a series node run whole under a cut | 200 ms "a row" | None |
 | a display request not returned for 29 s, every walk done | no entry | `stalls` on the node |
 
-## Left as it is
+## The stack of a walk begun again
 
-A walk begun again short of its range drops its stack and the stores say the old bytes until the
-new walk's first progress, one turn later; one that had done its range says the stack gone as it
-begins again.
+A walk begun again drops its stack, and the stores said the old bytes until its first progress. The
+ledger now holds a stack at nothing from the begin, a refold's apart, whose rows stand.
 
 ## Read afterwards, by one reader and not driven
 
 `machine.py`: one sample over a second of one busy thread gave 1.00 of a core as this process's,
 and `thread_cpu` of the calling thread equals `time.thread_time()`. Nothing found. A sampler whose
-read raises ends its thread and says so nowhere; the report then says the machine was not sampled.
+read raises says so once on stderr and takes no more; the report then says the machine was not sampled.
 
 `trace.py`: the writer took the queued events by swapping the list for a new one, and an emitter
 that had read the old list and not yet appended lost its event to a batch already written. The
@@ -52,3 +50,11 @@ told the hits of a leg under way; the tally is by lane and cut, and a test holds
 live ledger each take two threads' events in the order each was handed them, which for events
 emitted within a few bytecodes of one another need not be one order: a sync and a begin so close
 may give a walk one plan live and the other on replay. Left as it is.
+
+## The time view, drawn
+
+The monitor's window was drawn off screen over the walks of
+`2026-11-28-what-the-monitor-says-against-what-was-spent.py` and looked at: the table holds the
+clip's own range, then each period under a line naming its rows. The stores panel wrote a stack's
+name under its figure, "clip cut stack" being longer than the room beside "none again"; a stack's
+line now says no "again", nothing of a stack being made again, and a name is cut short of its figure.

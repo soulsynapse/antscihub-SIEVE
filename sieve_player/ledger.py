@@ -361,7 +361,11 @@ class Ledger:
                 self._said(item.thread, item.t)
             elif item.kind == BEGIN:
                 self._said(item.thread, item.t)
-                self._begin(item, item.row)
+                began = self._begin(item, item.row).walk
+                stack = f"{item.lane or 'walk'}{' cut' * (began.cut is not None)} stack"
+                told = next((self._buckets[i].stores[stack] for i in sorted(self._buckets, reverse=True) if stack in self._buckets[i].stores), None)
+                if told is not None and told[0] and not began.fold and (b := self._bucket(int(item.t // self.width))) is not None:
+                    b.stores = stores_after(b.stores, {stack: (0, told[1])})    # a walk begun holds no row; a refold's rows stand
                 by = (item.facts or {}).get("by")
                 if by is not None and not (item.cut and by == ASKED) and (b := self._bucket(int(item.t // self.width))) is not None:
                     began = b.begins.setdefault(item.lane, {})

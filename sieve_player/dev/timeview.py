@@ -813,7 +813,7 @@ class Panel(QWidget):
         p.setFont(self.font())
         for name, value, bar, note, over in self.lines:
             p.setPen(qgray(INK))
-            p.drawText(QPointF(PAD, y + fm.ascent()), name)
+            p.drawText(QPointF(PAD, y + fm.ascent()), fm.elidedText(name, Qt.TextElideMode.ElideRight, w - fm.horizontalAdvance(value) - PAD))
             p.setPen(TINT if over else qgray(INK_2))
             p.drawText(QPointF(PAD + w - fm.horizontalAdvance(value), y + fm.ascent()), value)
             y += fm.lineSpacing()
@@ -849,7 +849,8 @@ class StoresPanel(Panel):
             again, need = sum(w.recomputed.get(s, 0) for w in walked), asked.get(s, [])
             over = any(n.over for n in need)
             full = max([n.bytes for n in need] + [limit or 0]) or 1
-            out.append(Line(store_name(s, view), f"{size(held)} of {size(limit or 0)} · {again or 'none'} again",
+            ran = "" if s.endswith(" stack") else f" · {again or 'none'} again"     # nothing a stack held is made again: its walk begins again
+            out.append(Line(store_name(s, view), f"{size(held)} of {size(limit or 0)}{ran}",
                             [(0, held / full, "ink"), *([(limit / full, 1, "hatch")] if over else [])], "; ".join(n.says for n in need), over))
         return out
 

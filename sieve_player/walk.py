@@ -158,18 +158,18 @@ class _Walk:
 
     def begin(self, start, length, by=ASKED):
         """Starts over `length` rows from `start`, dropping every row held, and tells the probe a walk
-        began and `by` what, or with no row to walk that the range it was short of is closed; a
-        walk that had done its range is first told to hold no row."""
+        began and `by` what, or with no row to walk that the range it was short of is closed and
+        the rows it held are gone."""
         self._says()
         was, short, held = self.i, self.i < self.length or self.refolding, self.bytes
         self.start, self.length = start, length
         self.sent = time.perf_counter()
         self.graph.rests()
         self.drop()
-        if held and not short or not length and short:
-            self.graph.progress(was, was, (0, STACK_BYTES))
         if length:
             self.graph.began(start, length, by)
+        elif short or held:
+            self.graph.progress(was, was, (0, STACK_BYTES))
 
     def _says(self):
         """Tells the probe what this walk's events are of, its lane's own range or the cut in time

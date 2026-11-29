@@ -77,6 +77,8 @@ def test_a_dump_replays_into_the_ledger_the_live_one_was(tmp_path):
                                 (0.02, "begin", ["gray", 2, 5], None), (0.03, "progress", ["gray", 2, 5], {"stack": {"bytes": 3, "limit": 9}})):
         stacked.event(event(kind, t, row=1, length=3, facts=facts, cut=cut))
     assert stacked.view().buckets[-1].stores == {"window stack": (5, 9), "window cut stack": (3, 9)}    # the lane's own stack is held beside the cut's
+    stacked.event(event("begin", 0.04, row=1, length=3))
+    assert stacked.view().buckets[-1].stores == {"window stack": (0, 9), "window cut stack": (3, 9)}    # a walk begun again holds no row yet
 
 
 def test_an_event_is_of_the_walk_its_cut_names_and_a_rest_is_no_walks_time():

@@ -6,10 +6,10 @@ from types import SimpleNamespace
 import pytest
 
 from sieve_player import document as D
-from sieve_player.catalogue import CLASSES, CLOCK, SOURCES, SPANS, STALLS, Log, cold, reach, stores_at, thrash, unread
+from sieve_player.catalogue import CLASSES, CLOCK, JUDGES, SOURCES, SPANS, STALLS, Log, cold, gui, needs, own_began, reach, stalls, stores_at, thrash, unread
 from sieve_player.dev.simulations import ALSO, HEALTHY, SIMULATIONS, run
 from sieve_player.graph import Graph
-from sieve_player.ledger import Bucket, Ledger, Node, Total, Under, View, Walk
+from sieve_player.ledger import Bucket, Ledger, Node, StillOut, Total, Under, View, Walk, row_cost
 from sieve_player.report import report, text
 from tests.test_graph import TOOLS, Dec, gray, tool
 from tests.test_ledger import event, walk
@@ -43,6 +43,30 @@ def found(*walks, pinned=()):
 FOLDED = {"a": {("run", "fold", "a"): [8, 8.0, 0], ("fold", "fold", "a"): [8, 1.0, 0]}, "b": {("run", "walk", "b"): [8, 8.0, 0]}}
 SOUGHT = {"video": {("seek", "walk", "b"): [3, 6.0, 0], ("decode", "walk", "b"): [5, 5.0, 0]}}
 GROWN = {"c": Node(runs=runs({("run", "walk", "c"): [8, 20.0, 0]}), parts=[1.0] * 4 + [4.0] * 4, counts=[1] * 8)}
+
+
+def test_what_is_read_of_a_cut_in_time_is_of_its_rows_and_its_walked_node():
+    """A node below a cut in time is asked for over the cut's rows; a leg's signals are judged by
+    the node the leg walks; a series node's one run over a leg is no row's cost; the GUI thread is
+    read from where the lane's own range began; a call not returned under no walk is found once."""
+    whole = {"kind": "series", "fed": True, "static": False, "served": False, "steps": False, "whole_by": None, "reads": {}}
+    plan = PLAN | {"walk": "a", "nodes": {"a": whole | {"kind": "frame"}, "p": whole | {"kind": "frame"}, "t": whole}}
+    keys = {"a": "ka", "p": "kp", "t": "kt"}
+    own = rec(0.0, keys, a={("run", "walk", "a"): [8, 8.0, 800]})
+    leg = rec(1.0, keys, p=Node(runs=runs({("run", "walk", "p"): [4, 4.0, 400]}), ran=4), t={("run", "walk", "t"): [1, 200.0, 0]})
+    leg.cut, leg.length, leg.done, own.plan, leg.plan = ("p", 2, 6), 4, 4, plan, plan
+    view = View(0.25, 0, [Bucket(turns={"slot x": 25.0}), *(Bucket() for _ in range(6))], [own, leg])
+    assert needs(view, own) == {"memo": 800 + 400}
+    assert JUDGES["signals"](leg, None) and not JUDGES["signals"](own, None)
+    assert row_cost([own, leg], "t", "kt") is None and row_cost([own, leg], "p", "kp") == (1.0, 4, "window")
+    assert own_began(view, leg) == 0.0 and gui(view, leg)[1][0][1] == 0 < gui(view, leg, 0.0)[1][0][1]
+    out = replace(view, now=10.0, still_out={"worker": StillOut("a", 1.0, 9000.0, 0.0, 10.0)})
+    assert [p.key for p in stalls(out)] == [("stalls", "node", "a")]
+    assert not stalls(replace(out, still_out={"worker": StillOut("t", 1.0, 9000.0, 0.0, 10.0)}))      # a whole run is held to no time
+    log = Log()
+    log.clock(out)
+    log.clock(out)
+    assert log.entries["stalls", "node", "a"].count == 1
 
 
 def test_each_class_reads_off_a_view_built_by_hand():

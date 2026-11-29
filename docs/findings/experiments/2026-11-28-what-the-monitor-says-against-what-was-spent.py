@@ -11,6 +11,7 @@ Run from the repo root: .venv/Scripts/python.exe -X utf8 docs/findings/experimen
 """
 import os
 import sys
+import threading
 from collections import defaultdict
 from types import SimpleNamespace as Tool
 
@@ -87,8 +88,12 @@ acts = []
 
 
 def turned(act):
-    """The worker's turns taken here until it rests; 7 ms pass between two that no span covers."""
+    """The worker's turns taken here until it rests, under the worker's name; 7 ms pass between
+    two that no span covers. Then the GUI thread's, under this thread's own: a slot of 5 ms, a paint
+    of 3 ms and a timer that fired 40 ms late."""
     before = len(spent)
+    me = threading.current_thread()
+    mine, me.name = me.name, "worker"
     while True:
         with w._cv:
             turn = w._turn()
@@ -98,6 +103,11 @@ def turned(act):
             g.serving(turn[0], job.name)
             step()
         wall[0] += 0.007
+    me.name = mine
+    for kind, name, ms in (("slot", "walked", 5.0), ("paint", "plot", 3.0)):
+        with g.stream.turn(kind, name):
+            wall[0] += ms / 1000
+    led.sample("late", 40.0, wall[0])
     acts.append((act, before, len(spent)))
 
 
@@ -179,6 +189,21 @@ try:
 except Exception as exc:
     print("  the report raised:", type(exc).__name__, exc)
 print("\n== the time view's table, of the last walk with a row done")
+print("== the GUI thread, against the turns taken")
+turns, calls = defaultdict(float), defaultdict(int)
+for b in view.buckets:
+    for name, ms in b.turns.items():
+        turns[name] += ms
+    for name, n in b.calls.items():
+        calls[name] += n
+for name, ms in (("slot walked", 5.0), ("paint plot", 3.0)):
+    ok = (round(turns[name], 6), calls[name]) == (ms * len(acts), len(acts))
+    wrong += not ok
+    print(f"  {name}: taken {len(acts)}x {ms * len(acts):g} ms, said {calls[name]}x {turns[name]:g} ms  {'' if ok else '<-- differs'}")
+late = max(b.late for b in view.buckets)
+wrong += late != 40.0
+print(f"  the worst lateness sampled 40 ms, said {late:g}")
+
 from sieve_player.dev.timeview import Table  # noqa: E402
 
 table = Table()

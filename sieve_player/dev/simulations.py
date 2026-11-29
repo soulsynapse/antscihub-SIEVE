@@ -25,6 +25,7 @@ from .. import document as D
 from ..catalogue import CLASSES, STALLS, WHOLE, Log
 from ..decoder import Decoder
 from ..graph import Graph
+from ..heldwalks import as_given
 from ..ledger import SETTLES_BY, Ledger
 from ..machine import Watch
 from ..pace import Pace
@@ -433,8 +434,8 @@ def _given_long(r):
     hook = r.worker.clipReady.connect(lambda results, start, fps: made.append(results))
     r.walk()        # the window is the clip, so what its chain made is what a clip walk would step
     r.tools["pile"].long = r.rows, STALLS + 1.5
-    r.worker.give_clip(r.rows, {nid: (g.entry(nid).raw_key, {f: v for f, v in r.series[-1][0][nid].items() if f not in ("gate", "key")})
-                                for nid in g.chain if g.entry(nid).steps or nid in g.heads})
+    given = as_given(g.snapshot(), {nid: r.series[-1][0][nid] for nid in g.chain if g.entry(nid).steps or nid in g.heads})
+    r.worker.give_clip(r.rows, {nid: (key, fields, None) for nid, (key, fields, _) in given.items()})     # under no code: what runs whole is run again
     r.worker.walk_clip(HAND)
     r.wait(lambda: made, "the clip walk given its stepped nodes")
     r.worker.clipReady.disconnect(hook)

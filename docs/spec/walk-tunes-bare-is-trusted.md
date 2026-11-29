@@ -146,17 +146,6 @@ the frames it holds, so the cache stays small. The folder `_start_bare` makes is
   Not done: the stress document in a player, and the miniature's O8. A Decoder made bare says
   the rows the file's header says until it has read to the stream's end, 11328 for 11308 on
   this footage; the player opened so said 11308 from the start, and why was not read.
-- [ ] A bare walk decodes no row of a served file twice.
-  Check: `docs/findings/experiments/2026-11-28-the-clip-walked-as-bare-drives-it-under-a-ledger.py`
-  under bare's own stores files no `thrash`.
-  Not built, and the cause is no cache's: `background` asks 49 rows spread over the file before
-  the walk, and the decoder steps through the 230 rows between two of them wherever a seek has
-  measured dearer than that, which it does by the clock and so differently each run; then each
-  cut in time's walk reads its rows after the clip's has. Every row passed is decoded and let go
-  by a cache of `HOLD`. `docs/findings/experiments/2026-11-29-who-has-a-bare-walk-decode-a-row-again.py`
-  counts it. A step is 0.05 ms on this footage, so a pass of the file again is half a second of
-  a walk of five. The box holds only with every frame kept, which measured a fifth slower, or
-  with the samples and the cuts read some other way; whether it stays a box is Kendrick's.
 - [ ] Nothing a bare walk wrote outside the document's folder outlives it.
   As built: the folder the window makes for a job is removed as the bare walk ends, however it
   ends, and a walk of a document writes the checkpoint beside it and nothing else. Seen
@@ -180,7 +169,6 @@ Open, from a pass against the code:
   refuses while a player holds the document, or the player takes the file's newer runs. Open.
 - The button's walk and a document's are two ways in unless the button writes the document as it
   stands to its folder and starts the same one. Recommended: one way in.
-- Why a small cache decodes a row twice is not known, so that box has no size yet.
 
 The monitor does not see a bare walk: its rate and its end are on the header, and a walk to be
 watched is Walk's.

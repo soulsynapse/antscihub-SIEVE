@@ -12,7 +12,11 @@ region has to be given a file I configured for that video before the run starts.
 
 The pipeline itself has video fed by the file tool, which is pointed at a folder where several
 videos match. Of those, the videos that also have a configured region file are the ones that *can*
-run. Of those regions, some of the videos have their crops cut into separate files and some do not.
+run. Of those regions, some of the videos have their crops cut into separate files and some do not
+yet: the region tool says what it passes down is meant to be cut, a run means making those cuts,
+and a check lets the files be made where they do not exist. The full run picks that up and queues
+it as a job, since everything about what to do is present, and everything downstream follows the
+same rules. No analysis is done on a region as it is uncut.
 
 The cut region goes to coarse grain, change energy, reduce, smooth, and then a different tool
 takes smooth and picks the break point for whether something is flying or not, from the change
@@ -52,7 +56,12 @@ What holds throughout:
 Settled the same day, of what the story left open:
 
 - The break point is picked per region, from that region's own signal.
-- A region walked from the uncut video and from its cut file are two results; each says which it read.
+- Below a region that says it is to be cut, a result is of the cut file, and a run makes the file
+  where there is none.
+- What it is held against is the same work done by hand: ten documents configured one at a
+  time, their regions configured one at a time, the periods made automatically but still of
+  each alone. The folder is that, one step further up than `VISION.md` took it, and what
+  happens inside a period is the step one layer down.
 - A study's held results lie beside its document.
 - Results no setting of the saved document reaches are kept under a size I set.
 

@@ -32,6 +32,28 @@ decoder cache's limits; unset or `0`, each is its share in `sieve_player/budget.
 memory, or of `SIEVE_MEMORY_GB` where that is set, and the line the player prints on opening a video says
 what both are.
 
+## The idea it is built on
+
+The plain way to analyse a large video is by hand, in separate files: crop it to each area of
+interest and run a script on each crop; find the times that matter, cut those out, and run a
+heavier script on each. Every piece is a file that can be checked alone, and the results are laid
+back together. SIEVE is that way of working without the files having to be made first, and each
+level of it is held against the by-hand version of itself: a node below a cut runs as on the piece
+cut out, and what a run holds is what the pieces, configured one at a time, would hold.
+
+Two rules carry it, and most of the player follows from them. A cut restricts and never renumbers:
+below any cut a row and a pixel keep the footage's numbering, so a result says where in the
+footage it is of and the pieces fold back up (`docs/spec/a-cut-in-time.md`,
+`docs/spec/what-leaves-the-player.md`). And a thing kept is named by what it holds: a key is a
+digest of what was read to make it, so the same piece is found again and another is never taken
+for it (`docs/spec/cut-files.md`, `docs/spec/a-key-of-what-the-run-reads.md`).
+
+The cuts nest, each inside what it was cut from: a region of the frame (`tools/region.py`), a
+period of time (`tools/period.py`), one inside the other. `VISION.md` and `VISION2.md` say where
+that is taken next, a video out of a folder above them and a track, a cut that moves, below; they
+are what is wanted, and `python -m sieve_player.registry` says what there is. Where a cut file's
+encoding stands between the footage and a result, the two ways are close and not equal.
+
 ## A tool
 
 A tool is one Python file with `SIEVE_TOOL = True` and a `NAME`. Everything else is a facet it may

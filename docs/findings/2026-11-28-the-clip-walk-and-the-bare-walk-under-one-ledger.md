@@ -2,16 +2,19 @@
 
 2026-11-28, on v5-one-walk at the commit that files this, on the i9-14900KF with Kendrick at the
 machine. Run as
-`python -X utf8 docs/findings/experiments/2026-11-28-the-clip-walked-as-bare-drives-it-under-a-ledger.py <document> <seconds>`.
+`python -X utf8 docs/findings/experiments/2026-11-28-the-clip-walked-as-bare-drives-it-under-a-ledger.py <document> <seconds>`,
+and the second walks as
+`python -X utf8 docs/findings/experiments/2026-11-28-a-walk-beside-the-arrays-an-earlier-walk-left.py <document>`.
 The documents are `video-tests/GoPro clip single v5.json`, light rows, and
 `video-tests/GoPro-stress-test-periods.json`, heavy ones, each over a 260 by 260 crop of 11308
 rows; only the clip's own range is walked and no period. A way is one process and, unless it says
 more, one run.
 
 The gap between the two walks is three things, none of them the process boundary: Windows moves a
-walk's thread to the efficiency cores, the memo slows the tools as it fills, and bare.py's 64 MB
-decode cache makes a served node's file be decoded again. The worker's clip lane with nothing
-beside it walks at the bare walk's rate.
+walk's thread to the efficiency cores, the tools slow with the arrays the memo holds, and bare.py's
+64 MB decode cache makes a served node's file be decoded again. The worker's clip lane with nothing
+beside it walks at the bare walk's rate. The arrays slow a walk that writes none of them: a second
+walk into a memo of its own, beside a full one, is the slowest here.
 
 ## Windows moves the walk to the efficiency cores
 
@@ -44,6 +47,42 @@ alone 1180 to 1420, the memo alone 754 to 772, both 630 to 822. At 512 MB each, 
 third 706.
 
 A clip walk reads none of what it leaves in the memo but the row beside its own.
+
+## It is the arrays held, not the memo the walk writes
+
+Stress document, unthrottled, the decode cache at 4 GB. The clip is walked into a memo at 4 GB,
+which it leaves holding 22616 arrays of 3645 MB, 260 by 260 of float32 and of uint8; that memo is
+taken off the graph, a fresh one of 64 MB put on, and the clip walked again. Rows a second by the
+quarter second over the second walk, a line a process:
+
+```
+what became of the first walk's memo            the second walk       the first walk took
+kept as it was left                             669 to 984            7.8 s
+                                                645 to 980            7.9 s
+                                                326 to 532            16.5 s
+                                                328 to 570            15.8 s
+kept, the collector frozen and off              603 to 985            7.9 s
+                                                321 to 613            15.1 s
+emptied                                         1358 to 1536          13.0 s
+                                                2326 to 2498          7.8 s
+its arrays copied into 58 of 64 MB, then        1632 to 1793          12.1 s
+emptied                                         2348 to 2513          7.9 s
+none: the first walk's memo at 64 MB too        1480 to 1741          7.3 s
+                                                1954 to 2186          6.6 s
+                                                2970 to 3176          4.7 s
+```
+
+Nothing reads the first memo during the second walk. The same bytes held in 58 arrays cost
+nothing and the collector is not it: the cost is of the 22616 arrays being held each as its own.
+A first walk took 7.8 or 12 to 16.5 s with nothing of the script different between them, and a
+second walk is slower after a slow first; that was not taken apart.
+
+Numpy alone, a turn making two arrays of 270 KB and one of 811 KB and keeping the last 200,
+microseconds a turn: 89 to 97 with nothing held; 103 to 110 beside 13898 arrays of 270 KB,
+3.5 GB, made at once, and 103 to 106 beside as many made one a turn among freed temporaries; 88 to
+93 beside the same bytes as one array or as 1792 of 2 MB; 90 to 98 beside them in 55 slabs. A
+sixth, where the walk loses more than half: numpy holding arrays does not show it whole. From a
+scratch script, not kept.
 
 ## The decode cache at 64 MB
 
@@ -82,8 +121,11 @@ their chains step, and `smooth` ran 38 times for 0.002 ms a row.
 - Whether the `QProcess` the player starts for a bare walk is moved as these console processes
   were, and whether the worker's thread of a player in the foreground on the screen is. The
   processes here were children of a terminal and had no window.
-- Why the memo slows the tools. The 2026-11-21 finding met the same and pointed at the allocator
-  without showing it.
+- What in the process is slow beside many arrays held. The 2026-11-21 finding pointed at the
+  allocator without showing it; here the count of arrays is shown to be it and the bytes not, and
+  no routine is named.
+- Whether the decode cache's frames, an array each, cost a walk as the memo's do.
+- A player whose window has filled its memo, and a clip walk in it.
 - With a ledger attached the large-memo walk reached 9112 rows in 12 s and without one 11308 in
   8.5; one run each.
 - A walk of a cut in time, a chain with a node that runs whole over many rows, a document whose

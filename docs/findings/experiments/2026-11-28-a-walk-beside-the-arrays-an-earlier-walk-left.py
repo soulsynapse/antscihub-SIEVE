@@ -1,0 +1,115 @@
+r"""The clip walked twice in one process, driven as bare.py drives it and unthrottled: once into a
+memo at the player's limit, then again into a fresh memo of bare.HOLD while what the first walk
+left is kept, freed, or copied into slabs and freed. Behind
+docs/findings/2026-11-28-the-clip-walk-and-the-bare-walk-under-one-ledger.md.
+
+    .venv\Scripts\python -X utf8 docs\findings\experiments\2026-11-28-a-walk-beside-the-arrays-an-earlier-walk-left.py <document> [word ...]
+
+Each word is a process of its own: `control`, the first walk's memo at bare.HOLD too; `kept`, the
+first memo held as the walk left it; `freed`, emptied; `collector-off`, kept with the collector
+frozen and off; `slabs`, its arrays copied into 64 MB arrays and the memo emptied, the same bytes
+held in few arrays. With no word, each. The decode cache is at the player's limit throughout. The
+document is read and nothing is written.
+"""
+import ctypes
+import gc
+import json
+import os
+import subprocess
+import sys
+import time
+
+import numpy as np
+
+os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+sys.path.insert(0, ROOT)
+WORDS = ["control", "kept", "freed", "collector-off", "slabs"]
+SLAB = 64 << 20
+
+
+def unthrottle():
+    class State(ctypes.Structure):
+        _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
+
+    k = ctypes.windll.kernel32
+    k.GetCurrentProcess.restype = ctypes.c_void_p
+    k.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+    state = State(1, 0x1, 0)
+    return bool(k.SetProcessInformation(k.GetCurrentProcess(), 4, ctypes.byref(state), ctypes.sizeof(state)))
+
+
+def slabs_of(arrays):
+    out, at = [], 0
+    for a in arrays:
+        flat = a.reshape(-1).view(np.uint8)
+        if not out or at + flat.size > SLAB:
+            out.append(np.empty(SLAB, np.uint8))
+            at = 0
+        out[-1][at:at + flat.size] = flat
+        at += flat.size
+    return out
+
+
+def walked(word, path):
+    from sieve_player import budget
+    from sieve_player import decoder as decmod
+    from sieve_player.bare import HOLD, _Told
+    from sieve_player.decoder import Decoder, EndOfStream
+    from sieve_player.document import Document
+    from sieve_player.graph import Graph, Memo
+    from sieve_player.registry import discover
+    from sieve_player.walk import _Walk
+
+    decmod.QUIET = True
+    if not unthrottle():
+        print("    the process was not unthrottled")
+    tools = {e.name: e.module for e in discover(os.path.join(ROOT, "tools")) if e.ok}
+    with open(path, encoding="utf-8") as f:
+        doc = Document.from_dict(json.load(f), tools)
+    doc.path = path
+    limits = budget.here()
+    g = Graph(doc, Decoder(doc.video, cache_bytes=limits["cache"]), tools, memo_bytes=HOLD if word == "control" else limits["memo"])
+    g.sync()
+    g.serving("walk", "clip")
+
+    def once():
+        marks = [(time.perf_counter(), 0)]
+        walk = _Walk(g, name="clip", every=g.count, progress=_Told(lambda done, *_: marks.append((time.perf_counter(), done))),
+                     ready=_Told(), refused=_Told(print), failed=_Told(print), tell_every=0.25, plan=g.snapshot())
+        walk.begin(0, g.count)
+        try:
+            while walk.i < walk.length:
+                walk.turn()
+        except EndOfStream:
+            pass
+        marks.append((time.perf_counter(), walk.i))
+        rates = sorted((b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(marks[1:], marks[2:]) if b[0] - a[0] > 0.1)
+        return f"{walk.i} rows in {marks[-1][0] - marks[0][0]:.1f} s, a quarter second's rate {rates[0]:.0f} to {rates[-1]:.0f} a second"
+
+    first = once()
+    old, g.memo = g.memo, Memo(HOLD)
+    g.memo.on_evict = old.on_evict
+    arrays = [v for v in old._big.values() if isinstance(v, np.ndarray)]
+    left = f"{len(arrays)} arrays of {sum(a.nbytes for a in arrays) >> 20} MB"
+    held = None
+    if word == "slabs":
+        held = slabs_of(arrays)
+        left += f" copied into {len(held)}"
+    del arrays
+    if word in ("freed", "slabs"):
+        old.empty()
+    gc.collect()
+    if word == "collector-off":
+        gc.freeze()
+        gc.disable()
+    print(f"{word:14s} the first walk {first}, and left {left}\n{'':14s} the second {once()}", flush=True)
+
+
+if __name__ == "__main__":
+    path, words = os.path.abspath(sys.argv[1]), sys.argv[2:]
+    if len(words) == 1:
+        walked(words[0], path)
+    else:
+        for word in words or WORDS:
+            subprocess.run([sys.executable, "-X", "utf8", os.path.abspath(__file__), path, word], stderr=subprocess.DEVNULL)

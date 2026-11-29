@@ -218,24 +218,23 @@ def test_a_walk_told_the_code_on_disk_is_served_no_result_of_other_code_its_own_
     runs = held.Runs(1 << 20, lambda nid, r: 0)
     plain = held.Chain({"track": "kt", "count": "kc"}, frozenset({"track", "count"}))
     assert runs.hold(0, 4, {"track": result("kt", old), "count": result("kc", {**old, "count": "c"})}, plain, walked=walked)
-    made, left = held.made_now(now, now, above)
-    assert left == set() and made["count"] == now and made["track"] == new and made["video"] == {}
-    told = plain._replace(made=made)
+    code = held.code_on_disk(now, now, above)
+    assert code.newer == set() and code.digests["count"] == now and code.digests["track"] == new and code.digests["video"] == {}
+    told = plain._replace(code=code)
     assert sorted(runs.part(0, 4, plain, (0, 4))) == ["count", "track"] and runs.over(0, 4, plain, (0, 4)) is not None
     assert runs.part(0, 4, told, (0, 4)) == {} and runs.over(0, 4, told, (0, 4)) is None      # track is of other code, and count was made of it
-    assert runs.walked_rows("blobs", "kb", (0, 0), 0, 4, (0, 4), made=made["blobs"])[0].all()   # blobs' rows are of the code on disk
-    assert not runs.walked_rows("blobs", "kb", (0, 0), 0, 4, (0, 4), made={"blobs": "b2"})[0].any()
-    made, left = held.made_now(now, {**now, "track": "t"}, above)                              # this process runs track as it was: a walk now would be of other code too
-    assert left == {"track", "count"} and sorted(runs.part(0, 4, plain._replace(made=made), (0, 4))) == ["count", "track"]
+    assert runs.walked_rows("blobs", "kb", (0, 0), 0, 4, (0, 4), code=code)[0].all()   # blobs' rows are of the code on disk
+    assert not runs.walked_rows("blobs", "kb", (0, 0), 0, 4, (0, 4), code=held.CodeOnDisk({"blobs": {"blobs": "b2"}}, frozenset()))[0].any()
+    older = held.code_on_disk(now, {**now, "track": "t"}, above)                                # this process runs track as it was: a walk now would be of other code too
+    assert older.newer == {"track", "count"} and sorted(runs.part(0, 4, plain._replace(code=older), (0, 4))) == ["count", "track"]
     again = {"track": result("kt", new), "count": result("kc", {**new, "count": "c"})}
     assert runs.hold(0, 4, again, plain, walked=walked) and len(runs) == 1                      # held though a run of the same keys covers it, which goes
     assert runs.over(0, 4, told, (0, 4)) is not None and not runs.hold(0, 4, again, plain, walked=walked)
     stale = {"track": result("kt", old), "count": result("kc", {**old, "count": "c"})}
-    disk = held.on_disk(now, above)
-    assert not runs.hold(0, 4, stale, plain, walked=walked, disk=disk) and runs.over(0, 4, told, (0, 4)) is not None   # a player whose track is older than its file keeps what is of the file
+    assert not runs.hold(0, 4, stale, plain, walked=walked, code=code) and runs.over(0, 4, told, (0, 4)) is not None   # a player whose track is older than its file keeps what is of the file
     assert runs.hold(0, 4, stale, plain, walked=walked) and runs.over(0, 4, told, (0, 4)) is None                      # told nothing of the disk, the one that came goes in
     runs = held.Runs(1 << 20, lambda nid, r: 0)
-    assert runs.hold(0, 4, again, plain) and runs.hold(0, 4, stale, plain, walked=walked, disk=disk)                # of other code with walked rows the disk's has not: held beside it
+    assert runs.hold(0, 4, again, plain) and runs.hold(0, 4, stale, plain, walked=walked, code=code)                # of other code with walked rows the disk's has not: held beside it
     assert runs.over(0, 4, told, (0, 4)) is not None and len(runs) == 2
 
 
@@ -314,11 +313,11 @@ def test_a_press_holds_its_runs_told_the_code_on_disk_a_save_leaves_the_checkpoi
 
     turned()
     told, hold = [], win.runs.hold
-    monkeypatch.setattr(win.runs, "hold", lambda *a, **k: told.append(k.get("disk")) or hold(*a, **k))
+    monkeypatch.setattr(win.runs, "hold", lambda *a, **k: told.append(k.get("code")) or hold(*a, **k))
     win._toggle_clip()
     turned()
     assert sorted(r.cut for r in win.runs if r.cut) == cuts and len(win.runs) == 7 and len(win.window_runs) == 1
-    assert len(told) >= 7 and all(d is not None and d == win._disk for d in told)
+    assert len(told) >= 7 and all(d is not None and d == win._code for d in told)
     assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 1, 7)     # a run left out while it served nothing is written once it serves again
 
     def refused(part, path):

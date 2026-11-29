@@ -41,14 +41,14 @@ def code_now(g, doc):
 def walked(doc, tools, runs, runs_as=None):
     """The clip walked by a Worker given what `runs` hold as a press gives it, its result held in
     `runs`: (the Graph, (node, kind) -> the count of rows the clip lane stepped or ran, the nodes
-    made_now left out). `runs_as` is laid over what this process is taken to run."""
+    a CodeOnDisk says are newer). `runs_as` is laid over what this process is taken to run."""
     g = Graph(doc, Decoder(doc.video), tools)
     w = Worker(g, tell_every=3600.0)
     p = g.snapshot()
     chain = held_chain(p, p.chain)
     now, above, running = code_now(g, doc)
-    made, left = held.made_now(now, {**running, **(runs_as or {})}, above)
-    w.give_clip(g.count, as_given(p, runs.part(0, g.count, chain._replace(made=made), (0, g.count))))
+    code = held.code_on_disk(now, {**running, **(runs_as or {})}, above)
+    w.give_clip(g.count, as_given(p, runs.part(0, g.count, chain._replace(code=code), (0, g.count))))
 
     def ready(results, start, fps):
         has = {nid: r for nid, r in results.items() if isinstance(r, dict) and "signal" in r and len(r["signal"]) == g.count}
@@ -74,7 +74,7 @@ def walked(doc, tools, runs, runs_as=None):
     else:
         print(f"  still turning after {TURNS} turns")
     g.close()
-    return g, seen, left & set(chain.keys)
+    return g, seen, code.newer & set(chain.keys)
 
 
 def said_other(runs, nid):

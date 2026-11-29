@@ -4,8 +4,8 @@ over `rows` rows from `start` inside a cut, what they hold, and each walked node
 stepped over. The file is the stamp and then a record a run, and File pickles a run once however
 often it writes. Runs is the runs held and which of them a range is served from, a node at a time,
 told the chain as a Chain, and a node's values in a cut listed as a Listed; `marked` is the nodes
-whose held results were made under other code than lies on disk, and `made_now` what a Chain is
-told so that a walk is served none of them. Imports nothing of sieve_player
+whose held results were made under other code than lies on disk, and a CodeOnDisk what a press
+found of it, by which a Chain serves and Runs.hold keeps none of other code. Imports nothing of sieve_player
 but cut and replacing; the window says when a run is held and written, and what the chain now is."""
 import os
 import pickle
@@ -214,13 +214,12 @@ class File:
 class Chain(NamedTuple):
     """The series chain as the plan now has it: `keys`, node to key in the chain's order; `steps`,
     the nodes of it a walk steps; `reach`, node to (rows before, rows after) a row that its result
-    there reads, None a side without bound, as a node it does not name. `made`, with one, is node
-    to the {node: digest} a result of it is to say under "code" to serve, as `made_now` makes it:
-    a node it does not name is served by a result of any code, as every node is with None."""
+    there reads, None a side without bound, as a node it does not name. `code`, with one, is the
+    CodeOnDisk a result is to be served by; with None a result of any code serves."""
     keys: dict
     steps: frozenset
     reach: dict = {}
-    made: dict | None = None
+    code: "CodeOnDisk | None" = None
 
 
 class Listed(NamedTuple):
@@ -256,15 +255,27 @@ def good(result, key):
     return key is not None and isinstance(result, dict) and "signal" in result and result.get("key") == key
 
 
-def said(code, want):
-    """Whether `code`, what a result says under "code" or None, says each digest of `want`."""
-    return want is None or all((code or {}).get(n) == d for n, d in want.items())
+class CodeOnDisk(NamedTuple):
+    """The code a press found, of `code_on_disk`. `digests` is each node to the digests of the nodes
+    at or above it as their files lie, what a result of it says under "code" where made of them;
+    `newer`, the nodes at or below one whose file is not the code this process runs, so that a walk
+    of them now is of other code than lies on disk too. A node it does not name is of any code."""
+    digests: dict
+    newer: frozenset
+
+    def current(self, nid, code):
+        """Whether `code`, what a result of `nid` says under "code" or None, is of the code on disk."""
+        return all((code or {}).get(n) == d for n, d in self.digests.get(nid, {}).items())
+
+    def serves(self, nid, code):
+        """Whether a walk is given a result of `nid` saying `code`: one of the code on disk, or any
+        where a walk of `nid` now would be of other code as well."""
+        return nid in self.newer or self.current(nid, code)
 
 
-def on_disk(now, above):
-    """Each node of `above` to the digests of the nodes of `now` at or above it: what a result of
-    it says under "code" where it was made of the code that lies on disk. `now` and `above` as
-    `marked` takes them."""
+def code_on_disk(now, runs, above):
+    """The CodeOnDisk of `now` and `above` as `marked` takes them, `runs` node to the digest of the
+    code this process runs of it."""
     over = {}
 
     def up(n):
@@ -277,18 +288,7 @@ def on_disk(now, above):
         return over[n]
     for n in above:
         up(n)
-    return over
-
-
-def made_now(now, runs, above):
-    """What Chain.made and Runs.walked_rows take, for a walk that is to be given nothing made
-    under other code than lies on disk: `on_disk`'s dict, less each node at or below one whose
-    digest on disk differs from `runs`', node to the digest of the code this process runs of it.
-    A walk of such a node now would be of other code than lies on disk, as what is held may be.
-    Returns (the dict, the nodes left out)."""
-    over = on_disk(now, above)
-    out = {n for n, got in over.items() if any(runs.get(u) != d for u, d in got.items())}
-    return {n: got for n, got in over.items() if n not in out}, out
+    return CodeOnDisk(over, frozenset(n for n, got in over.items() if any(runs.get(u) != d for u, d in got.items())))
 
 
 class Runs:
@@ -374,7 +374,7 @@ class Runs:
         walk and cut as of those."""
         reach = chain.reach.get(nid, (None, None))
         return (run.start <= s and s + n <= run.start + run.rows and good(run.results.get(nid), chain.keys.get(nid))
-                and (chain.made is None or said(run.results[nid].get("code"), chain.made.get(nid)))
+                and (chain.code is None or chain.code.serves(nid, run.results[nid].get("code")))
                 and _read((run.start, run.start + run.rows), run.cut, reach, s, n) == _read(walk, cut, reach, s, n))
 
     def _serving(self, s, n, chain, walk, cut, nodes):
@@ -387,7 +387,7 @@ class Runs:
                     out[nid] = rows_of(run.results[nid], run.rows, s - run.start, n)
         return out
 
-    def hold(self, start, rows, results, chain, cut=None, worth=None, walked=None, cut_by=None, serves_nothing=None, disk=None):
+    def hold(self, start, rows, results, chain, cut=None, worth=None, walked=None, cut_by=None, serves_nothing=None, code=None):
         """Holds `results` as a run over `rows` rows from `start` inside a cut of rows `cut` when every
         chain node has `rows` rows in it under a key, unless a run held serves every node it has over
         its rows under the same key and its walk and cut, says the code they say, and holds the
@@ -407,8 +407,8 @@ class Runs:
         `serves_nothing` answers of a run whether it can serve no node as the plan now is, its keys
         good or not, as a run walked inside a cut that is no cut now: `worth` has nothing of such
         a run and it is good of no `cut_by`, so it goes before any run that serves.
-        `disk`, as `on_disk` makes it: a run that came not of the code on disk puts out no run
-        that is, and is not held beside one that serves it unless it has walked rows that one has not."""
+        `code`, a CodeOnDisk: a run that came not of the code on disk puts out no run that is, and
+        is not held beside one that serves it unless it has walked rows that one has not."""
         nodes = list(chain.keys)
         if not nodes or not all(isinstance(r := results.get(nid), dict) and "signal" in r and len(r["signal"]) == rows
                                 and r.get("key") is not None for nid in nodes):
@@ -425,8 +425,8 @@ class Runs:
         def of_its_code(run):
             return all(isinstance(r := run.results.get(nid), dict) and r.get("code") == kept[nid].get("code") for nid in nodes)
         def of_disk(run):
-            return all(said(r.get("code") if isinstance(r := run.results.get(nid), dict) else None, disk.get(nid)) for nid in nodes)
-        older = disk is not None and not of_disk(new)
+            return all(code.current(nid, r.get("code") if isinstance(r := run.results.get(nid), dict) else None) for nid in nodes)
+        older = code is not None and not of_disk(new)
         if any(stands_in(run, new) and (of_its_code(run) or older and of_disk(run)) and (new.walked is None or run.walked is not None)
                for run in near):
             return False
@@ -474,18 +474,18 @@ class Runs:
         `walk` can step the rest from as it would its own; {} with none."""
         return self._serving(s, n, chain, walk, cut, [nid for nid in chain.keys if nid in chain.steps])
 
-    def walked_rows(self, nid, key, reach, s, n, walk, cut=None, made=None):
+    def walked_rows(self, nid, key, reach, s, n, walk, cut=None, code=None):
         """The walked node `nid`'s rows under `key` over `n` rows from `s` to a walk over `walk`
         inside a cut of rows `cut`, as `serves` serves a series node's, a row at a time from the run
         that began earliest whose row read the same of its walk and cut, `reach` the node's:
         (a bool array of which of the `n` rows are served, an object array of them), as
-        walk._Walk.handed takes them. `made`, with one, is the {node: digest} the run's results are
-        to say between them under "code", the rows saying none of their own."""
+        walk._Walk.handed takes them. `code`, a CodeOnDisk, serves `nid`'s rows by what the run's
+        results say between them under "code", the rows saying none of their own."""
         out, have = np.empty(n, object), np.zeros(n, bool)
         want = _reads(walk, cut, reach, s, s + n)
         for run in self._earliest((s, s + n)):
             rows = next((w[2] for w in run.walked or () if w[:2] == (nid, key)), None)
-            if rows is None or not said({k: d for r in run.results.values() for k, d in (r.get("code") or {}).items()}, made):
+            if rows is None or code is not None and not code.serves(nid, {k: d for r in run.results.values() for k, d in (r.get("code") or {}).items()}):
                 continue
             a, b = max(s, run.start), min(s + n, run.start + run.rows)
             if a >= b:

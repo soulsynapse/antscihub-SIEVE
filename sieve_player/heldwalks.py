@@ -31,12 +31,12 @@ class Shown(NamedTuple):
     held: bool
 
 
-def held_chain(p, nodes, made=None):
-    """`nodes` of the Plan `p` as held.Runs is told a chain, a node `p` lacks left out; `made` as
+def held_chain(p, nodes, code=None):
+    """`nodes` of the Plan `p` as held.Runs is told a chain, a node `p` lacks left out; `code` as
     held.Chain's."""
     entries = {nid: p.entries[nid] for nid in nodes if nid in p.entries}
     return held.Chain({nid: e.key for nid, e in entries.items()}, frozenset(nid for nid, e in entries.items() if e.steps),
-                      {nid: e.reach for nid, e in entries.items()}, made)
+                      {nid: e.reach for nid, e in entries.items()}, code)
 
 
 def as_given(p, part):
@@ -47,16 +47,16 @@ def as_given(p, part):
             for nid, r in part.items()}
 
 
-def held_periods(p, runs, was=None, moved=None, made=None):
+def held_periods(p, runs, was=None, moved=None, code=None):
     """What the held.Runs `runs` hold of each cut in time of the Plan `p`, as Worker.give_periods
-    takes it. `was` is what it answered of this same Plan, the same object, of the same `made` and
+    takes it. `was` is what it answered of this same Plan, the same object, of the same `code` and
     of runs since changed by `moved` alone, the rows Runs.hold returned: a cut holding no row of
     those is as `was` has it, and the answer costs the cuts that hold one. A provisional cut has
-    nothing held. `made` as held.Chain's, and of a walked node what its held rows are to say."""
+    nothing held. `code` as held.Chain's, of walked nodes' held rows too."""
     again = was is not None and moved is not None
     out = dict(was) if again else {}
     for w in p.timed:
-        sub, chain = p.of(w), held_chain(p, w.chain, made)
+        sub, chain = p.of(w), held_chain(p, w.chain, code)
         src, stacks = p.entries[w.heads[0]].src, [(q.walk, stacked_key(q)) for q in sub.parts()]
         keys = period_keys(sub)
         for c in [w.cuts[i] for i in touching(w.cuts, moved)] if again else w.cuts:
@@ -67,8 +67,7 @@ def held_periods(p, runs, was=None, moved=None, made=None):
             given = {} if spared else as_given(p, runs.part(s, e - s, chain, (s, e), (s, e)))
             handed = {} if spared else {
                 walked: rows for walked, key in stacks if key is not None
-                and (rows := runs.walked_rows(walked, key, sub.entries[walked].reach, s, e - s, (s, e), (s, e),
-                                              None if made is None else made.get(walked)))[0].any()}
+                and (rows := runs.walked_rows(walked, key, sub.entries[walked].reach, s, e - s, (s, e), (s, e), code))[0].any()}
             out[(src, (s, e))] = HeldCut(keys, spared, given, handed or None)
     return out
 

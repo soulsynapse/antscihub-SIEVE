@@ -107,10 +107,11 @@ nothing is walked for having opened.
   runs whole runs again as at every press, its result taking a held one's place where that said
   other code than the player runs. A press that walks none of them needs the worker to leave a
   chain node unwalked, which it has no way to be told. What such a walk makes puts out no held
-  run of the code on disk and is not held beside one that serves it: `Runs.hold`'s `disk`, which
-  the press hands the window's holds until an edit, so a run a stopped press leaves is held so
-  too, and `tests/test_held.py` holds it, and that the window's press hands it. Such a run with walked rows the held one has not is
-  held beside it.
+  run of the code on disk and is not held beside one that serves it, unless it has walked rows
+  that one has not. What a press found of the code is one `held.CodeOnDisk`: `Chain.code` serves
+  by it while the press stands, and `Runs.hold`'s `code` keeps by it until an edit, so a run a
+  stopped press leaves is kept so too. `tests/test_held.py` holds both, and that the window's
+  press hands it.
 
 Open, from a pass against the code:
 - A held result that says no code, as one written before results said it, is taken as of other

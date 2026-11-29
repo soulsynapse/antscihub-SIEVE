@@ -499,11 +499,10 @@ class PlayerWindow(QMainWindow):
         self.window_periods = {}                  # what the window shows of each cut in time it overlaps, as heldwalks.window_periods has it
         self._moved_in_periods = set()            # nodes whose result the window walked of a cut in time since the cuts were last made of them; a plan is asked once a pass, each costing every cut
         self._clip_asked = False                  # a clip walk was asked for and has not finished or been stopped
-        self._made = None                         # held.made_now's dict as the press for a clip walk found it, until that walk is stopped or dropped: what the lanes are given of what is held is of that code
-        self._disk = None                         # held.on_disk's dict as the last press found it, until an edit: Runs.hold's disk for the runs the window holds
-        self._newer = False                       # that press found a walked node's file other than the code this process runs
+        self._code = None                         # held.CodeOnDisk as the last press found it, until an edit: what Runs.hold keeps the window's runs by
+        self._code_given = None                   # _code while the press that found it stands, until it is stopped or dropped: what the lanes are given of what is held is of that code
         self._of_plan = None                      # the Plan _of_cuts was answered of
-        self._of_cuts = (None, None, {})          # ((the walked nodes' chain, the count, _made), held_periods, node -> listed_cuts) as _show_held last answered them; the first None once the runs are taken whole
+        self._of_cuts = (None, None, {})          # ((the walked nodes' chain, the count, _code_given), held_periods, node -> listed_cuts) as _show_held last answered them; the first None once the runs are taken whole
         self.runs = held.Runs(HELD_BYTES - WINDOW_RUNS_BYTES, self._result_bytes)  # the held runs, the file's and this session's walks of the clip and its cuts
         self.window_runs = held.Runs(WINDOW_RUNS_BYTES, self._result_bytes)   # the window's own walks: they serve the window again and nothing else reads them
         self._spared = False                      # the window's results are a held run's, and the worker runs no chain over it
@@ -990,7 +989,7 @@ class PlayerWindow(QMainWindow):
         gone, so they are dropped here and now rather than when the worker gets to it."""
         self.worker.invalidate()
         self._ask_window(EDIT)
-        self._made, self._disk, self._newer = None, None, False
+        self._code = self._code_given = None
         self._show_held()
         self._clip_asked = False
         self.header.set_walking(False)
@@ -1244,7 +1243,7 @@ class PlayerWindow(QMainWindow):
         self.decoder.close()
         self.decoder = self.graph = self.stream = self.worker = None
         self.results, self.clip_results, self.window_periods, self._clip_asked = {}, {}, {}, False
-        self._made, self._disk, self._newer = None, None, False
+        self._code = self._code_given = None
         self.header.set_walking(False)
         self.header.clear_note()
         self.header.setEnabled(False)
@@ -1439,17 +1438,17 @@ class PlayerWindow(QMainWindow):
         where no run of `changed` has a result of the chain's."""
         chain = self._chain()
         p = None if self.graph is None else self.graph.snapshot()
-        made = self._made
-        under = None if p is None else (self._chain(self._walked_nodes()), self.count, made)
+        code = self._code_given
+        under = None if p is None else (self._chain(self._walked_nodes()), self.count, code)
         again = moved is not None and under == self._of_cuts[0] and p is self._of_plan
         _, periods, listed = self._of_cuts if again else (None, None, {})
         if self.worker is None:
             periods = None
         elif again:
-            periods = held_periods(p, self.runs, periods, moved, made)
+            periods = held_periods(p, self.runs, periods, moved, code)
         else:
             s, n = self.window_
-            periods = held_periods(p, self.runs, {}, [(s, s + n)], made)
+            periods = held_periods(p, self.runs, {}, [(s, s + n)], code)
             self._whole_due.start()
         waits = self.worker is not None and self._whole_due.isActive()
         self._of_cuts, self._of_plan = (under, periods, {}), p
@@ -1458,7 +1457,7 @@ class PlayerWindow(QMainWindow):
             self.timeline.strip.set_held(self.runs.spans(chain))
         if self.worker is not None:
             if own:
-                self.worker.give_clip(self.count, self._as_given(self.runs.part(0, self.count, chain._replace(made=made), (0, self.count))))
+                self.worker.give_clip(self.count, self._as_given(self.runs.part(0, self.count, chain._replace(code=code), (0, self.count))))
             self.worker.give_periods(periods, touched_periods(p, moved) if again else None, whole=not waits)
             self.window_periods.update({of: v for of, v in window_periods(self.graph.snapshot(), self.runs, *self.window_).items()
                                         if v.held and of in self.window_periods})
@@ -1479,9 +1478,9 @@ class PlayerWindow(QMainWindow):
         if self.graph is None or self.worker is None:
             return
         p = self.graph.snapshot()
-        made = self._made
-        periods = held_periods(p, self.runs, made=made)
-        self._of_cuts, self._of_plan = ((self._chain(self._walked_nodes()), self.count, made), periods, {}), p
+        code = self._code_given
+        periods = held_periods(p, self.runs, code=code)
+        self._of_cuts, self._of_plan = ((self._chain(self._walked_nodes()), self.count, code), periods, {}), p
         self.worker.give_periods(periods)
         self._show_stale()
         self._show_listed({}, None)
@@ -1510,6 +1509,10 @@ class PlayerWindow(QMainWindow):
         now = {nid: d for nid, e in ran.items() if (d := registry.code_print(e.tool, seen)) is not None}
         above = {nid: [s for s in e.srcs.values() if s is not None] if nid in ran else [] for nid, e in entries.items()}
         return now, above, {nid: registry.imported_print(ran[nid].tool) for nid in now}
+
+    def _newer(self):
+        """Whether the press that stands found a walked node's file other than the code this process runs."""
+        return self._code_given is not None and bool(self._code_given.newer & set(self._walked_nodes()))
 
     def _show_stale(self):
         """Each card says whether its node is of held.marked, by the tools' files as they lie, over every
@@ -1605,18 +1608,15 @@ class PlayerWindow(QMainWindow):
             return
         if self._clip_asked:
             self.worker.stop_clip()
-            self._clip_asked, self._made, self._newer = False, None, False      # _disk stands: the run the stop leaves is held after
+            self._clip_asked, self._code_given = False, None      # _code stands: the run the stop leaves is held after
             self._show_held()
             self.header.clear_note()
         else:
             self._clip_asked = True
-            now, above, runs = self._code_now()
-            self._made, newer = held.made_now(now, runs, above)
-            self._disk = held.on_disk(now, above)
-            self._newer = bool(newer & set(self._walked_nodes()))
+            self._code = self._code_given = held.code_on_disk(*self._code_now())
             self._show_held()
             self.worker.walk_clip(HAND)
-            self.header.note.setText(NEWER if self._newer else "clip: after the window")
+            self.header.note.setText(NEWER if self._newer() else "clip: after the window")
         self.header.set_walking(self._clip_asked)
 
     # -- the bare walk: the clip in a process of its own, bare.py ---------
@@ -1730,13 +1730,13 @@ class PlayerWindow(QMainWindow):
             if done >= total:
                 self._clip_asked = False
                 self.header.set_walking(False)
-                self.header.note.setText(NEWER if self._newer else "")
+                self.header.note.setText(NEWER if self._newer() else "")
 
     def _press_walked(self, walked, ran, taken):
         """A press's walk ended: the header says what it walked and took, a stopped one nothing."""
-        if self._made is not None:
+        if self._code_given is not None:
             said = f"{walked} rows walked, {ran} of them ran and {walked - ran} a store answered; {taken} taken from what was held"
-            self.header.note.setText(f"{NEWER} {said}" if self._newer else f"clip: {said}")
+            self.header.note.setText(f"{NEWER} {said}" if self._newer() else f"clip: {said}")
 
     def _period_walked(self, done, total, left):
         """The clip lane walks a cut in time behind the clip's own range: the header says so, and the
@@ -1744,7 +1744,7 @@ class PlayerWindow(QMainWindow):
         self._clip_asked = done < total or bool(left)
         self.header.set_walking(self._clip_asked)
         self.header.note.setText(f"clip: a period, {done} of {total} rows, {left} periods behind it"
-                                 if self._clip_asked else NEWER if self._newer else "")
+                                 if self._clip_asked else NEWER if self._newer() else "")
 
     def _period_ready(self, results, start, of, fps):
         """The cut in time `of`, as period_run takes it, walked whole from its first row, `start`:
@@ -1864,7 +1864,7 @@ class PlayerWindow(QMainWindow):
         was, as_of = set(self.runs), self._held_as_of()
         wired = [self.doc.source(n.id, by[0]) for n in self.doc.nodes if (by := registry.cut_by(self.tools.get(n.tool)))]
         if moved := self.runs.hold(start, rows, results, chain or self._chain(), cut, worth=self._chain(self._walked_nodes()), walked=walked,
-                                   cut_by={w.src: self._key(w.src) for w in wired if w}, serves_nothing=self._of_no_cut(), disk=self._disk):
+                                   cut_by={w.src: self._key(w.src) for w in wired if w}, serves_nothing=self._of_no_cut(), code=self._code):
             self._unwritten = True
             self._hold.start()
             changed = was ^ set(self.runs)
@@ -2013,7 +2013,7 @@ class PlayerWindow(QMainWindow):
                                              f"at {ms:.2f} ms a run over the {lane} walk's {n}")
 
     def _clip_refused(self, why):
-        self._clip_asked, self._made, self._disk, self._newer = False, None, None, False
+        self._clip_asked, self._code, self._code_given = False, None, None
         self.header.set_walking(False)
         self.header.note.setText(why)
 

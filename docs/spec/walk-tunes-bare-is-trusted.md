@@ -89,24 +89,39 @@ mark still on.
 Opening a document is as it is: what is held loads and draws whatever code it was made under, and
 nothing is walked for having opened.
 
-- [ ] A press is given nothing held that was made under other code than the files as they lie, of
+- [x] A press is given nothing held that was made under other code than the files as they lie, of
   the node or of one above it: those rows are walked, and no others.
-  Check: `tests/test_cut.py` or beside it, a seam: with the clip held under the plan's keys and
-  another code at one node, a press walks that node's rows and those of the nodes below it; under
-  the same code it walks none.
+  Check: `tests/test_held.py`, a seam: with a run held under the chain's keys and another code at
+  one node, a chain told the code on disk is served neither that node's result nor the one
+  below's, and the run a walk then makes takes the held one's place; under the same code it is
+  served both. `docs/findings/experiments/2026-11-29-a-press-over-results-of-other-code.py`
+  takes a Worker's turns over the light document so given: 11308 rows stepped with the stepped
+  node of other code, none on the press after.
 - [ ] Where a tool's file is not the code the player runs, a press walks nothing of that node or
   below it, leaves what is held of them, and the header says the files are newer than the player
   and that a restart or Walk bare walks them.
   Check: the same seam, the tool's imported print made to differ from its file's.
+  As built: such a node and those below are given whatever is held of them, of any code, and the
+  header says so as the press begins and as it ends; the seam and the one-off hold that. Not so:
+  a node of them with nothing held is walked, under the code the player runs, and a node that
+  runs whole runs again as at every press, its result taking a held one's place where that said
+  other code than the player runs. A press that walks none of them needs the worker to leave a
+  chain node unwalked, which it has no way to be told.
 
 Open, from a pass against the code:
 - A held result that says no code, as one written before results said it, is taken as of other
-  code and walked, as `held.marked` marks it. Recommended.
+  code and walked, as `held.marked` marks it. Built so.
+- The code a press found on disk is what both lanes are given by until the clip walk is stopped
+  or an edit drops it, so the window's walk of a cut in time is given nothing of other code
+  either while a clip walk stands asked. A window's own range is given what is held as before.
 - A node that serves a cut file says no code of what is above it, so a file made under other code
   is reused and unmarked, as now. Not here unless Kendrick says.
 - [ ] As a press ends the header says the rows walked and the rows taken from what was held, and
   of the rows walked how many ran against how many a store answered.
   Check: a one-off presses over a clip held whole, held in part and not held, and prints the line.
+  Not built: a clip walk given every stepped node takes one turn and tells its length as walked,
+  and a cut in time's walk tells no count of rows that ran, so the line needs the worker to tell
+  both first.
 
 ## Bare is a walk of a document, with or without a player
 

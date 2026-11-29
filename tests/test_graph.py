@@ -1158,7 +1158,7 @@ def test_a_tool_that_writes_into_its_input_raises_and_the_cache_keeps_its_frame(
     assert (dec.held[2] == 2).all() and g.standing("scribble").startswith("raised at row 2: ValueError")
 
 
-def test_the_memo_holds_no_view_and_names_another_stores_array_by_reference():
+def test_the_memo_holds_no_view_of_anothers_array_and_names_another_stores_array_by_reference():
     whole, strip = tool("whole", "bgr", "bgr", lambda f, p: f[0:4, 0:6]), tool("strip", "bgr", "bgr", lambda f, p: f[1:3])
     own_strip, new = tool("own_strip", "bgr", "bgr", lambda f, p: (f + 1)[1:3]), tool("new", "bgr", "bgr", lambda f, p: f + 1)
     fixed, flipped = tool("fixed", "bgr", "bgr"), tool("flipped", "bgr", "bgr", lambda f, p: f[::-1])      # a view the size of what it is of
@@ -1173,7 +1173,7 @@ def test_the_memo_holds_no_view_and_names_another_stores_array_by_reference():
     frame = dec.held[2]
     held = [v for d in (g.memo._big, g.memo._small, {k: v for k, (_, v) in g.memo._pinned.items()}) for v in d.values() if isinstance(v, np.ndarray)]
     assert len(held) == 5 and not any(np.shares_memory(v, frame) for v in held)
-    assert all(v.base is None or v.base.nbytes == v.nbytes for v in held) and not any(v.flags.writeable for v in [*held, frame])
+    assert all(v.base is None or v.base.nbytes == v.nbytes or g.memo.in_a_slab(v) for v in held) and not any(v.flags.writeable for v in [*held, frame])
     assert g.memo.bytes == 2 * 64 + 2 * 36 + 3 * 72                              # two references, two strips, the new plane, the pinned one and the flipped
     assert out["whole"] is frame and out["again"] is frame and g.peek(2, "whole") is frame and g.peek(2, "again") is frame
     assert (out["strip"] == 2).all() and (out["own_strip"] == 3).all() and (out["fixed"] == 2).all() and out["fixed"] is not frame
@@ -1185,3 +1185,42 @@ def test_the_memo_holds_no_view_and_names_another_stores_array_by_reference():
     assert (g.memo.hits, g.memo.misses) == (hits + 1, misses + 3)               # a reference to an array let go is a miss: the peek, again, whole
     assert whole.runs == runs + 1 and dec.decodes == decodes + 1 and g.memo.bytes == 2 * 64 + 2 * 36 + 3 * 72
     assert g.peek(0, "fixed") is not None                                       # the pinned plane is the memo's own and stays
+
+
+def test_a_large_plane_the_memo_holds_lies_in_a_slab_of_its_own_and_a_pinned_one_does_not():
+    big = tool("big", "bgr", "bgr", lambda f, p: np.full((300, 256), f[0, 0, 0], np.uint8)[:256])     # part of a larger array a run made
+    fixed = tool("fixed", "bgr", "bgr", lambda f, p: np.full((256, 256), 7, np.uint8))
+    fixed.STATIC = True
+    doc, tools = branches(big, fixed)
+    again = tool("again", "bgr", "bgr")
+    doc.add_node("again", (300, 0))
+    doc.connect("big", "again")
+    dec = Kept()
+    g = Graph(doc, dec, {**tools, "again": again})
+    made = {n: g.compute(n, 2) for n in ("big", "again", "fixed")}
+    held, pinned = g.peek(2, "big"), g.peek(2, "fixed")
+    assert g.memo.in_a_slab(held) and not g.memo.in_a_slab(pinned) and pinned.base is None
+    assert not np.shares_memory(held, made["big"]) and (held == 2).all() and not held.flags.writeable
+    assert g.memo.bytes == 256 * 256 + 64 + 256 * 256               # the plane at its own bytes, the reference to it, the pinned plane
+    assert (g.compute("again", 3) == 3).all() and g.compute("again", 3) is g.peek(3, "big")    # handed on whole it is named by reference, and a read of it is the view
+    with pytest.raises(ValueError):
+        held[0, 0] = 1
+
+
+def test_the_memos_slabs_stay_within_its_limit_a_quarter_and_four_slabs_whatever_order_entries_leave_in():
+    memo = Memo(128 << 20)
+    memo.order = lambda: lambda k: (0,) if k % 8 == 0 else None     # one entry in eight is kept back, so no slab empties by itself
+    most = 0
+    for k in range(1500):
+        memo.put(k, np.full((500, 512), k % 251, np.uint8))
+        most = max(most, memo.slab_bytes())
+    assert memo.evictions and most <= memo.limit + memo.limit // 4 + 4 * (8 << 20)
+    kept = [k for k in range(1500) if memo.get(k, count=False) is not None]
+    assert kept and all(memo.in_a_slab(memo.get(k, count=False)) and (memo.get(k, count=False) == k % 251).all() for k in kept)
+    memo.empty()
+    assert memo.slab_bytes() == 0
+    memo.order, copied, into = None, [], Memo._into_a_slab
+    memo._into_a_slab = lambda k, v, on=False: (copied.append(k), into(memo, k, v, on))[1]
+    for k in range(1500):                                           # entries leaving in the order they came are each copied once, as they are put
+        memo.put(k, np.full((500, 512), k % 251, np.uint8))
+    assert memo.evictions > 1500 and copied == list(range(1500))

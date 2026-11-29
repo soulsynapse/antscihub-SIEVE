@@ -8,8 +8,9 @@ docs/findings/2026-11-28-the-clip-walk-and-the-bare-walk-under-one-ledger.md.
 Each word is a process of its own: `control`, the first walk's memo at bare.HOLD too; `kept`, the
 first memo held as the walk left it; `freed`, emptied; `collector-off`, kept with the collector
 frozen and off; `slabs`, its arrays copied into 64 MB arrays and the memo emptied, the same bytes
-held in few arrays; `put-in-slabs`, kept, every array of 16 KB and more copied into a 64 MB array
-as the memo takes it, in both walks, and the view held. With no word, each. The decode cache is at the player's limit throughout. The
+held in few arrays. A word ending `-loose` has the memo hold every array as its own and none in
+a slab, as it did when the finding's first tables were taken. With no word: control, kept,
+kept-loose, freed-loose, slabs-loose. The decode cache is at the player's limit throughout. The
 document is read and nothing is written.
 """
 import ctypes
@@ -25,7 +26,7 @@ import numpy as np
 os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path.insert(0, ROOT)
-WORDS = ["control", "kept", "freed", "collector-off", "slabs", "put-in-slabs"]
+WORDS = ["control", "kept", "kept-loose", "freed-loose", "slabs-loose"]
 SLAB = 64 << 20
 
 
@@ -74,25 +75,6 @@ def slabs_of(arrays):
     return out
 
 
-def put_in_slabs(Memo):
-    """Has Memo.put hold a view into a slab in place of each array of 16 KB and more it is given."""
-    from sieve_player.wire import own_bytes
-    at, put = {"slab": None, "i": 0}, Memo.put
-
-    def into_a_slab(self, k, v, owner=None, size=None):
-        if isinstance(v, np.ndarray) and v.ndim >= 2 and v.nbytes >= 16 << 10:
-            size = own_bytes(v) if size is None else size
-            if at["slab"] is None or at["i"] + v.nbytes > SLAB:
-                at["slab"], at["i"] = np.empty(SLAB, np.uint8), 0
-            view = np.frombuffer(at["slab"], dtype=v.dtype, count=v.size, offset=at["i"]).reshape(v.shape)
-            at["i"] += (v.nbytes + 63) & ~63
-            np.copyto(view, v)
-            view.setflags(write=v.flags.writeable)
-            v = view
-        put(self, k, v, owner, size)
-    Memo.put = into_a_slab
-
-
 def walked(word, path):
     from sieve_player import budget
     from sieve_player import decoder as decmod
@@ -104,8 +86,9 @@ def walked(word, path):
     from sieve_player.walk import _Walk
 
     decmod.QUIET = True
-    if word == "put-in-slabs":
-        put_in_slabs(Memo)
+    if word.endswith("-loose"):
+        Memo._slab_size = lambda self: 0
+    named, word = word, word.removesuffix("-loose")
     if not unthrottle():
         print("    the process was not unthrottled")
     tools = {e.name: e.module for e in discover(os.path.join(ROOT, "tools")) if e.ok}
@@ -147,7 +130,7 @@ def walked(word, path):
     if word == "collector-off":
         gc.freeze()
         gc.disable()
-    print(f"{word:14s} the first walk {first}, and left {left}\n{'':14s} {heap()}\n{'':14s} the second {once()}", flush=True)
+    print(f"{named:14s} the first walk {first}, and left {left}\n{'':14s} {heap()}\n{'':14s} the second {once()}", flush=True)
 
 
 if __name__ == "__main__":

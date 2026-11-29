@@ -137,6 +137,42 @@ then 1430 to 1552 as it is. Slabs of 2 and of 8 MB did as 64. The decode cache's
 alone left 3539 holes and a second walk at 763 to 963; with the memo's too they changed nothing
 but the first walk, slower at 1454 to 2575 for twice the page faults.
 
+## The memo holding its arrays in slabs
+
+`graph.Memo` holds each image-shaped array of 16 KB to an eighth of a slab as a copy in a slab of
+its own, a slab the lesser of 8 MB and a sixteenth of its limit. The second-walk script, stress
+document, each line a process; `-loose` is the memo holding every array as its own:
+
+```
+                 the first walk         free blocks    a malloc of 264 KB    the second walk
+control          2237 to 2897, 4.9 s    30             0.5 us                2916 to 3038
+control          2327 to 2923, 5.0 s    40             0.5 us                2930 to 3069
+control          2383 to 2963, 4.7 s    27             0.5 us                2888 to 3071
+kept             2684 to 3192, 4.3 s    25             0.5 us                2993 to 3081
+kept             2435 to 3201, 4.4 s    41             0.5 us                2927 to 3073
+kept             2426 to 3195, 4.6 s    51             0.5 us                2921 to 3081
+control-loose    1855 to 2625, 6.0 s    1496           20.5 us               2123 to 2460
+control-loose    1792 to 2613, 6.1 s    1573           24.2 us               2057 to 2340
+kept-loose       448 to 2403, 14.6 s    7350           352.3 us              366 to 608
+```
+
+A memo of 64 MB with none, which is what a bare walk has, left 487 to 2008 holes over five runs
+and its second walk was between 1713 to 1921 and 3173 to 3368: the spread of a bare walk between
+runs is the same holes. Light document, whose arrays are under 16 KB: 3597 to 3846 then 4967 to
+5104 kept, 3327 to 3886 then 4881 to 5160 control. A memo of 512 MB evicting through both walks,
+from the scratch script: 2659 to 3007 then 2885 to 2947, the process at 2.3 GB.
+
+Entries leaving out of the order they came, no walk: 20000 arrays of 250 KB put into a memo of
+512 MB whose `order` keeps one key in eight back. The slabs were at most 568 MB; 3510 views were
+copied on from a slab being emptied, and a put took 63 us. One in three kept back: 18545 copied
+on, 113 us. One in two: 11749, 98 us. With a view copied on written into the slab new entries are
+put in, and not one apart, one in eight copied 36292 on at 154 us a put. From a loop not kept.
+
+By the size asked, `2026-11-29-malloc-beside-free-holes-in-the-process-heap.py`: beside 16000
+holes of 65 KB a malloc of 900 KB and of 1000 KB and its free took up to 345 us, and of 1100 KB
+and of 2 MB 5 to 9 us whatever the count of holes. The memo holds an array of 9 << 17 bytes and
+more as its own.
+
 ## Windows moves the walk to the efficiency cores
 
 The processor the walking thread is on, read at each telling of a walk driven as `bare.py` drives
@@ -252,8 +288,11 @@ their chains step, and `smooth` ran 38 times for 0.002 ms a row.
 - Why one walk leaves more free holes in the heap than the next, and which allocations of a row
   are the ones that search.
 - Another heap than the process's for numpy's arrays, which needs compiled code.
-- Slabs under a memo read out of the order it was written in, a scrub's, where one view may keep
-  a slab the limit does not count; slabs in a player with its window; a pinned entry in a slab.
+- Slabs in a player with its window: two lanes putting by turns and a playhead's rows kept back,
+  in a walk and not in a loop of puts. A reader holding a view the memo copied on keeps that
+  view's slab until it lets go, which no count here saw.
+- A table's object column of arrays, which no slab holds, and footage whose planes are of a
+  megabyte and more.
 - A player whose window has filled its memo, and a clip walk in it.
 - With a ledger attached the large-memo walk reached 9112 rows in 12 s and without one 11308 in
   8.5; one run each.

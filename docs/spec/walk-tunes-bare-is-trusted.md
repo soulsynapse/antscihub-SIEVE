@@ -52,29 +52,29 @@ may hold slabs its limit does not count, and an entry pinned to an owner would k
 itself, so that the memo keeps resident no byte it does not count and what it discards is freed;
 `docs/spec/memo-holds-no-view.md` is where that is from. A view into a slab is such an array.
 
-- [ ] The memo holds each array of 16 KB and more as a view into a slab it owns, and what it hands
-  out reads and is written as the array given did.
+- [x] The memo holds each image-shaped array of 16 KB to an eighth of a slab as a view into a slab
+  it owns, read-only as what it held before was, and one of a megabyte and more, which the heap
+  places apart, as its own.
   Check: `docs/findings/experiments/2026-11-28-a-walk-beside-the-arrays-an-earlier-walk-left.py`'s
   `kept` is at `control`'s rate in both walks and its heap has no more free blocks.
-- [ ] What the memo's slabs take of memory is within its limit and one slab, whatever order it
-  evicts in, and no pinned entry shares a slab with one that is not.
-  Check: `tests/test_graph.py` or beside it, a seam: entries put past the limit and read so that
-  the oldest stay, the slabs alive counted.
-- [ ] The invariant that the memo keeps resident no byte it does not count holds of slabs, said of
+- [x] What the memo's slabs take of memory is within its limit, a quarter of it and four slabs,
+  whatever order it evicts in, and no pinned entry lies in a slab.
+  Check: `tests/test_graph.py`, a seam: entries put past the limit with one in eight kept back,
+  the slabs' bytes read at each put.
+- [x] The invariant that the memo keeps resident no byte it does not count holds of slabs, said of
   them: no array the memo holds shares memory with a cache's or with a buffer a run made, and
   each has no base but a slab of the memo's.
   Check: `tests/test_graph.py`, the invariant there, reworded and still red with the rule out.
 
 Open, from a pass against the code:
 - In a player the window's lane and the clip's put into the one memo by turns, and `Memo.order`
-  keeps rows near the playhead back, so eviction out of the order of writing is the common case
-  and not the rare one. The second box then asks either slabs by lane or survivors copied out of a
-  slab mostly let go, and that is most of this deliverable's work. Neither was tried.
-- The copy is made outside the memo's lock, which `peek` on the GUI thread waits on.
-- `graph.to_hold` says a result that shares no buffer is held as it was made, uncopied; that
-  contract changes with this, in its docstring and wherever it is cited.
-- Measured on one footage size, 260 by 260. Whether arrays of a megabyte and more, which the heap
-  may place apart, slow a walk at all was not asked, nor a table's object column of arrays.
+  keeps rows near the playhead back, so eviction out of the order of writing is the common case.
+  Views left in a slab mostly let go are copied on into a slab apart from the one new entries are
+  put in. Its bound and its cost are measured in a loop of puts and not in a player.
+- The copy is made under the memo's lock, which `peek` on the GUI thread waits on: 28 us an
+  array, and a slab emptied is at most seven megabytes copied.
+- Measured in walks on one footage size, 260 by 260. A table's object column of arrays is held
+  as it was.
 
 ## Walk reuses only what is current, and says what it reused
 

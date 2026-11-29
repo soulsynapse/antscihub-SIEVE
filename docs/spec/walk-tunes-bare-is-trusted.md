@@ -1,0 +1,79 @@
+# Walk tunes and bare is trusted: two buttons, each sure of what it is for
+
+Read with `sieve_player/worker.py`, whose clip lane the Walk button starts; with
+`sieve_player/bare.py`, the walk in a process of its own; and with
+`docs/findings/2026-11-28-the-clip-walk-and-the-bare-walk-under-one-ledger.md`, which every figure
+here is from.
+
+## How to read this
+
+As `docs/spec/monitor.md`'s How to read this.
+
+Words. *Walk* is the header's button and the clip walk it starts in the player. *Bare* is the Walk
+bare button and `bare.py`. *Held* is `PlayerWindow.runs`, what earlier walks left.
+
+## Why
+
+The branch asked whether the two could be one. They are two for reasons: Walk reuses what the
+player holds, shows rows as they land and is in the monitor, which is tuning; bare starts from
+nothing, runs the tools' files as they lie, outlives a tool that takes its process down and is not
+slowed by what the window holds, which is the run that is trusted. Walk cannot have bare's without
+a second memo, the ledger taught of it and the memo let go at each press, and bare cannot reuse. So
+both stay, Kendrick's word of 2026-11-28, and each is made sure: Walk says what it reused and
+reuses nothing of other code, and bare asks nothing of him.
+
+## Neither is throttled
+
+Assumes: nothing.
+
+- [ ] The player's process and a bare walk's are opted out of Windows' power throttling of
+  execution speed as they start; elsewhere than Windows nothing is done.
+  Check: a one-off prints the processor a clip walk's thread is on at each telling, over the light
+  document's clip, in a player and in the process a bare walk is started as: none past 15.
+
+Worth a look: whether a bare walk started by a player on the screen is moved today. It was moved
+in every console process measured, at a rate 1.7 times lower after.
+
+## Walk reuses only what is current, and says what it reused
+
+Assumes: nothing.
+
+Facts to weigh. What is held and what the memo holds are keyed, and a walk drops what it was given
+as a key moves; a held cut short of its rows is refused. A key does not see a tool's code
+(`docs/spec/held-results.md`): a held result says the code it was made under and the cards mark
+it, and a press takes it as any, so a press over results of other code ends in a turn with the
+mark still on.
+
+- [ ] A press is given nothing held that was made under other code than the player runs, of the
+  node or of one above it: those rows are walked.
+  Check: `tests/test_cut.py` or beside it, a seam: with the clip held under the plan's keys and
+  another code, a press walks every row; under the same code it walks none.
+- [ ] As a press ends the header says the rows walked and the rows taken from what was held, and
+  of the rows walked how many ran against how many a store answered.
+  Check: a one-off presses over a clip held whole, held in part and not held, and prints the line.
+
+## Bare is a walk of a document, with or without a player
+
+Assumes: nothing.
+
+Facts to weigh. `bare.py` takes a job file the window writes and leaves a pickle the window reads
+and holds; nothing but a player can start it or keep what it made. Its loop over the cuts in time
+is its own, beside `worker._Legs`. Its decode cache at `HOLD` had a served file decoded again for
+2828 to 8787 of 11308 rows, a sixth of the walk. The folder `_start_bare` makes is never removed.
+
+- [ ] `python -m sieve_player.bare <document>` walks a saved document with no player and leaves
+  beside it the held file a player opening the document reads, as a clip walk and a save would.
+  Check: a one-off walks a copy of the light document so, opens it in a player offscreen and
+  prints what is held; the miniature's O8 holds that against a clip walk's.
+- [ ] A bare walk decodes no row of a served file twice.
+  Check: `docs/findings/experiments/2026-11-28-the-clip-walked-as-bare-drives-it-under-a-ledger.py`
+  under bare's own stores files no `thrash`.
+- [ ] Nothing a bare walk wrote outside the document's folder outlives it.
+- [ ] Which cuts in time a clip walk walks, and in what order, is said once and read by both.
+  Check: `tests/test_seams.py`.
+
+Open: whether the monitor sees a bare walk. Recommended: no; its rate and its end are on the
+header, and a walk to be watched is Walk's.
+
+Open: the journal's O8 says bare is "only the faster for having no window beside it", and it is
+faster for its small memo and slower for its small cache. Kendrick's to reword.

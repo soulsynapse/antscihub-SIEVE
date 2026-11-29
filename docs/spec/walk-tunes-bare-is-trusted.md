@@ -5,8 +5,6 @@ Read with `sieve_player/worker.py`, whose clip lane the Walk button starts; with
 `docs/findings/2026-11-28-the-clip-walk-and-the-bare-walk-under-one-ledger.md`, which every figure
 here is from.
 
-Kept: Kendrick's word is that the merge that lands this branch leaves this file.
-
 ## How to read this
 
 As `docs/spec/monitor.md`'s How to read this.

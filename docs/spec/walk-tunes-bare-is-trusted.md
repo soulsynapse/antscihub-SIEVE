@@ -36,6 +36,27 @@ and left there in every process that did not opt out, a player on the screen and
 started among them, at a rate 1.7 times lower. With the machine quiet it is moved for a fraction of
 a second and comes back, a twentieth to a tenth of the walk. Opted out it was not moved in either.
 
+## What the memo holds does not slow a walk
+
+Assumes: nothing.
+
+Facts to weigh. A walk into the player's memo falls to a quarter of its rate as the memo fills,
+and a walk beside a full memo starts there: each temporary a tool frees is a hole between two
+arrays the memo keeps, and `malloc` of a block larger than the holes passes over every one. With
+`Memo.put` holding a view into a slab in place of each array of 16 KB and more, both walks are at
+the rate of a memo of 64 MB, for a copy of 28 us an array. The decode cache's frames in slabs
+added nothing. A view keeps its whole slab, so a memo evicting out of the order it was written in
+may hold slabs its limit does not count, and an entry pinned to an owner would keep one for good.
+
+- [ ] The memo holds each array of 16 KB and more as a view into a slab it owns, and what it hands
+  out reads and is written as the array given did.
+  Check: `docs/findings/experiments/2026-11-28-a-walk-beside-the-arrays-an-earlier-walk-left.py`'s
+  `kept` is at `control`'s rate in both walks and its heap has no more free blocks.
+- [ ] What the memo's slabs take of memory is within its limit and one slab, whatever order it
+  evicts in, and no pinned entry shares a slab with one that is not.
+  Check: `tests/test_graph.py` or beside it, a seam: entries put past the limit and read so that
+  the oldest stay, the slabs alive counted.
+
 ## Walk reuses only what is current, and says what it reused
 
 Assumes: nothing.

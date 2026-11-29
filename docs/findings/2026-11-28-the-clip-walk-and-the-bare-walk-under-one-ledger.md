@@ -114,6 +114,29 @@ each walk's rate following its own count. The counters are from a scratch script
 Why one run leaves more holes than the next was not taken apart; a first walk is at 106 to 150
 percent of a processor, so other threads are allocating beside it.
 
+## The memo holding views into slabs leaves no holes
+
+The second-walk script's `put-in-slabs`: `Memo.put` copies each array of 16 KB and more into a 64
+MB array and holds the view, in both walks, the first memo kept. Stress document, a line a process:
+
+```
+                    the first walk         free blocks    a malloc of 264 KB    the second walk
+put-in-slabs        2476 to 3121, 4.5 s    29             0.6 us                2889 to 3122
+put-in-slabs        2625 to 3224, 4.4 s    26             0.5 us                3009 to 3139
+none, memo 64 MB    2657 to 3346, 4.3 s    325            2.5 us                3347 to 3523
+kept as it is       816 to 2875, 7.9 s     4012           176.7 us              614 to 941
+```
+
+Light document, whose arrays are under 16 KB and are not copied: 3349 to 3825 then 4849 to 5026,
+against 3262 to 3764 then 4670 to 4905 with none.
+
+From a scratch script, not kept, one or two runs each. The copies took 28 us an array, 1.25 s of
+two walks' 8.4. With the memo at 512 MB and evicting through the walk, and the second walk into
+the same memo: 2582 to 2993 then 2917 to 2991 in slabs with the process at 2.3 GB, 1343 to 2354
+then 1430 to 1552 as it is. Slabs of 2 and of 8 MB did as 64. The decode cache's frames in slabs
+alone left 3539 holes and a second walk at 763 to 963; with the memo's too they changed nothing
+but the first walk, slower at 1454 to 2575 for twice the page faults.
+
 ## Windows moves the walk to the efficiency cores
 
 The processor the walking thread is on, read at each telling of a walk driven as `bare.py` drives
@@ -228,7 +251,9 @@ their chains step, and `smooth` ran 38 times for 0.002 ms a row.
   lane and the window's cost a row, and the numpy turns.
 - Why one walk leaves more free holes in the heap than the next, and which allocations of a row
   are the ones that search.
-- Any way of holding the arrays that leaves no holes, and another heap than the process's.
+- Another heap than the process's for numpy's arrays, which needs compiled code.
+- Slabs under a memo read out of the order it was written in, a scrub's, where one view may keep
+  a slab the limit does not count; slabs in a player with its window; a pinned entry in a slab.
 - A player whose window has filled its memo, and a clip walk in it.
 - With a ledger attached the large-memo walk reached 9112 rows in 12 s and without one 11308 in
   8.5; one run each.

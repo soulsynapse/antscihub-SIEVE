@@ -350,11 +350,11 @@ def test_a_node_above_a_period_is_walked_as_with_none_and_one_below_is_walked_ov
                 g.serving(turn[0], job.name)
                 act()
 
-    asks, ask = [], w._clip_legs._ask
-    w._clip_legs._ask = lambda leg: asks.append(leg) or ask(leg)
+    asks, ask = [], w._clip_legs._looked
+    w._clip_legs._looked = lambda leg: asks.append(leg) or ask(leg)
     w.walk_clip()
     turned()
-    w._clip_legs._ask = ask
+    w._clip_legs._looked = ask
     assert len(asks) == 3      # each leg as it is begun, and the one behind the first counted once for all the first's rows told: no telling costs the cuts
     assert set(own) == {(0, 0)} and periods == [2, 4]                        # the clip's own range walks no shown node for no one, and is never told as begun
     assert sorted(row for nid, row in stepped if nid == below) == [2, 3, 4, 4, 5, 6, 7] and {nid for nid, _ in stepped} == {below}

@@ -116,12 +116,14 @@ Open, from a pass against the code:
   either while a clip walk stands asked. A window's own range is given what is held as before.
 - A node that serves a cut file says no code of what is above it, so a file made under other code
   is reused and unmarked, as now. Not here unless Kendrick says.
-- [ ] As a press ends the header says the rows walked and the rows taken from what was held, and
+- [x] As a press ends the header says the rows walked and the rows taken from what was held, and
   of the rows walked how many ran against how many a store answered.
-  Check: a one-off presses over a clip held whole, held in part and not held, and prints the line.
-  Not built: a clip walk given every stepped node takes one turn and tells its length as walked,
-  and a cut in time's walk tells no count of rows that ran, so the line needs the worker to tell
-  both first.
+  Check: `docs/findings/experiments/2026-11-29-the-line-a-press-ends-with.py`. A row is walked
+  where a walked node's row was asked of the graph, and taken where what was held stood for it,
+  a cut in time held whole being all of its rows. The line is told again where a recut walks
+  cuts that waited on the clip's result, so it is of the press to its last cut. Seen on screen
+  over the light document: held whole, 11308 taken; held of other code, 11308 walked, 11068 ran
+  and 240 a store answered, the rows the window's own walk had put in the memo.
 
 ## Bare is a walk of a document, with or without a player
 

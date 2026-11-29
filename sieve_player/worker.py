@@ -152,14 +152,23 @@ class _Legs:
             self._queued.pop(_keyed(leg), None)
             if self._will is not None:
                 self._will[1].pop(_keyed(leg), None)
-            if (got := self._ask(leg)) is not None:
+            got = self._looked(leg)
+            if got is not None and got[1] is not None and got[1].spared:
+                if w.press is not None:
+                    w.press[2] += leg.end - leg.first
+            elif got is not None:
                 return [(w, lambda: self._start(leg, *got))]
             passed = True
         return [(w, w.report)] if passed else None
 
     def _ask(self, leg):
-        """(the Plan `leg` is walked under, the HeldCut of it or None), or None for a leg not to
-        walk. A HeldCut of other keys than that Plan's, or handed rows short of the cut, is None."""
+        """As _looked, and None for a leg held whole."""
+        got = self._looked(leg)
+        return None if got is None or (got[1] is not None and got[1].spared) else got
+
+    def _looked(self, leg):
+        """(the Plan `leg` is walked under, the HeldCut of it or None), or None where the plan walks
+        it under none. A HeldCut of other keys than that Plan's, or handed rows short of the cut, is None."""
         got = None if leg.end <= leg.first else self._under(leg.walked, leg.cut)
         if got is None:
             return None
@@ -168,7 +177,7 @@ class _Legs:
         ask = self.held().get((leg.walked, (first, end)))
         if ask is not None and (ask.keys != keys or any(len(served) != end - first for served, _ in (ask.handed or {}).values())):
             ask = None
-        return None if ask is not None and ask.spared else (sub, ask)
+        return sub, ask
 
     def _start(self, leg, sub, ask):
         w = self.walk
@@ -199,6 +208,7 @@ class Worker(QThread):
     clipRefused = Signal(str)                 # the clip walk did not start, or stopped short of the clip, and why
     walkRefused = Signal(str)                 # the window walk closed short of the window, and why: its stack passed STACK_BYTES
     shortened = Signal(int)                   # the stream ended short of the container's claim: the count as the decoder now has it
+    pressWalked = Signal(int, int, int)       # the clip lane has nothing left to walk: since walk_clip, rows walked, of those the rows that ran, rows taken from what was held; told again where a recut walks more
     periodWalked = Signal(int, int, int)      # rows done and rows in the cut in time the clip lane walks, and the cuts left behind it
     periodReady = Signal(object, int, object, float)  # as clipReady, over the rows walked of one cut in time from its first row, which is `start`, then (the node its walk reads, the cut.Record)
     windowPeriodWalked = Signal(int, int, int)            # as periodWalked, of the cuts in time the window walks
@@ -223,6 +233,8 @@ class Worker(QThread):
                            refused=self.clipRefused, failed=self.failed, tell_every=tell_every)
         self._held_periods = {}               # (walked node, (first, end)) -> the HeldCut give_periods was told of that cut
         self._periods_whole = True            # give_periods' `whole` as last told
+        self._press = None                    # the counts pressWalked tells, from walk_clip's begin until the clip walk is stopped or dropped
+        self._press_told = None               # the counts pressWalked last told, so an idle lane tells them once
         of_period = _OfCut(self.periodReady)
         of_period.walk = _Walk(graph, name="clip", every=1 << 62, progress=None, ready=of_period,
                                refused=self.clipRefused, failed=self.failed, tell_every=tell_every, keeps=True)
@@ -408,12 +420,16 @@ class Worker(QThread):
             _, rows, _, given = clip.ask
 
             def begin():
+                self._press = clip.press = self._clip_legs.walk.press = [0, 0, 0] if on else None
+                self._press_told = None
                 clip.given = given if rows == count else {}
                 clip.begin(0, count if on and chained else 0, by)
                 self._clip_legs.begin(clip_legs(p) if on else [], by)
                 if clip.length and clip.given and not clip.stale_given() and all(
                         nid in clip.given for nid in p.chain if p.entries[nid].steps or nid in p.heads):
                     clip.i = clip.length - 1    # nothing is left to step and no head reads a row: the last turn runs what runs whole and ends the walk
+                    if clip.press is not None:
+                        clip.press[2] += clip.i
                 if not clip.length:
                     clip.ready.emit({}, 0, g.fps)
                 clip.report()
@@ -422,5 +438,9 @@ class Worker(QThread):
             if self._clip_on and chained:
                 return "walk", [(clip, clip.turn)]
             return "walk", [(clip, clip.halt), (clip, clip.emit)]   # the chain over the rows it stopped at: the cadence's last result is short of them
-        steps = self._clip_legs.due(p, self._clip_on) if self._periods_whole or not self._clip_on else None
+        waits = self._clip_on and not self._periods_whole
+        steps = None if waits else self._clip_legs.due(p, self._clip_on)
+        if steps is None and not waits and self._press is not None and tuple(self._press) != self._press_told:
+            self._press_told = tuple(self._press)
+            self.pressWalked.emit(*self._press_told)
         return None if steps is None else ("walk", steps)

@@ -1172,7 +1172,7 @@ class PlayerWindow(QMainWindow):
                              ("densityReady", self.plot.set_fields), ("walked", lambda done, n, *was: ct.set_progress(done, n)),
                              ("walked", lambda _, n, *was: self._set_length(n)),   # the walk's own length: clamped, or closed early
                              ("walked", lambda *row: self._paced("window", *row)),
-                             ("failed", self._failed), ("clipWalked", self._clip_walked), ("clipReady", self._clip_ready),
+                             ("failed", self._failed), ("clipWalked", self._clip_walked), ("pressWalked", self._press_walked), ("clipReady", self._clip_ready),
                              ("clipRefused", self._clip_refused), ("walkRefused", ct.progress.setText),
                              ("periodWalked", self._period_walked), ("periodReady", self._period_ready),
                              ("windowPeriodWalked", self._window_period_walked), ("windowPeriodReady", self._window_period_ready),
@@ -1720,6 +1720,12 @@ class PlayerWindow(QMainWindow):
                 self._clip_asked = False
                 self.header.set_walking(False)
                 self.header.note.setText(NEWER if self._newer else "")
+
+    def _press_walked(self, walked, ran, taken):
+        """A press's walk ended: the header says what it walked and took, a stopped one nothing."""
+        if self._made is not None:
+            said = f"{walked} rows walked, {ran} of them ran and {walked - ran} a store answered; {taken} taken from what was held"
+            self.header.note.setText(f"{NEWER} {said}" if self._newer else f"clip: {said}")
 
     def _period_walked(self, done, total, left):
         """The clip lane walks a cut in time behind the clip's own range: the header says so, and the

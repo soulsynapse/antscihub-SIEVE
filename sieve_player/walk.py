@@ -141,6 +141,7 @@ class _Walk:
     length: int = 0
     i: int = 0
     ran: int = 0        # of the rows done, those whose walked row a store did not hold: Graph.tally moved under it
+    press: list = None  # [rows walked, of those the rows that ran, rows taken from what was held] of the press this walk is of, counted on every row done; None outside one
     bytes: int = 0
     stacks: dict = field(default_factory=dict)    # walked node -> its rows over the range; one nothing reads is not held
     dens: dict = field(default_factory=dict)      # node -> (length, BINS) counts, for the planes the walk folds
@@ -192,6 +193,7 @@ class _Walk:
             return
         before = g.tally()
         rows = []       # (part, its row, its type, whether it is stacked), every walked node at this one row
+        took = False    # whether a walked node's row was asked of the graph, not taken from what was held
         for q in p.parts():
             read = not self.spared and any(h not in self.given for h in q.heads or [None])   # whether anything reads the walked node's row
             handed = (self.handed or {}).get(q.walk)
@@ -199,6 +201,7 @@ class _Walk:
                 out = np.asarray(handed[1][self.i])
             else:
                 out = np.asarray(g.walk_row(row, p, self.cut, q.walk)) if read else None
+                took = took or read
             of = None if q.fold is not None or q.walk not in q.entries else q.entries[q.walk].produces    # a folded row is of no type
             rows.append((q, out, of, bool(q.chain) and read))     # without a chain to run nothing reads the stack, and the rows are not held
         ran = g.tally() != before
@@ -225,6 +228,9 @@ class _Walk:
             g.rests()
         self.fold()
         self.ran += ran
+        if self.press is not None:
+            self.press[0 if took else 2] += 1
+            self.press[1] += int(ran and took)
         if self.bytes > STACK_BYTES:
             self.refuse(f"the {self.name}'s stack reached {self.bytes / 2**30:.1f} GB at row {row}; the rows walked stand")
             return

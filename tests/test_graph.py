@@ -52,11 +52,12 @@ def tool(name, expects="gray", produces="gray", fn=None, kind="frame"):
 def until(met):
     """Hands the worker's queued signals on until `met()`, and fails the test where it never is:
     a wait for an end state that must come, never a look at what was passed on the way."""
+    from PySide6.QtCore import QEventLoop
     from PySide6.QtWidgets import QApplication
-    app = QApplication.instance()
-    for _ in range(1000):
+    app, give_up = QApplication.instance(), time.monotonic() + 10
+    while time.monotonic() < give_up:       # by the clock, since a worker signalling without end slows each look
         if app is not None:
-            app.processEvents()
+            app.processEvents(QEventLoop.AllEvents, 10)
         if met():
             return
         time.sleep(0.01)

@@ -154,7 +154,8 @@ the frames it holds, so the cache stays small. The folder `_start_bare` makes is
   As built: the folder the window makes for a job is removed as the bare walk ends, however it
   ends, and a walk of a document writes the checkpoint beside it and nothing else. Seen
   once in a player on screen: the folder was there as the walk began and gone as it ended.
-  No test holds it, and the folders earlier walks left in the temp folder are still there.
+  Every way a bare walk ends is `_end_bare`, the player's closing among them; a player process
+  that dies under a walk leaves its folder, and nothing removes it later. No test holds it.
 - [x] Which cuts in time a clip walk walks, and in what order, is said once and read by both.
   Check: `tests/test_seams.py`.
 

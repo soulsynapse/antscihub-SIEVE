@@ -15,8 +15,8 @@ The light document's file ends where its header says, and both walks there are b
 `background` spaces its samples over `frames.rows`, which ends at the footage's count, so its
 composite is of other rows under the two counts, and everything below it is other. Nothing
 keyed sees the count: a result made under the header's is served to a Graph of the stream's,
-and the cuts in time cut by it are other cuts, 1034 of 4700 rows from the checkpoint against
-1042 of 4834 walked afresh. Under the header's count the run is refused only for being short of
+and the cuts in time cut by it are other cuts, 1034 cuts over 4700 rows from the checkpoint
+against 1042 over 4834 walked afresh. Under the header's count the run is refused only for being short of
 the clip.
 
 Which count a player's Graph begins under on this file, and whether a walk that finds the

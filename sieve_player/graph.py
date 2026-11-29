@@ -548,7 +548,8 @@ class Graph:
         video node's param sets. A count lowered since is the caller's to sync again for."""
         output = video_output(self.doc)
         self.decoder.output = output        # a change empties its cache; a read in flight under the old plan is cancelled
-        self._base = base_key(self.decoder.footage_print, output)
+        claimed = getattr(self.decoder, "claimed", None)     # a stand-in for a decoder may claim nothing
+        self._base = base_key(self.decoder.footage_print, output, None if claimed is None or self.decoder.count >= claimed else self.decoder.count)
         self._failing = {}
         p = plan(self.doc, self.tools, self._base, self.cut_file, self.cut_result, footage=self.decoder.footage_print, count=self.decoder.count, cuts_made=self._cuts_made,
                  held_as_of=self.held_as_of and self.held_as_of())

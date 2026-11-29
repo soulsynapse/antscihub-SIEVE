@@ -33,10 +33,13 @@ def _key(*parts):
     return hashlib.sha1("|".join(map(str, parts)).encode()).hexdigest()[:16]
 
 
-def base_key(footage, output):
-    """The video node's key: the footage, as decoder.footage_print says which it is, and what the
-    decoder hands out of it. No path is in it, so the keys are a file's wherever it lies."""
-    return _key("video", footage, output)
+def base_key(footage, output, short=None):
+    """The video node's key: the footage, as decoder.footage_print says which it is, what the
+    decoder hands out of it, and `short`, its rows where the stream ended short of what its
+    container claimed and None where it did not: a tool may read the footage's count, so a result
+    of one count is of another key than a result of the other. No path is in it, so the keys are a
+    file's wherever it lies."""
+    return _key("video", footage, output) if short is None else _key("video", footage, output, short)
 
 
 @dataclass

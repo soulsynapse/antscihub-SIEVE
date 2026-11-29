@@ -89,6 +89,12 @@ def test_built_from_document_and_decoder():
     g.sync()
     assert dec.output == "gray" and g.key("gray") != k and not g.fed("gray") and g.compute("video", 0).shape == (4, 6)
     assert g.key("video") == base_key("fake.mp4", "gray") and "scale" not in doc.video_node().params
+    dec.claimed, short = 10, g.key("gray")                            # the container's claim known: a count short of it is in every key, and one that is not is in none
+    g.sync()
+    assert g.key("video") == base_key("fake.mp4", "gray", 7) != base_key("fake.mp4", "gray") and g.key("gray") != short
+    dec.count = 10
+    g.sync()
+    assert g.key("gray") == short
 
 
 def test_a_document_with_a_scaled_video_node_reads_the_rescaled_plane_through_the_inserted_node():

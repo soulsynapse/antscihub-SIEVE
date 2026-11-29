@@ -304,7 +304,9 @@ class Decoder:
     """Opens an indexed container; a file that will not open, or whose container claims no rows (a
     raw stream, which cannot be seeked), raises IOError saying which. `footage_print` is the
     file's, by the function of that name, taken as it opens. `luma` is whether the stream's first
-    plane is handed out as it is for the grays, and `limited` whether that plane is limited range."""
+    plane is handed out as it is for the grays, and `limited` whether that plane is limited range.
+    `claimed` is the rows the container said it had as it opened, which `count` only ever comes
+    down from."""
 
     def __init__(self, path, cache_bytes=4 << 30):
         self.path = str(path)
@@ -314,6 +316,7 @@ class Decoder:
         self._turn = _TURNS.get(turn)           # how every frame is turned as it is handed out, the file's rotation being its first frame's
         try:
             self.width, self.height, self.fps, self.count = _facts(walk.container, walk.stream, self.path, turn)
+            self.claimed = self.count
         except IOError:
             walk.close()
             raise

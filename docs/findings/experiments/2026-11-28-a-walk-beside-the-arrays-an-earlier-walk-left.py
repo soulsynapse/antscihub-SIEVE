@@ -39,6 +39,34 @@ def unthrottle():
     return bool(k.SetProcessInformation(k.GetCurrentProcess(), 4, ctypes.byref(state), ctypes.sizeof(state)))
 
 
+def heap():
+    """What the process heap holds of blocks of 16 KB and more, and what a malloc of a frame-sized
+    block and its free take in it now."""
+    class Entry(ctypes.Structure):
+        _fields_ = [("lpData", ctypes.c_void_p), ("cbData", ctypes.c_ulong), ("cbOverhead", ctypes.c_ubyte),
+                    ("iRegionIndex", ctypes.c_ubyte), ("wFlags", ctypes.c_ushort), ("more", ctypes.c_byte * 24)]
+
+    k, crt = ctypes.windll.kernel32, ctypes.CDLL("ucrtbase")
+    k.GetProcessHeap.restype = ctypes.c_void_p
+    k.HeapWalk.argtypes = [ctypes.c_void_p, ctypes.POINTER(Entry)]
+    crt.malloc.restype = ctypes.c_void_p
+    crt.malloc.argtypes = [ctypes.c_size_t]
+    crt.free.argtypes = [ctypes.c_void_p]
+    e, free, busy = Entry(), [], 0
+    while k.HeapWalk(k.GetProcessHeap(), ctypes.byref(e)):
+        if e.cbData >= 16 << 10:
+            if e.wFlags == 0:
+                free.append(e.cbData)
+            elif e.wFlags & 4:      # PROCESS_HEAP_ENTRY_BUSY
+                busy += 1
+    t = time.perf_counter()
+    for _ in range(1000):
+        crt.free(crt.malloc(270400))
+    pair = (time.perf_counter() - t) * 1000
+    middle = sorted(free)[len(free) // 2] >> 10 if free else 0
+    return f"the heap {busy} blocks in use and {len(free)} free, the middle free one {middle} KB, a malloc of 264 KB and its free {pair:.1f} us"
+
+
 def slabs_of(arrays):
     out, at = [], 0
     for a in arrays:
@@ -103,7 +131,7 @@ def walked(word, path):
     if word == "collector-off":
         gc.freeze()
         gc.disable()
-    print(f"{word:14s} the first walk {first}, and left {left}\n{'':14s} the second {once()}", flush=True)
+    print(f"{word:14s} the first walk {first}, and left {left}\n{'':14s} {heap()}\n{'':14s} the second {once()}", flush=True)
 
 
 if __name__ == "__main__":

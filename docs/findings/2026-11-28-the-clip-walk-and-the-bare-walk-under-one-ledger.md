@@ -61,6 +61,59 @@ and 2067 rows a second at 64 MB, 1621 and 1598 at 4 GB; both stores at 4 GB, 142
 frames a large cache holds, an array each, cost a walk as the memo's do, and more than decoding a
 third of the clip again.
 
+## What is slow is malloc, searching the heap's free holes
+
+2026-11-29, the machine quiet. The slow walk is the C runtime's `malloc` in the process heap. As a
+walk keeps some arrays and frees the temporaries made between them, each freed block is left a
+hole between two kept, and a `malloc` of a block larger than the holes passes over every one of
+them. Blocks under 16 KB are served another way and cost nothing by their count, which is the
+light document's 4 KB arrays.
+
+Alone, `2026-11-29-malloc-beside-free-holes-in-the-process-heap.py`, nothing of the player
+imported, holes of 65 KB each between two blocks of 264 KB in use, microseconds a `malloc` and its
+`free`, two runs alike:
+
+```
+holes      asked 4, 32 or 60 KB     asked 100, 198 or 264 KB
+0          0.4 to 0.5               0.4 to 2.8
+1000       0.5                      9.5 to 10.2
+2000       0.4 to 0.5               26 to 54
+4000       0.4 to 0.5               51 to 98
+8000       0.5                      184 to 206
+16000      0.5                      664 to 696
+```
+
+In the walk, the second-walk script now printing what the heap holds before the second walk, a
+line a process, in the order of the last column:
+
+```
+what became of the first walk's memo    free blocks, the middle one    a malloc of 264 KB    the second walk
+none, light document                    200, 29 KB                     2.5 us                4898 to 5133
+kept, light document                    228, 30 KB                     1.2 us                4682 to 5081
+none                                    331, 65 KB                     2.4 us                3436 to 3541
+emptied                                 1596, 203 KB                   19.7 us               2401 to 2531
+emptied                                 3064, 330 KB                   20.8 us               2329 to 2468
+copied into 58, then emptied            5964, 396 KB                   58.2 us               1671 to 1780
+copied into 58, then emptied            6353, 396 KB                   68.0 us               1513 to 1714
+kept, the collector off                 4260, 65 KB                    182.6 us              615 to 971
+kept                                    4802, 65 KB                    225.5 us              544 to 832
+kept                                    6204, 65 KB                    297.1 us              433 to 740
+```
+
+The 65 KB hole is a 260 by 260 array of one byte a cell. Emptied, the holes are as many and larger
+than what is asked, so a search ends early. The heap holds 11300 blocks in use with the memo
+emptied, the decode cache's frame for each row, and they keep the holes apart as the memo's arrays
+do: that is the large decode cache's cost.
+
+The same holds what was left unexplained. A second walk is all user time, 27.0 s of 27.3, with no
+page fault after its first half second, so nothing is committed or paged. A first walk that takes
+8.5 s in one process and 14 in the next, and the second walk slower after a slow first, are the
+count of holes it happened to leave, 4166 to 6204 kept and 1596 to 10303 emptied over these runs,
+each walk's rate following its own count. The counters are from a scratch script, not kept.
+
+Why one run leaves more holes than the next was not taken apart; a first walk is at 106 to 150
+percent of a processor, so other threads are allocating beside it.
+
 ## Windows moves the walk to the efficiency cores
 
 The processor the walking thread is on, read at each telling of a walk driven as `bare.py` drives
@@ -173,10 +226,9 @@ their chains step, and `smooth` ran 38 times for 0.002 ms a row.
 - A player that is the active window. The one on the screen here was shown and not active.
 - With the machine quiet, anything but the two kept scripts: the player on the screen, the worker's
   lane and the window's cost a row, and the numpy turns.
-- Why a first walk into a large memo takes 8.5 s in one process and 14 in the next.
-- What in the process is slow beside many arrays held. The 2026-11-21 finding pointed at the
-  allocator without showing it; here the count of arrays is shown to be it and the bytes not, and
-  no routine is named.
+- Why one walk leaves more free holes in the heap than the next, and which allocations of a row
+  are the ones that search.
+- Any way of holding the arrays that leaves no holes, and another heap than the process's.
 - A player whose window has filled its memo, and a clip walk in it.
 - With a ledger attached the large-memo walk reached 9112 rows in 12 s and without one 11308 in
   8.5; one run each.

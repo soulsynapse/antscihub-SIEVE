@@ -151,7 +151,7 @@ How it is built, each a thing found while planning it:
   the one before.
 - A gate's band edited moves the cuts below it, and the runs held of the cuts that were stay
   held under keys still good, as a run under a key left behind stays: a band moved back is
-  served by them until a save, which leaves them out of the checkpoint (`window._runs_to_write`).
+  served by them, and a save writes them with the rest.
   They serve nothing meanwhile and go before any run that serves once the runs pass their limit
   (`held.Runs.hold`'s `serves_nothing`;
   `docs/findings/2026-11-27-the-nested-gopro-document-edited-against-walked-fresh.md`).

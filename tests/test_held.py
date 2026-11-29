@@ -246,7 +246,7 @@ def test_a_gate_inside_a_cut_in_time_is_answered_by_the_windows_walk_of_that_cut
 
 
 @pytest.mark.parametrize("cuts_with", ("period", "padded"))
-def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
+def test_a_save_and_a_bare_walk_leave_the_checkpoint_every_run_it_had_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
     import cv2
     from PySide6.QtWidgets import QApplication
 
@@ -309,7 +309,7 @@ def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_g
     win._toggle_clip()
     turned()
     assert sorted(r.cut for r in win.runs if r.cut) == cuts and len(win.runs) == 7 and len(win.window_runs) == 1
-    assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 1, 7)     # a run left out while it served nothing is written once it serves again
+    assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 7, 7)     # a run under a key its node has left is written still: the setting moved back is served after a reopen
 
     def refused(part, path):
         raise PermissionError(13, "Access is denied")
@@ -325,3 +325,16 @@ def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_g
     left = win.graph.snapshot().entries["period"]         # cut by no run that is gone: by the window's walk where the tool cuts by a part, and else not at all
     assert (left.cuts and all(c.provisional for c in left.cuts)) if cuts_with == "period" else (left.cuts == () and "waits" in left.standing)
     win.close()
+    if cuts_with == "period":       # bare finds its tools by their folder, and `padded` is of none
+        import sys
+
+        from sieve_player import bare
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        counts = []
+        for method in ("mean", "max"):
+            saved = D.load(path, [gray, reduce, period])
+            saved.node("below").params["method"] = method
+            D.save(saved, path)
+            assert bare.main(path) == 0
+            counts.append(len(held.File(held.path_for(path)).load()))
+        assert counts == [7, 13]        # the second walk's runs beside the first's, the gate's run of both written once

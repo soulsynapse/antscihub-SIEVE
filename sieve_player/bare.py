@@ -5,8 +5,9 @@ stream ended short, `{"period", "of"}`, then one of `{"results": path}`, `{"held
 `{"refused": why}` or `{"failed": [row, node, text]}`; the last two exit 1 and say it on stderr.
 Of a job, which the window writes, the file pickles (the clip's results, their first row, fps,
 [(a cut's results, its first row, the cut as heldwalks.period_run takes it), ...]). Of a saved
-document of one video it leaves the document's checkpoint, held.File's, as a player's clip walk
-and save would, over whatever was there. The walk is walk._Walk's, driven on this thread.
+document of one video its runs go into the document's checkpoint, held.File's, beside the runs
+there, each of those going only where held.Runs.hold has one that came stand in for it; a walk
+that held no run leaves the file as it was. The walk is walk._Walk's, driven on this thread.
 """
 import json
 import os
@@ -50,9 +51,14 @@ def say(**line):
 def main(path, *roots):
     """Walks the job or the saved document at `path`, a document against the tools of `roots`, the
     folder `tools` beside this package with none. Returns the process's exit status: 0 where the
-    file was left, 1 where the walk was refused or failed."""
-    with open(path, encoding="utf-8") as f:
-        j = json.load(f)
+    file was left, 1 where the walk was refused or failed, a file at `path` that does not read
+    among them."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            j = json.load(f)
+    except (OSError, ValueError) as e:
+        say(refused=f"{path} does not read as a job or a document: {e}")
+        return 1
     headless = "roots" not in j
     if headless:
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -86,6 +92,11 @@ def main(path, *roots):
         e = g.entry(nid)
         return wire.result_bytes(None if e is None else e.produces, result)
     runs = held.Runs(1 << 62, size_of)    # every run stays: the file is written of them all
+    holds = []                            # what each run was held with, for the checkpoint's own runs to take in turn
+
+    def hold(*args, **more):
+        if runs.hold(*args, **more):
+            holds.append((args, more))
 
     def cut_result(nid, key, within):
         by = cut_by(tools.get(doc.node(nid).tool))
@@ -128,7 +139,7 @@ def main(path, *roots):
     results, start, fps = ready.last or ({}, 0, g.fps)
     has = {nid: r for nid, r in results.items() if isinstance(r, dict) and "signal" in r}
     rows = max((len(r["signal"]) for r in has.values()), default=0)
-    runs.hold(0, rows, {nid: r for nid, r in has.items() if len(r["signal"]) == rows}, held_chain(p, p.chain))
+    hold(0, rows, {nid: r for nid, r in has.items() if len(r["signal"]) == rows}, held_chain(p, p.chain))
     periods, tried = [], set()
     leg = _Walk(g, name="clip", every=1 << 62, progress=_Told(), ready=_Told(), refused=refused, failed=failed, keeps=True)
     try:
@@ -155,15 +166,23 @@ def main(path, *roots):
                 periods.append((got, first, of))
                 run = period_run(p, got, first, of)
                 if run is not None:
-                    runs.hold(run.start, run.rows, run.results, run.chain, run.cut, walked=run.walked)
+                    hold(run.start, run.rows, run.results, run.chain, run.cut, walked=run.walked)
                 say(period=len(tried), of=len(tried) + len(due) - n - 1)
     except Exception as e:
         say(failed=[leg.start + leg.i, getattr(e, "sieve_node", ""), f"{type(e).__name__}: {e}"])
         return 1
     if headless:
+        if not holds:
+            say(refused="the walk held no run, and the checkpoint is as it was")
+            return 1
         out = held.path_for(doc.path)
         try:
-            held.File(out).write(list(runs))
+            file = held.File(out)
+            kept = held.Runs(1 << 62, size_of)
+            kept.take(file.load())
+            for args, more in holds:
+                kept.hold(*args, **more)
+            file.write(list(kept))
         except OSError as e:
             say(failed=[0, "", f"{out} was not written: {e}"])
             return 1
@@ -176,4 +195,6 @@ def main(path, *roots):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit("usage: python -m sieve_player.bare <job or document> [tools folder ...]")
     sys.exit(main(*sys.argv[1:]))

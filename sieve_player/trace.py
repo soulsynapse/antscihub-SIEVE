@@ -2,7 +2,7 @@ r"""The dump: the probe's stream written to a file as it arrives, one JSON line 
 header line of what no event carries, so a file a crash closed reads back to its last complete
 line. Beside the events sit samples the probe does not carry, resident memory at each progress
 event and how late the GUI thread's timer fired, which the window reports while a dump is attached.
-The emitting thread only appends to a list; a writer thread encodes and writes a batch at a time.
+The emitting thread only appends to a queue; a writer thread encodes and writes a batch at a time.
 `to_trace()` converts a dump to the Chrome trace event format, for Perfetto or chrome://tracing.
 
     .venv\Scripts\python -m sieve_player.trace dump.jsonl trace.json
@@ -11,6 +11,7 @@ import json
 import sys
 import threading
 import time
+from collections import deque
 from dataclasses import fields
 
 from .stream import DUMP, PROGRESS, SPANS, Event
@@ -54,7 +55,7 @@ def rss():
 class Dump:
     """Writes every event to `path`, and passes it on to whatever `on_event` was before, so Stats
     keeps reading, its writer's own span with them; `close()` restores the chain. The emitting thread only appends the event to a
-    list; a writer thread takes the list every `period` seconds, encodes each event, samples the
+    queue; a writer thread takes what is queued every `period` seconds, encodes each event, samples the
     resident set at each progress event, and writes through a buffered file. One handoff per batch
     rather than one per event is what keeps the writer from stealing the GIL at every emit. A crash
     loses at most the last period's events and the file's buffer. An event that reaches a closed
@@ -64,7 +65,7 @@ class Dump:
         self.graph, self.path = graph, path
         d = graph.decoder
         self._f = open(path, "w", encoding="utf-8", buffering=1 << 16)
-        self._buf = []                  # swapped out whole by the writer; list.append is atomic under the GIL
+        self._buf = deque()             # appended by any thread and taken from the left by the writer, each atomic under the GIL
         self._stop = threading.Event()
         self._closed = False
         self._write({"path": d.path, "fps": d.fps, "count": d.count,
@@ -82,10 +83,10 @@ class Dump:
     def _drain(self, period):
         while True:
             stopped = self._stop.wait(period)
-            batch, self._buf = self._buf, []
-            if batch:
+            if self._buf:
                 t, c, n = time.perf_counter(), time.thread_time(), 0
-                for item in batch:
+                for _ in range(len(self._buf)):
+                    item = self._buf.popleft()
                     if isinstance(item, Event):
                         n += self._write(as_dict(item))
                         if item.kind == PROGRESS:
@@ -95,7 +96,7 @@ class Dump:
                 # The writer's own cost as a span on its own thread, so a reader sees a node inflated or
                 # a GUI tick late while the writer held the GIL for what it is.
                 own = Event(DUMP, None, None, DUMP, n, (time.perf_counter() - t) * 1000, t,
-                            DUMP, (time.thread_time() - c) * 1000, None, None, None, None, None, None, None, None, None)
+                            DUMP, (time.thread_time() - c) * 1000, None, None, None, None, None, None, None, None, None, None)
                 self._write(as_dict(own))
                 if self._prev is not None:
                     self._prev(own)

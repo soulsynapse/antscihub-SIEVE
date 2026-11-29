@@ -25,8 +25,8 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QSizePolic
 
 from .. import stream, theme
 from ..canvas import type_color
-from ..catalogue import (Log, alike, asked_of, bucket_row_ms, gui, machine, realtime_multiple, resource_shares, rows,
-                         size, store_name, stores_at, tight, unprobed_row_ms, walk_row_ms)
+from ..catalogue import (Log, alike, asked_of, bucket_row_ms, gui, machine, own_began, ranged, realtime_multiple, resource_shares, rows,
+                         size, store_name, stores_at, tight, unprobed_row_ms, walk_row_ms, with_legs)
 from ..document import produces
 from ..ledger import coarsen, save
 from ..pace import clock as as_clock
@@ -202,8 +202,7 @@ class Stack(Bands):
     @staticmethod
     def label(w):
         """A walk as its segment says it."""
-        over = "" if w.start is None else f" · rows {w.start}..{w.start + w.length - 1}"
-        return f"{w.lane or 'walk'}{over} · {walk_row_ms(w):.2f} ms a row"
+        return f"{ranged(w)} · {walk_row_ms(w):.2f} ms a row"
 
     def segments(self, axis, view):
         """[(x0, x1, walk)] for the walks of `view` with a row done that are on `axis`."""
@@ -670,7 +669,8 @@ class Table(QWidget):
     """The pipeline as one table in walk order, a row a node of the walk the window shows: its ms a
     row with a bar on one scale, the median and the 99th percentile of its ms a run, its ms per
     megapixel of what it read, what asked for most of it, and the rate the walk would reach were
-    the node free; what no node ran is the last row. A node the picked problem names has its bar
+    the node free; what no node ran is the last row. The walk is its lane's own range, and under
+    it each cut in time walked since by `catalogue.with_legs`, headed by the cut. A node the picked problem names has its bar
     hatched and what asked for it in the problem's ink. `lines` is the rows as written."""
     place = "left"
     LINE, NAME, MS, SPREAD, MP, ASKED, FREE = 20, 136, 44, 104, 48, 170, 52
@@ -683,13 +683,17 @@ class Table(QWidget):
     def refresh(self, window):
         drawn, w = (self.lines, self._bars), window.walk
         self.lines, self._bars = [], []
-        if w is not None:
+        own, legs = (None, []) if w is None else with_legs(window.view, window.view.walks.index(w))
+        for w in [x for x in (own, *legs) if x is not None] or [x for x in (w,) if x is not None]:
+            if w.cut is not None:
+                self.lines.append((f"in {w.cut[0]} {w.cut[1]}..{w.cut[2] - 1}", "", "", "", "", ""))
+                self._bars.append((0.0, OTHER, False))
             by = rows(w, window.view)
             for nid in [*(n for n in window.nodes if n in by), *(n for n in by if n not in window.nodes)]:
                 r = by[nid]
                 self.lines.append((nid, f"{r.ms_row:.2f}", "-" if r.median is None else f"{r.median:.2f} – {r.p99:.2f}",
                                    "-" if r.per_mp is None else f"{r.per_mp:.2f}", r.asked_by(),
-                                   "-" if (free := r.rate_if_free(window.rate)) is None else f"{free:.1f}×"))
+                                   "-" if (free := r.rate_if_free(window.rate_of(w))) is None else f"{free:.1f}×"))
                 self._bars.append((r.ms_row, window.nodes.get(nid, OTHER), nid in window.marked))
             if w.done:
                 self._bars.append((unprobed_row_ms(w), OTHER, False))
@@ -809,7 +813,7 @@ class Panel(QWidget):
         p.setFont(self.font())
         for name, value, bar, note, over in self.lines:
             p.setPen(qgray(INK))
-            p.drawText(QPointF(PAD, y + fm.ascent()), name)
+            p.drawText(QPointF(PAD, y + fm.ascent()), fm.elidedText(name, Qt.TextElideMode.ElideRight, w - fm.horizontalAdvance(value) - PAD))
             p.setPen(TINT if over else qgray(INK_2))
             p.drawText(QPointF(PAD + w - fm.horizontalAdvance(value), y + fm.ascent()), value)
             y += fm.lineSpacing()
@@ -827,7 +831,7 @@ class Panel(QWidget):
 
 
 class StoresPanel(Panel):
-    """Each store: what it holds of its limit and what the window lane's last walk ran again of
+    """Each store: what it holds of its limit and what the window lane's last walk of its own range and of each cut in time since ran again of
     it, over what the range of each lane's last walk needs of it by `catalogue.asked_of`, which
     stands before the store discards anything; a store a range does not fit has its bar drawn to
     the most needed of it, hatched past the limit."""
@@ -835,35 +839,38 @@ class StoresPanel(Panel):
 
     def read(self, window):
         view = window.view
-        w = next((w for w in reversed(view.walks) if w.lane == "window"), window.walk)
+        at = next((i for i in range(len(view.walks) - 1, -1, -1) if view.walks[i].lane == "window"), None)
+        own, legs = (window.walk, []) if at is None else with_legs(view, at)
+        walked = [w for w in (own, *legs) if w is not None]
         stores = stores_at(view)
         asked = asked_of(view)
         out = []
         for s, (held, limit) in sorted(stores.items(), key=lambda x: (x[0] != "memo", store_name(x[0], view))):
-            again, need = 0 if w is None else w.recomputed.get(s, 0), asked.get(s, [])
+            again, need = sum(w.recomputed.get(s, 0) for w in walked), asked.get(s, [])
             over = any(n.over for n in need)
             full = max([n.bytes for n in need] + [limit or 0]) or 1
-            out.append(Line(store_name(s, view), f"{size(held)} of {size(limit or 0)} · {again or 'none'} again",
+            ran = "" if s.endswith(" stack") else f" · {again or 'none'} again"     # nothing a stack held is made again: its walk begins again
+            out.append(Line(store_name(s, view), f"{size(held)} of {size(limit or 0)}{ran}",
                             [(0, held / full, "ink"), *([(limit / full, 1, "hatch")] if over else [])], "; ".join(n.says for n in need), over))
         return out
 
 
 class GuiPanel(Panel):
-    """The GUI thread over the walk the window shows, by `catalogue.gui`: its worst lateness, and
+    """The GUI thread over the walk the window shows and since its lane's own range began, by `catalogue.gui`: its worst lateness, and
     its slots, its paints and the monitor's own as shares of the wall, the longest of each named."""
     title, about = "The interface thread", "gui"
 
     def read(self, window):
         if window.walk is None:
             return []
-        late, turns = gui(window.view, window.walk)
+        late, turns = gui(window.view, window.walk, own_began(window.view, window.walk))
         return [Line("worst", f"{late:.0f} ms late"),
                 *(Line("this monitor" if what == MONITOR else f"{what}s" + (f", {top} the longest" if top else ""), f"{share:.1%}")
                   for what, share, top in turns)]
 
 
 class MachinePanel(Panel):
-    """The machine over the walk the window shows, by `catalogue.machine`: in one sentence which
+    """The machine over the walk the window shows and since its lane's own range began, by `catalogue.machine`: in one sentence which
     resource is tight or that none is, each resource as SIEVE's and everything else's against the
     whole, and by `catalogue.alike` the walks under the plan now walked and as cold, a mark each
     from the least ms a row to the most."""
@@ -872,7 +879,7 @@ class MachinePanel(Panel):
     def read(self, window):
         if window.walk is None:
             return []
-        res, like = machine(window.view, window.walk), alike(window.view, window.walk)
+        res, like = machine(window.view, window.walk, own_began(window.view, window.walk)), alike(window.view, window.walk)
         self.says = tight(res)
         out = [Line(r.name, r.value, None if r.ours is None else [(0, r.ours, "ours"), (r.ours, r.ours + r.others, "else")],
                     r.note, r.tight) for r in res]
@@ -953,6 +960,7 @@ class Window(QWidget):
         self.log = self._log = Log()        # what the parts read, and the ledger's as last polled: one Log but while paused
         self._known = set()                 # the keys of the entries whose first sighting was said
         self.walk, self.rate, self.nodes, self.picked, self.marked, self._pick = None, None, {}, None, frozenset(), None
+        self._fps = None
         self.marked_turns = frozenset()
         self.parts, self.compact, self._armed = [], False, None
         self._judged, self._said, self._until = None, "", -math.inf     # (the view last polled, its now); the status's word and when it lapses
@@ -1078,7 +1086,12 @@ class Window(QWidget):
         self.walk = w = max((w for w in self.view.walks if w.done), key=lambda w: w.t1, default=None)
         self.rate = (None if w is None else figure.multiple if figure is not None and figure.lane == w.lane and figure.multiple
                      else realtime_multiple(w, graph.fps))
+        self._fps = graph.fps
         self._show()
+
+    def rate_of(self, walk):
+        """The multiple of real time `walk` went at: the pace's figure for the one the window shows, each other's its own."""
+        return self.rate if walk is self.walk else realtime_multiple(walk, self._fps)
 
     def _show(self):
         """Hands the parts what the last poll read, about the entry now picked."""

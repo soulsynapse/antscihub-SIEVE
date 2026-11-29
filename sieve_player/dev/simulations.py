@@ -25,6 +25,7 @@ from .. import document as D
 from ..catalogue import CLASSES, STALLS, WHOLE, Log
 from ..decoder import Decoder
 from ..graph import Graph
+from ..heldwalks import as_given
 from ..ledger import SETTLES_BY, Ledger
 from ..machine import Watch
 from ..pace import Pace
@@ -433,12 +434,13 @@ def _given_long(r):
     hook = r.worker.clipReady.connect(lambda results, start, fps: made.append(results))
     r.walk()        # the window is the clip, so what its chain made is what a clip walk would step
     r.tools["pile"].long = r.rows, STALLS + 1.5
-    r.worker.give_clip(r.rows, {nid: (g.entry(nid).raw_key, {f: v for f, v in r.series[-1][0][nid].items() if f not in ("gate", "key")})
-                                for nid in g.chain if g.entry(nid).steps or nid in g.heads})
+    given = as_given(g.snapshot(), {nid: r.series[-1][0][nid] for nid in g.chain if g.entry(nid).steps or nid in g.heads})
+    r.worker.give_clip(r.rows, {nid: (key, fields, None) for nid, (key, fields, _) in given.items()})     # under no code: what runs whole is run again
     r.worker.walk_clip(HAND)
-    r.wait(lambda: made, "the clip walk given its stepped nodes")
+    r.wait(lambda: r.tools["pile"].long is None, "the clip walk to run pile over the clip")
+    before = len(made)      # a result made before that run is not the walk's last
+    r.wait(lambda: len(made) > before, "the clip walk given its stepped nodes")
     r.worker.clipReady.disconnect(hook)
-    assert r.tools["pile"].long is None, "the clip walk did not run pile over the clip"
 
 
 def _behind(r):
@@ -453,6 +455,7 @@ SIMULATIONS = {"unread": (unread, "unread"), "memo": (memo, "thrash"), "cache": 
                "held": (held, "slower"), "slot": (slot, "waits"), "signals": (signals, "signals"),
                "frozen": (frozen, "late"), "holds": (holds, "late"), "unspanned": (unspanned, "late"),
                "again": (again, "restarts"), "stuck": (stuck, "stalls"), "unreturned": (unreturned, "late")}     # name -> (it, the class it builds)
+ALSO = {"unreturned": {"stalls"}}       # name -> the classes its fault is rightly found as beside the one it builds
 HEALTHY = {"walk": _healthy(_Run.walk), "rewalk": _healthy(_Run.walk, _Run.walk),
            "midclip": _healthy(lambda r: r.walk(r.rows // 4, r.rows // 2)), "scrub": _healthy(_scrubbed),
            "drag": _healthy(lambda r: _again(r, HAND)),
@@ -511,7 +514,7 @@ if __name__ == "__main__":
         t = time.perf_counter()
         seen = run(name, rows=rows)
         took = time.perf_counter() - t
-        found, want = {e.problem.kind for e in seen.log.ordered()}, {SIMULATIONS[name][1]} if name in SIMULATIONS else set()
+        found, want = {e.problem.kind for e in seen.log.ordered()}, {SIMULATIONS[name][1]} | ALSO.get(name, set()) if name in SIMULATIONS else set()
         late = [e.problem.subject for e in seen.log.ordered()       # with --long, a class judged under way is to be found there
                 if rows == LONG and e.problem.kind in want and e.problem.kind in CLASSES and e.problem.kind not in WHOLE and not under_way(e, seen.view)]
         wrong += found != want or bool(late)

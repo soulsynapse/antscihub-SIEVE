@@ -158,15 +158,23 @@ class _Walk:
 
     def begin(self, start, length, by=ASKED):
         """Starts over `length` rows from `start`, dropping every row held, and tells the probe a walk
-        began and `by` what, or with no row to walk that the range it was short of is closed."""
-        if (self.i < self.length or self.refolding) and not length:
-            self.graph.progress(self.i, self.i, (self.bytes, STACK_BYTES))
+        began and `by` what, or with no row to walk that the range it was short of is closed and
+        the rows it held are gone."""
+        self._says()
+        was, short, held = self.i, self.i < self.length or self.refolding, self.bytes
         self.start, self.length = start, length
         self.sent = time.perf_counter()
         self.graph.rests()
         self.drop()
         if length:
             self.graph.began(start, length, by)
+        elif short or held:
+            self.graph.progress(was, was, (0, STACK_BYTES))
+
+    def _says(self):
+        """Tells the probe what this walk's events are of, its lane's own range or the cut in time
+        it walks inside; every method the worker turns says so first."""
+        self.graph.inside(None if self.cut is None else (self.walked, *self.cut.extent.rows))
 
     def drop(self):
         self.i = self.ran = self.bytes = 0
@@ -174,6 +182,7 @@ class _Walk:
         self.refolding = False
 
     def turn(self):
+        self._says()
         g, p = self.graph, self.plan
         row = self.start + self.i
         if self.stale_given():
@@ -265,9 +274,10 @@ class _Walk:
         """A turn of a range already walked while behind(): fold() alone, the chain's rows standing
         as they are. In the stream it is a walk of the same range begun by a hand, its progress the
         rows every node of folding() has, and it is closed where the plot leaves those nodes first."""
+        self._says()
         g = self.graph
         if not self.refolding:
-            g.began(self.start, self.length, HAND)
+            g.began(self.start, self.length, HAND, refold=True)
         self.fold()
         done = min((self.at.get(nid, 0) for nid in self.folding()), default=self.length)
         self.refolding = done < self.length
@@ -330,6 +340,7 @@ class _Walk:
     def emit(self):
         if not self.i:
             return
+        self._says()
         g = self.graph
         self.show()
         results = None
@@ -357,6 +368,7 @@ class _Walk:
 
     def halt(self):
         """Stopped: the rows it has stand, and the count says so, to the window and to the probe."""
+        self._says()
         self.length = self.i
         self.graph.rests()
         self.report()

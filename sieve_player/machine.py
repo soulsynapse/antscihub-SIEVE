@@ -8,6 +8,7 @@ import os
 import sys
 import threading
 import time
+import traceback
 
 import psutil
 
@@ -163,7 +164,11 @@ class Watch(threading.Thread):
         while not self._stop_.wait(self._period):
             if self._still_out is not None:
                 self._sink("still_out", self._still_out(thread_cpu), time.perf_counter())
-            self._sink("machine", machine.read(), time.perf_counter())
+            try:
+                self._sink("machine", machine.read(), time.perf_counter())
+            except Exception:       # said once, and the sampling ends: a walk then reads as not sampled
+                print(f"SIEVE {time.strftime('%H:%M:%S')}: machine: a sample raised and no more are taken\n{traceback.format_exc()}", file=sys.stderr)
+                break
         machine.close()
 
     def close(self):

@@ -73,6 +73,32 @@ def cost(walk):
     return sum(r.ms for n in walk.nodes.values() for r in n.runs.values())
 
 
+def ranged(walk):
+    """A walk's lane and rows as written, and the cut in time it walked inside."""
+    rows = "" if walk.start is None else f" · rows {walk.start}..{walk.start + walk.length - 1}"
+    cut = "" if walk.cut is None else f" · inside {walk.cut[0]}'s rows {walk.cut[1]}..{walk.cut[2] - 1}"
+    return f"{walk.lane or 'walk'}{rows}{cut}{' · folded again' * walk.fold}"
+
+
+def with_legs(view, at):
+    """(the walk of its own range the lane of `view.walks[at]` last began at or before it, None
+    where the history has dropped it; the last walk with a row done of each cut in time the lane
+    walked since and the last refold of each range, until its own range began again, in the order
+    walked)."""
+    walks, lane = view.walks, view.walks[at].lane
+    own = next((i for i in range(at, -1, -1) if walks[i].lane == lane and walks[i].walk_of[1:] == (None, False)), None)
+    legs = {}
+    for w in walks[at if own is None else own + 1:]:
+        if w.lane != lane:
+            continue
+        if w.walk_of[1:] == (None, False):
+            break
+        if w.done:
+            legs.pop(w.walk_of, None)
+            legs[w.walk_of] = w
+    return None if own is None else walks[own], list(legs.values())
+
+
 def walk_row_ms(walk):
     """What a row of `walk` cost, its nodes' ms and its unprobed over the rows done, of which it has one."""
     return (cost(walk) + walk.unprobed) / walk.done
@@ -120,9 +146,9 @@ def store_name(store, view):
     return store if store == "memo" or store.endswith(" stack") else names.get(store, store[:6]) + " cache"
 
 
-def span(view, walk):
-    """The buckets of `view` that `walk` ran over."""
-    i0, i1 = (int(t // view.width) - view.first for t in (walk.t0, walk.t1))
+def span(view, walk, since=None):
+    """The buckets of `view` that `walk` ran over, or with `since` those from then to its last progress."""
+    i0, i1 = (int(t // view.width) - view.first for t in (walk.t0 if since is None else min(since, walk.t0), walk.t1))
     return view.buckets[max(i0, 0):max(i1 + 1, 0)]
 
 
@@ -150,17 +176,21 @@ def needs(view, walk):
     for is not in it."""
     nodes, out = (walk.plan or {}).get("nodes") or {}, {}
     for nid, key in (walk.keys or {}).items():
-        mean = {}
+        mean, cuts = {}, {}
         for w in view.walks:
             if (w.keys or {}).get(nid) != key or nid not in w.nodes:
                 continue
+            if w.cut is not None:
+                cuts[w.cut] = w.cut[2] - w.cut[1]
             made = {}
             for u, r in w.nodes[nid].runs.items():
                 if u.kind in _HELD_AS and (u.demand != "fold" or w.lane == walk.lane):
                     m = made.setdefault(_HELD_AS[u.kind], [0, 0])
                     m[0], m[1] = m[0] + r.count, m[1] + r.bytes
             mean.update({what: b / n for what, (n, b) in made.items() if n and b})
-        rows = 1 if (nodes.get(nid) or {}).get("static") else walk.length
+        # a node no walk of the range itself touched is asked for over the cuts in time it was walked inside, and no row outside them
+        inside = walk.cut is None and nid not in walk.nodes and cuts
+        rows = 1 if (nodes.get(nid) or {}).get("static") else min(walk.length, sum(cuts.values())) if inside else walk.length
         for what, b in mean.items():
             store = key if what == "row" else "memo"
             out[store] = out.get(store, 0) + b * rows
@@ -168,7 +198,7 @@ def needs(view, walk):
 
 
 class Need(NamedTuple):
-    """What the range of a lane's last walk asks one store to hold."""
+    """What a lane's own range, as last walked, asks one store to hold."""
     lane: str | None
     bytes: float
     over: bool          # past the store's limit
@@ -176,11 +206,11 @@ class Need(NamedTuple):
 
 
 def asked_of(view):
-    """{store: [Need]}, a Need for each lane's last walk in `view` whose range asks the store for
+    """{store: [Need]}, a Need for each lane's last walk of its own range in `view` that asks the store for
     anything, by `needs`, the lanes in the order each first walked. One past the store's limit
     says what a single pass over the range never shows: the next walk of it makes it all again."""
     stores, out = stores_at(view), {}
-    for w in {w.lane: w for w in view.walks}.values():
+    for w in {w.lane: w for w in view.walks if w.cut is None and not w.fold}.values():
         for store, n in needs(view, w).items():
             limit = stores.get(store, (0, None))[1]
             over = bool(limit and n > limit)
@@ -192,7 +222,7 @@ def asked_of(view):
 
 def shut(view, walk):
     """Whether `walk` takes no more rows: it has done its range, closed short of it or not, or its lane has begun another."""
-    return walk.done >= walk.length or any(w.lane == walk.lane and w.t0 > walk.t0 for w in view.walks)
+    return walk.done >= walk.length and not walk.closing or any(w.walk_of[:2] == walk.walk_of[:2] and w.t0 > walk.t0 for w in view.walks)
 
 
 _UNPROBED = ("unprobed", "row")
@@ -229,8 +259,9 @@ def _against(base, walk):
 
 
 class _Baseline(NamedTuple):
-    """What a lane's walks under `keys` and of `length` cost, through the walk begun at `t0`. It is
-    of every walk of the lane up to that one and of no other, so it stands when the history drops them."""
+    """What the walks of a lane's own range, or of one cut in time in it, cost under `keys` and of
+    `length`, through the walk begun at `t0`. It is of every such walk up to that one and of no
+    other, so it stands when the history drops them."""
     keys: dict | None
     length: int
     t0: float
@@ -302,7 +333,7 @@ def _comparable(walk, sofar):
 
 
 def _signalled(walk, sofar):
-    walked = walk.nodes.get((walk.plan or {}).get("walk"))
+    walked = walk.nodes.get((walk.plan or {}).get("walk") if walk.cut is None else walk.cut[0])
     return walked is not None and 2 * (walked.ran + walked.served) >= walk.done
 
 
@@ -612,10 +643,12 @@ def stalls(view):
     found with the call that holds the lane still out, and names the node of that call where
     `View.still_out` has the lane's thread in one. A lane whose thread is in a series node its
     plan runs whole is held to no time, such a run costing by the rows it is over, and what such
-    runs have taken since the lane's last row is no part of the time."""
+    runs have taken since the lane's last row is no part of the time. A thread walking no lane
+    that has been in one call of a node that long is a problem too, its subject the node and
+    found in no walk: a request for a row to show that has not returned."""
     out = []
     for lane, since in view.no_row_since.items():
-        w = next(w for w in reversed(view.walks) if w.lane == lane)
+        w = max((w for w in view.walks if w.lane == lane), key=lambda w: (w.done < w.length, w.t1))
         nodes = (w.plan or {}).get("nodes") or {}
 
         def whole(nid):
@@ -631,6 +664,14 @@ def stalls(view):
                            (f"{w.done} of {w.length} rows done", f"no row finished and no other lane's turn taken for {still:.1f} s", *([inside] if o else [])),
                            SOURCES["stalls"], w.id, since, "The walk has stopped finishing rows",
                            f"{o.node}, one call of which has not returned, at {at}" if o else f"what the {lane} walk is in at {at}", (o.node,) if o else ()))
+    nodes = (view.walks[-1].plan or {}).get("nodes") or {} if view.walks else {}
+    for thread, o in view.still_out.items():
+        out_for = view.now - o.since
+        if thread in view.walked_by.values() or out_for < STALLS or o.node in nodes and nodes[o.node]["kind"] == "series" and not nodes[o.node]["steps"]:
+            continue
+        line = f"one call of {o.node} has not returned for {out_for:.0f} s, on {thread} and under no walk"
+        out.append(Problem("stalls", o.node, NODE, line, None, None, (line,), SOURCES["stalls"], None, o.since,
+                           "A request has stopped returning", f"{o.node}, one call of which has not returned", (o.node,)))
     return out
 
 
@@ -660,7 +701,8 @@ class Log:
     over settles and once more when it takes no more rows and its last bucket has: what it shows at
     any of those is found, and stands; a walk counts once toward an entry. A class of WHOLE is
     judged at the last alone. An entry holds while a walk not yet judged for the last time has
-    shown it, or the last walk of any lane that its class could judge did. A class of `spans`
+    shown it, or the last walk its class could judge of any lane's own range did, or of any cut in
+    time a walk of which the view still holds. A class of `spans`
     judges each bucket once, as it settles. A class of `clock` judges what the view says of now,
     each time the ledger says the stream's clock has moved on, `clock`: its entry holds while it
     is found and a walk counts once toward it. `classes` given, `spans` and `clock` are none but
@@ -676,8 +718,8 @@ class Log:
         self._spanned = None    # the index of the first bucket no class of `spans` has judged
         self._sofar = {}        # a walk's id -> Sofar, of the walks not judged for the last time
         self._final = set()     # the ids of those that were, while the ledger holds them
-        self._held = {}         # (lane, class) -> the keys the lane's last walk the class could judge showed
-        self._baselines = {}    # lane -> _Baseline through its last walk judged for the last time
+        self._held = {}         # (a Walk's walk_of, class) -> the keys the last walk of it the class could judge showed
+        self._baselines = {}    # a Walk's walk_of -> _Baseline through the last walk of it judged for the last time
 
     def back(self, width):
         """The buckets of `width` seconds behind the one it judges that a class may read."""
@@ -707,7 +749,7 @@ class Log:
             s = self._sofar.setdefault(w.id, Sofar())
             s.take(view, w, end)
             final = shut(view, w) and (upto is None or w.t1 // view.width <= upto)
-            b = self._baselines.get(w.lane, _NO_BASELINE)
+            b = self._baselines.get(w.walk_of, _NO_BASELINE)
             s.base, s.prev = b.of(w), b.last
             if w.done >= PARTS:
                 for kind, detect in self.classes.items():
@@ -722,11 +764,14 @@ class Log:
                             e.count += 1
             if final:
                 for kind, keys in s.found.items():
-                    self._held[w.lane, kind] = keys
-                self._baselines[w.lane] = b.after(w)
+                    self._held[w.walk_of, kind] = keys
+                self._baselines[w.walk_of] = b.after(w)
                 self._final.add(w.id)
                 del self._sofar[w.id]
-        held = {w.id for w in view.walks}
+        held, cuts = {w.id for w in view.walks}, {w.walk_of for w in view.walks}
+        # a lane is walked again; a cut in time may have left the plan, and is held no longer than its walks
+        self._baselines = {of: b for of, b in self._baselines.items() if of[1] is None or of in cuts}
+        self._held = {key: keys for key, keys in self._held.items() if key[0][1] is None or key[0] in cuts}
         self._final &= held
         self._sofar = {wid: s for wid, s in self._sofar.items() if wid in held}
         shown = {key for s in self._sofar.values() for keys in s.found.values() for key in keys}
@@ -740,6 +785,7 @@ class Log:
 
     def clock(self, view):
         """Takes into the entries what `view` says of now."""
+        now = set()
         for kind, detect in self.clocks.items():
             self.checked.add(kind)
             found = set()
@@ -752,8 +798,9 @@ class Log:
             for key, e in self.entries.items():
                 if key[0] == kind:
                     e.holds = key in found
+            now |= found
         held = {w.id for w in view.walks}
-        self._clocked = {x for x in self._clocked if x[1] in held}
+        self._clocked = {x for x in self._clocked if x[1] in held or x[1] is None and x[0] in now}     # one found in no walk is one sighting while it lasts
 
     def _sight(self, p):
         """The entry of `p`, made if it is the first sighting, its problem `p` unless it has a later one."""
@@ -939,10 +986,19 @@ def naming(entries):
     return out
 
 
-def gui(view, walk):
-    """The GUI thread over `walk`: (its worst lateness in ms, [(what, its share of the wall, the
-    longest of them)]) for its slots, its paints and the monitor's own of both."""
-    bs, by = span(view, walk), {}
+def own_began(view, walk):
+    """When the walk of its own range that `walk`'s lane last began at or before `walk` began, by
+    `with_legs`: with `walk` a leg, since when the lane has been on what a table of it shows. None
+    where the history has dropped that walk or `walk` is not the view's."""
+    at = next((i for i, w in enumerate(view.walks) if w.id == walk.id), None)
+    own = None if at is None else with_legs(view, at)[0]
+    return None if own is None else own.t0
+
+
+def gui(view, walk, since=None):
+    """The GUI thread over `walk`, or from `since` to its last progress: (its worst lateness in ms,
+    [(what, its share of the wall, the longest of them)]) for its slots, its paints and the monitor's own of both."""
+    bs, by = span(view, walk, since), {}
     for b in bs:
         for name, ms in b.turns.items():
             by[name] = by.get(name, 0.0) + ms
@@ -969,13 +1025,13 @@ class Resource:
     tight: bool
 
 
-def machine(view, walk):
+def machine(view, walk, since=None):
     """[Resource] for `walk`, memory, cores, disk and GPU, from the "machine" samples in the buckets
-    it ran over, or the last before it when it was shorter than their period; [] with none, and a
+    it ran over, or those from `since`, or the last before it when it was shorter than their period; [] with none, and a
     resource the sample could not read is left out. Memory's hard faults are a figure beside it and
     no part of whether it is tight: a mapped file's first read is one as a page file's is."""
     at = max(int(walk.t1 // view.width) - view.first + 1, 0)
-    seen = [b for b in span(view, walk) if b.machine] or [b for b in reversed(view.buckets[:at]) if b.machine][:1]
+    seen = [b for b in span(view, walk, since) if b.machine] or [b for b in reversed(view.buckets[:at]) if b.machine][:1]
 
     def most(name, share):
         return max((b.machine[name] for b in seen if b.machine.get(name)), key=share, default=None)
@@ -1018,9 +1074,9 @@ def tight(resources):
 
 def alike(view, walk):
     """The ms a row, its nodes' and its unprobed, of each walk in `view` to set beside `walk`: its
-    lane's, whole, of its length, under its plan and as cold, each node having run on as many rows;
+    lane's of its own range or of its cut in time, whole, of its length, under its plan and as cold, each node having run on as many rows;
     `walk`'s own among them when it is whole. Oldest first."""
     mine = _rows_ran(walk)
     return [walk_row_ms(w) for w in view.walks
-            if w.lane == walk.lane and w.keys == walk.keys and w.length == walk.length and w.done >= w.length
+            if w.walk_of == walk.walk_of and w.keys == walk.keys and w.length == walk.length and w.done >= w.length
             and not w.replanned and _rows_ran(w) == mine]

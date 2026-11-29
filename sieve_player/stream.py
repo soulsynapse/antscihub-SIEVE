@@ -62,8 +62,9 @@ class Event:
     demand: str | None  # "walk" | "fold" | "display": what asked at the top for everything under it; see Emitter.demand()
     asked: str | None   # the node the demand named: the walked or chain node, the folded one, the shown or overlaid
     lane: str | None    # "window" | "clip" | "scrub": the worker's range the row belonged to; None off the worker
-    facts: dict | None  # sync: the plan begun and the selection, see plan.facts() and Emitter.sync(); progress: the lane's memo hits and the stores, see Graph.progress(); begin: "by", what began the walk, see Graph.began()
+    facts: dict | None  # sync: the plan begun and the selection, see plan.facts() and Emitter.sync(); progress: the lane's memo hits and the stores, see Graph.progress(); begin: "by", what began the walk, and "refold" on a refold, see Graph.began()
     shape: tuple | None # of what a span read or made: a decode's or a read's frame, a run's result, a fold's plane; None for what has none
+    cut: tuple | None   # (the node read, the first row, the row past the last) of the cut in time the lane was walking inside; None on its own range and off the worker; see Emitter.inside()
 
 
 class Emitter:
@@ -82,6 +83,11 @@ class Emitter:
         """The lane this thread last said it serves, or None."""
         return getattr(self._thread, "lane", None)
 
+    @property
+    def walking(self):
+        """(the lane, the cut in time inside it or None) this thread last said its events are of."""
+        return getattr(self._thread, "lane", None), getattr(self._thread, "cut", None)
+
     def emit(self, kind, nid, row, key, nbytes, ms=0.0, t=None, cpu_ms=0.0, length=None, keys=None, reader=None, facts=None, shape=None):
         """One Event to `on_event`, stamped here with what every event carries: its start, the
         thread, and what the thread says it is serving, the demand open on it and its lane. The probe
@@ -91,7 +97,7 @@ class Emitter:
             demand, asked = getattr(p, "demand", (None, None))
             self.on_event(Event(nid, row, key, kind, nbytes, ms, time.perf_counter() if t is None else t,
                                 threading.current_thread().name, cpu_ms, getattr(p, "serves", None), length, keys,
-                                reader, demand, asked, getattr(p, "lane", None), facts, shape))
+                                reader, demand, asked, getattr(p, "lane", None), facts, shape, getattr(p, "cut", None)))
 
     def _stack(self):
         stack = self._thread.__dict__.get("stack")
@@ -136,14 +142,19 @@ class Emitter:
         "rest" or a "wake". A thread that says either is one whose silence between the two is no
         span still out, and whose silence after a wake may be; the worker says a wake as it starts and both around its wait.
         Neither serves anything nor is in a lane, whatever the thread did last."""
-        self._thread.serves = self._thread.lane = None
+        self._thread.serves = self._thread.lane = self._thread.cut = None
         self.emit(REST if resting else WAKE, None, None, None, 0)
 
     def serving(self, what, lane=None):
         """What the events this thread emits from here on served, "scrub" or "walk", and the
         lane they are in; the worker says before each job's turn, since only it knows, and nothing
-        else sets it."""
-        self._thread.serves, self._thread.lane = what, lane
+        else sets it. They are of the lane's own range until inside() says otherwise."""
+        self._thread.serves, self._thread.lane, self._thread.cut = what, lane, None
+
+    def inside(self, cut):
+        """The events this thread emits from here on are of a walk inside `cut`, a cut in time as
+        Event.cut has one, or with None of its lane's own range; a walk says so as it is turned."""
+        self._thread.cut = cut
 
     @contextmanager
     def demand(self, what, nid):

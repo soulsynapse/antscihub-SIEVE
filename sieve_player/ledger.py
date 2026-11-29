@@ -16,11 +16,12 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field, fields, replace
 from typing import NamedTuple
 
-from .stream import (BEGIN, CACHE, CANCEL, DECODE, EVICT, FOLD, NODE_FACTS, NODES, OWN, PLAN_FACTS, PROGRESS, REST, RUN, SEEK, STEP, SYNC,
+from .stream import (ASKED, BEGIN, CACHE, CANCEL, DECODE, EVICT, FOLD, NODE_FACTS, NODES, OWN, PLAN_FACTS, PROGRESS, REST, RUN, SEEK, STEP, SYNC,
                      TURNS, UNCACHE, WAKE, WATCH)
 from .trace import read_dump
 
 PARTS = 8           # the pieces a walk's range is cut into for a node's cost along it
+CUTS = 512          # the cuts in time a ledger keeps the last walk of, the longest unwalked dropped past it
 BACKLOG = 4096      # events and samples queued before the thread that queues the next folds them itself
 FINEST = 2.0 ** -10 # ms; the bottom of a distribution's first bin
 OCTAVE = 8          # bins to a doubling of ms
@@ -42,7 +43,7 @@ class Bucket:
     ms: dict = field(default_factory=dict)          # thread -> {node: ms}, exclusive of the runs a run opened
     rows: dict = field(default_factory=dict)        # lane -> rows finished
     unprobed: float = 0.0                           # ms between a lane's rows that no span covers
-    stores: dict = field(default_factory=dict)      # "memo", a cache's key or "<lane> stack" -> (bytes held, limit) at the bucket's last progress
+    stores: dict = field(default_factory=dict)      # "memo", a cache's key, "<lane> stack" or of a walk inside a cut in time "<lane> cut stack", held beside the lane's -> (bytes held, limit) at the bucket's last progress
     recomputed: dict = field(default_factory=dict)  # store -> computations and decodes of what it had discarded
     seeks: dict = field(default_factory=dict)       # node -> seeks
     late: float = 0.0                               # the worst lateness sampled, ms
@@ -52,7 +53,7 @@ class Bucket:
     machine: dict = field(default_factory=dict)     # the last "machine" sample in it, as machine.Machine.read gives one; {} with none
     calls: dict = field(default_factory=dict)       # a key of `turns` -> the spans of it that began in the bucket
     own: dict = field(default_factory=dict)         # thread -> {name: ms}: a reader's own work there, the dump's writer and the ledger's bookkeeping, apart from `ms`
-    begins: dict = field(default_factory=dict)      # lane -> {what began a walk of it, one of stream.BEGUN_BY: the walks so begun in the bucket}; a begin that says none is not in it
+    begins: dict = field(default_factory=dict)      # lane -> {what began a walk of it, one of stream.BEGUN_BY: the walks so begun in the bucket}; a begin that says none is not in it, nor one inside a cut in time by an ask, the lane going on to its next cut
     longest: dict = field(default_factory=dict)     # node -> [ms, CPU ms, its start] of its longest span of LONG ms or more that ended in the bucket, of the kinds that are no read
     shared: bool = field(default=False, compare=False, repr=False)
 
@@ -140,10 +141,18 @@ class Walk:
     wait: float = 0.0                               # its tool spans' wall less their CPU, ms; summed signed, one span's being a tick's noise either way
     read_wait: float = 0.0                          # the same of its reads, where it is the decoder's threads
     selected: list = field(default_factory=list)    # the nodes the player had selected as it began and while it walked
+    cut: tuple | None = None                        # (the node read, the first row, the row past the last) of the cut in time it walked inside; None for a lane's own range
+    fold: bool = False                              # a refold: the rows stood and their folds alone were made again
+    closing: bool = False                           # its rows are done and its thread, one that says when it rests, has said nothing since of anything else: its whole runs may be still to come
 
     @property
     def id(self):
         return WalkId(self.lane, self.t0)
+
+    @property
+    def walk_of(self):
+        """What the walk is one walk of, which a lane walks again and again: its own range or one cut in time, walked or folded again."""
+        return self.lane, self.cut, self.fold
 
     def copy(self):
         return replace(self, nodes={n: v.copy() for n, v in self.nodes.items()}, recomputed=dict(self.recomputed),
@@ -189,6 +198,11 @@ class _Lane:
         self.synced = False     # a sync landed since the walk began
 
 
+def _of(ev):
+    """The key of `_lanes` an event is under: its lane, and the cut in time it was walking inside."""
+    return ev.lane, None if ev.cut is None else tuple(ev.cut)
+
+
 class Ledger:
     """`width` is a bucket's seconds, `history` the buckets kept, `walks` the records kept, a
     lane's walk under way never dropped for another's, and `discards` how many discarded (key, row) are remembered for telling a recomputation. `event` and
@@ -223,7 +237,8 @@ class Ledger:
         self._buckets, self._newest = {}, None
         self._first = None              # the lowest index of `_buckets`, or None where it is to be read off them again
         self._walks = deque()
-        self._lanes = {}
+        self._lanes = {}                # (a lane, a cut in time of it or None for its own range) -> _Lane
+        self._closing = {}              # thread -> the Walk of it that is `closing`
         self._plan = self._keys = self._selected = None
         self._nest = {}                 # thread -> [(start, end)] of the spans whose opening run has not emitted yet
         self._spent = {}                # thread -> ms accounted for: every span's, and the unprobed time given out
@@ -275,7 +290,7 @@ class Ledger:
         walks = [w.copy() if kept and id(w) in walking else w for w in self._walks]
         found = self._tell("copy") if kept and self._watch is not None else None
         since, by = self._no_row_since()
-        spent = {name: dict(self._lanes[name].spans) for name in since}
+        spent = {name: dict(self._lanes[of].spans) for of in self._walking().values() for name in of[:1]}
         if self._newest is None:
             return View(self.width, 0, [], walks, self._settled, found, self._now, since, by, dict(self._out), spent)
         first = self._lowest()
@@ -288,14 +303,19 @@ class Ledger:
     def _no_row_since(self):
         """(View.no_row_since, View.walked_by): of the lanes a thread has short of their ranges the one that last began
         or finished a row is the one it is walking, the ladder giving a turn to no lane behind another."""
+        walking = {thread: (self._lanes[of].t, of[0]) for thread, of in self._walking().items()}
+        return ({name: max([t, *(at for other, at in self._last.get(thread, {}).items() if other != name)])
+                 for thread, (t, name) in walking.items()}, {name: thread for thread, (t, name) in walking.items()})
+
+    def _walking(self):
+        """{thread: the key of `_lanes` it is walking}, of the threads that say when they rest and are not resting."""
         walking = {}
-        for name, lane in self._lanes.items():
+        for of, lane in self._lanes.items():
             w = lane.walk
             if (w is not None and w.done < w.length and lane.t is not None and lane.thread in self._clear
                     and lane.thread not in self._resting and lane.t >= walking.get(lane.thread, (lane.t,))[0]):
-                walking[lane.thread] = lane.t, name
-        return ({name: max([t, *(at for other, at in self._last.get(thread, {}).items() if other != name)])
-                 for thread, (t, name) in walking.items()}, {name: thread for thread, (t, name) in walking.items()})
+                walking[lane.thread] = lane.t, of
+        return {thread: of for thread, (t, of) in walking.items()}
 
     def _settle(self, newest=None):
         """Moves the last settled bucket on to where the stream now puts it and tells `watch`;
@@ -317,6 +337,9 @@ class Ledger:
         while q:
             item = q.popleft()
             at = item[2] if isinstance(item, tuple) else item.t + item.ms / 1000
+            if not isinstance(item, tuple) and (w := self._closing.get(item.thread)) is not None and (item.kind == REST or _of(item) != w.walk_of[:2]):
+                w.closing = False
+                del self._closing[item.thread]
             if isinstance(item, tuple):
                 name, value, t = item
                 if name == "still_out":
@@ -328,6 +351,8 @@ class Ledger:
                     else:
                         b.machine = value
             elif item.kind in (REST, WAKE):
+                if item.kind == WAKE and item.thread in self._resting:      # a rest is no lane's time between two rows
+                    self._spent[item.thread] = self._spent.get(item.thread, 0.0) + (item.t - self._clear[item.thread]) * 1000
                 self._clear[item.thread] = item.t
                 (self._resting.add if item.kind == REST else self._resting.discard)(item.thread)
                 self._bucket(int(item.t // self.width))
@@ -336,9 +361,13 @@ class Ledger:
                 self._said(item.thread, item.t)
             elif item.kind == BEGIN:
                 self._said(item.thread, item.t)
-                self._begin(item, item.row)
+                began = self._begin(item, item.row).walk
+                stack = f"{item.lane or 'walk'}{' cut' * (began.cut is not None)} stack"
+                told = next((self._buckets[i].stores[stack] for i in sorted(self._buckets, reverse=True) if stack in self._buckets[i].stores), None)
+                if told is not None and told[0] and not began.fold and (b := self._bucket(int(item.t // self.width))) is not None:
+                    b.stores = stores_after(b.stores, {stack: (0, told[1])})    # a walk begun holds no row; a refold's rows stand
                 by = (item.facts or {}).get("by")
-                if by is not None and (b := self._bucket(int(item.t // self.width))) is not None:
+                if by is not None and not (item.cut and by == ASKED) and (b := self._bucket(int(item.t // self.width))) is not None:
                     began = b.begins.setdefault(item.lane, {})
                     began[by] = began.get(by, 0) + 1
             elif item.kind == SYNC:
@@ -413,9 +442,19 @@ class Ledger:
                 yield b, part
 
     def _begin(self, ev, start):
-        lane = self._lanes.setdefault(ev.lane, _Lane())
+        of = _of(ev)
+        lane = self._lanes.get(of)
+        if lane is None:
+            lane = self._lanes[of] = _Lane()
+            cuts = [k for k in self._lanes if k[1] is not None]
+            if len(cuts) > CUTS:        # a cut in time may have left the plan
+                del self._lanes[min((k for k in cuts if k != of), key=lambda k: self._lanes[k].t or 0.0)]
         old, lane.walk = lane.walk, Walk(ev.lane, start, ev.length, self._plan, self._keys, ev.t, ev.t,
-                                         selected=[] if self._selected is None else [self._selected])
+                                         selected=[] if self._selected is None else [self._selected],
+                                         cut=of[1], fold=bool((ev.facts or {}).get("refold")))
+        if old is not None and old.closing:
+            old.closing = False
+            self._closing.pop(ev.thread, None)
         at = None if old is None or old.done else next((i for i, w in enumerate(self._walks) if w is old), None)
         if at is not None:
             del self._walks[at]
@@ -463,7 +502,7 @@ class Ledger:
             b.longest[ev.node] = [ev.ms, ev.cpu_ms, ev.t]
         if ev.reader is None:
             self._said(ev.thread, end)
-        lane = self._lanes.get(ev.lane)
+        lane = self._lanes.get(_of(ev))
         if ev.reader is None and lane is not None:
             lane.spans[ev.node] = lane.spans.get(ev.node, 0.0) + end - ev.t
         walk = None if lane is None else lane.walk
@@ -504,7 +543,7 @@ class Ledger:
         return end
 
     def _progress(self, ev):
-        lane = self._lanes.get(ev.lane)
+        lane = self._lanes.get(_of(ev))
         if lane is None or lane.walk is None or ev.row < lane.walk.done:
             lane = self._begin(ev, None)
             lane.walk.done, lane.t = ev.row - 1, None       # no beginning was marked: the row is all that is known of it
@@ -516,15 +555,17 @@ class Ledger:
                 bucket.unprobed += gap * share
             spent = self._spent[ev.thread] = spent + gap
             walk.unprobed += gap
-        lane.t, lane.at, lane.thread = ev.t, spent, ev.thread
+        lane.t, lane.at, lane.thread = None if ev.row >= ev.length else ev.t, spent, ev.thread     # a walk with its rows done has no time between rows
         rows = ev.row - walk.done
         walk.done, walk.length, walk.t1 = ev.row, ev.length, ev.t
         walk.replanned = walk.replanned or lane.synced
+        if walk.done >= walk.length and ev.thread in self._clear:
+            walk.closing, self._closing[ev.thread] = True, walk
         b = self._bucket(int(ev.t // self.width))
         if b is not None:
             if rows:
                 b.rows[ev.lane] = b.rows.get(ev.lane, 0) + rows
-            told = {"memo": facts.get("memo"), **facts.get("caches", {}), f"{ev.lane or 'walk'} stack": facts.get("stack")}
+            told = {"memo": facts.get("memo"), **facts.get("caches", {}), f"{ev.lane or 'walk'}{' cut' * (walk.cut is not None)} stack": facts.get("stack")}
             b.stores = stores_after(b.stores, {store: (s["bytes"], s["limit"]) for store, s in told.items() if s is not None})
         if rows:
             served = {n for n, f in ((walk.plan or {}).get("nodes") or {}).items() if f["served"]}
@@ -556,12 +597,12 @@ def row_cost(walks, nid, key):
     """(ms a run, the runs counted, the walk's lane): `nid`'s own work on one row at the mean of its
     ROW_RUNS in the latest of `walks`, oldest first, that has any and was walked under one plan in
     which `nid` had `key`. A row a store held emits no run, so the mean is of cold rows. None with
-    no such walk; a walk that ran `nid` whole as a chain node is none, its run being of no one row."""
+    no such walk; a walk that ran `nid` whole as a series node is none, its run being of no one row."""
     for w in reversed(walks):
         node, plan = w.nodes.get(nid), w.plan or {}
         if node is None or w.replanned or (w.keys or {}).get(nid) != key:
             continue
-        if nid in (plan.get("chain") or ()) and not plan["nodes"][nid]["steps"]:
+        if (of := (plan.get("nodes") or {}).get(nid)) is not None and of["kind"] == "series" and not of["steps"]:
             continue
         runs = [r for under, r in node.runs.items() if under.kind in ROW_RUNS]
         n = sum(r.count for r in runs)
@@ -672,5 +713,5 @@ def saved(path):
         for n, x in _record(w, of[Walk], path)["nodes"].items():
             runs = [_record(r, Under._fields + Total._fields, path) for r in _record(x, of[Node], path)["runs"]]
             nodes[n] = Node(**x | {"runs": {Under(*(r[f] for f in Under._fields)): Total(*(r[f] for f in Total._fields)) for r in runs}})
-        ledger._walks.append(Walk(**w | {"nodes": nodes, "plan": _plan(w["plan"], path)}))
+        ledger._walks.append(Walk(**w | {"nodes": nodes, "plan": _plan(w["plan"], path), "cut": None if w["cut"] is None else tuple(w["cut"])}))
     return ledger, d["more"]

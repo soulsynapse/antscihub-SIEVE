@@ -1,19 +1,27 @@
 """The ledger: buckets and walks off the stream alone, the same from a dump as live."""
 import copy
 import threading
+from collections import defaultdict
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from sieve_player import document as D
 from sieve_player.graph import Graph
+from sieve_player.catalogue import asked_of, needs, shut, stores_at, with_legs
 from sieve_player.ledger import BACKLOG, PARTS, Ledger, replay, save, saved
+from sieve_player.report import report
+from sieve_player.stats import Stats
 from sieve_player.stream import Event
 from sieve_player.trace import FIELDS, Dump
+from sieve_player.worker import Worker
 from tests.test_graph import TOOLS, Dec, add, gray
 
 
-def walk(g, rows, every=1):
+def walk(g, rows, every=1, cut=None):
     g.serving("walk", "window")
+    g.inside(cut)
     g.began(rows[0], len(rows))
     for i, r in enumerate(rows):
         g.walk_row(r)
@@ -41,19 +49,23 @@ def test_a_dump_replays_into_the_ledger_the_live_one_was(tmp_path):
     doc.node("add").params["k"] = 2
     g.sync()
     walk(g, range(6))
+    walk(g, range(2, 5), cut=("gray", 2, 5))
     t = live.view().walks[-1].t1
     for led in (live, dump):
         led.sample("late", 40.0, t)
     dump.close()
     seen = live.view()
     assert replay(dump.path).view() == seen and max(b.late for b in seen.buckets) == 40.0
-    first, second = seen.walks
+    first, second, leg = seen.walks
+    assert leg.cut == ("gray", 2, 5) and with_legs(seen, 2) == with_legs(seen, 1) == (second, [leg]) and with_legs(seen, 0) == (first, [])
+    assert [n.bytes for n in asked_of(seen)["memo"]] == [needs(seen, second)["memo"]] != [needs(seen, leg)["memo"]]    # what a lane needs is its own range's
+    assert "LEG      window · rows 2..4 · inside gray's rows 2..4 · 3 done" in report([], seen)     # a walk inside a cut in time is told beside its lane's own range
     assert (first.lane, first.start, first.length, first.done) == ("window", 0, 6, 6) and first.t0 < first.t1 <= second.t0
     assert first.plan["walk"] == "add" and first.keys["gray"] == second.keys["gray"] and first.keys["add"] != second.keys["add"]
     assert {n: runs(v) for n, v in first.nodes.items()} == {"add": 6, "gray": 6, "video": 0} and runs(first.nodes["video"], "decode") == 6
     assert {n: runs(v) for n, v in second.nodes.items() if v.runs} == {"add": 6}       # gray was held: only what changed ran, and all of it
     assert set(first.nodes["gray"].runs) == {("run", "walk", "add")} and not (first.replanned or second.replanned)
-    assert sum(b.rows.get("window", 0) for b in seen.buckets) == 12 and seen.buckets[-1].stores["memo"] == (g.memo.bytes, g.memo.limit)
+    assert sum(b.rows.get("window", 0) for b in seen.buckets) == 15 and seen.buckets[-1].stores["memo"] == (g.memo.bytes, g.memo.limit)
     save(seen, tmp_path / "history.json", document=doc.to_dict())      # the hand-over for a slowdown of no class: history, plans, document
     back, more = saved(tmp_path / "history.json")
     assert back.view() == seen and D.Document.from_dict(more["document"]).node("add").params["k"] == 2
@@ -61,6 +73,53 @@ def test_a_dump_replays_into_the_ledger_the_live_one_was(tmp_path):
     short.event(event("sync", 0.0, facts={k: v for k, v in first.plan.items() if k != "pinned"}))
     with pytest.raises(ValueError, match="a sync's facts.*pinned"):      # a fact gone from a sync fails where the ledger takes it, not where one is read
         short.view()
+    queued = Ledger()
+    for t, (by, cut) in enumerate((("asked", None), ("asked", ["gray", 2, 5]), ("shape", ["gray", 2, 5]))):
+        queued.event(event("begin", float(t), row=2, length=3, facts={"by": by}, cut=cut))
+    assert [b.begins for b in queued.view().buckets if b.begins] == [{"window": {"asked": 1}}, {"window": {"shape": 1}}]   # a lane going on to its next cut has not begun again
+    stacked = Ledger()
+    for t, kind, cut, facts in ((0.0, "begin", None, None), (0.01, "progress", None, {"stack": {"bytes": 5, "limit": 9}}),
+                                (0.02, "begin", ["gray", 2, 5], None), (0.03, "progress", ["gray", 2, 5], {"stack": {"bytes": 3, "limit": 9}})):
+        stacked.event(event(kind, t, row=1, length=3, facts=facts, cut=cut))
+    assert stacked.view().buckets[-1].stores == {"window stack": (5, 9), "window cut stack": (3, 9)}    # the lane's own stack is held beside the cut's
+    stacked.event(event("begin", 0.04, row=1, length=3))
+    assert stacked.view().buckets[-1].stores == {"window stack": (0, 9), "window cut stack": (3, 9)}    # a walk begun again holds no row yet
+
+
+def test_an_event_is_of_the_walk_its_cut_names_and_a_rest_is_no_walks_time():
+    """A lane's own range and each cut in time are walked in turns of one thread: an event is kept
+    in the walk of its own cut whichever began last, a rest between two rows is not their unprobed
+    time, a walk with its rows done is not shut until its thread says something else, and a refold
+    is no walk of the range."""
+    led, leg = Ledger(), ["gray", 2, 8]
+
+    def tell(*events):
+        for t, kind, row, length, cut, facts in events:
+            led.event(event(kind, t, row=row, length=length, cut=cut, facts=facts))
+        return led.view()
+
+    view = tell((0.0, "wake", None, None, None, None), (0.0, "begin", 0, 3, None, None), (0.01, "progress", 3, 3, None, None))
+    assert view.walks[0].closing and not shut(view, view.walks[0])      # its whole runs may be still to come
+    tell((0.02, "begin", 2, 6, leg, None), (0.03, "progress", 3, 6, leg, None), (0.04, "rest", None, None, None, None),
+         (3.04, "wake", None, None, None, None), (3.05, "progress", 4, 6, leg, None),
+         (3.06, "begin", 0, 3, None, None),             # the lane is asked again with the leg under way
+         (3.07, "progress", 4, 4, leg, None))           # and the leg, halted, says where it stopped
+    view = tell((3.08, "progress", 1, 3, None, None))
+    assert [(w.cut, w.start, w.done, w.length) for w in view.walks] == [(None, 0, 3, 3), (tuple(leg), 2, 4, 4), (None, 0, 1, 3)]
+    assert round(view.walks[1].unprobed) == 50 and sum(n for b in view.buckets for n in b.rows.values()) == 8
+    assert shut(view, view.walks[0]) and shut(view, view.walks[1]) and not any(w.closing for w in view.walks)
+    view = tell((3.09, "progress", 3, 3, None, None), (3.10, "rest", None, None, None, None), (3.11, "wake", None, None, None, None),
+                (3.12, "begin", 0, 3, None, {"refold": True}), (3.13, "progress", 3, 3, None, None))
+    own, legs = with_legs(view, len(view.walks) - 1)
+    assert own.id == view.walks[2].id and [w.fold for w in legs] == [True] and shut(view, own)
+    g, told = Graph(D.from_tools([gray, add]), Dec(), TOOLS), []
+    g.on_event = lambda ev: told.append((ev.cut, ev.facts["hits"])) if ev.kind == "progress" else None
+    g.serving("walk", "window")
+    g._hit("gray", 0)
+    for cut in (tuple(leg), None):
+        g.inside(cut)
+        g.progress(1, 3)
+    assert told == [(tuple(leg), {}), (None, {"gray": 1})]      # what the memo held for the range is not told by a leg's progress
 
 
 def test_a_walk_says_how_cold_it_was_and_what_a_store_made_it_compute_again():
@@ -198,3 +257,83 @@ def test_the_queue_is_bounded_with_no_reader_whether_events_or_samples_feed_it(c
         led.event(event("slot", i * 0.1, 1.0, "walked"))
     view, err = led.view(), capsys.readouterr().err
     assert err.count("raised in settled") == 1 and "not kept" not in err and view.found is None and view.buckets
+
+
+def test_the_ledger_says_what_a_walk_over_a_cut_in_time_spent(monkeypatch):
+    """Every cost set here, on clocks handed in and with the worker's turns taken on this thread:
+    the ledger's runs and ms of each node, in its walks and in its buckets, its wait, its unprobed
+    time and its stores are what the window, the clip and a leg for each period spent and hold."""
+    wall, cpu, spent, turns = [100.0], [0.0], defaultdict(lambda: [0, 0.0, 0.0]), 0
+    monkeypatch.setattr("sieve_player.stream.time", SimpleNamespace(perf_counter=lambda: wall[0], thread_time=lambda: cpu[0]))
+    cost = {"gray": (2.0, 1.0), "period": (1.0, 1.0), "above": (3.0, 0.5), "below": (4.0, 2.0)}     # a run's or a step's (wall ms, CPU ms)
+
+    def took(nid):
+        wall[0], cpu[0] = wall[0] + cost[nid][0] / 1000, cpu[0] + cost[nid][1] / 1000
+        spent[nid] = [spent[nid][0] + 1, spent[nid][1] + cost[nid][0], spent[nid][2] + cost[nid][0] - cost[nid][1]]
+
+    def frame(name, expects="gray", **more):
+        def run(frames, row, params):
+            f = frames(row)
+            took(name)
+            return f[..., 0] if f.ndim == 3 else f
+        return SimpleNamespace(NAME=name, KIND="frame", EXPECTS=expects, PRODUCES="gray", PARAMS={}, run=run, **more)
+
+    def series(name):
+        def step(state, row, i, params):
+            took(name)
+            return state, {"signal": float(row[0, 0])}
+        return SimpleNamespace(NAME=name, KIND="series", EXPECTS="gray", PRODUCES="signal", PARAMS={}, step=step,
+                               run=lambda s, params: {"signal": np.asarray([float(r[0, 0]) for r in s.data])})
+
+    period = frame("period", key_params=lambda params: {}, reach_in_rows=lambda params: (0, 0),
+                   cut_extents=lambda params, result, count: [{"rows": r} for r in params["rows"]])
+    period.PARAMS = {"rows": {"default": []}}
+    tools = {t.NAME: t for t in (frame("gray", "bgr"), period, series("above"), series("below"))}
+    doc = D.from_tools([tools["gray"], tools["above"]])
+    doc.add_node("period", (0, 200), {"rows": [[2, 5], [4, 8]]})
+    doc.connect("gray", "period")
+    doc.add_node("below", (0, 300))
+    doc.connect("period", "below")
+    g, led = Graph(doc, Dec(), tools), Ledger()
+    g.on_event = led.event
+    g.sync()
+    w = Worker(g)
+    for ask in (lambda: w.set_window(0, 6, by="hand"), lambda: w.walk_clip(by="hand")):
+        ask()
+        while True:
+            with w._cv:
+                turn = w._turn()
+            if turn is None:
+                break
+            for job, act in turn[1]:
+                g.serving(turn[0], job.name)
+                act()
+            wall[0], turns = wall[0] + 0.007, turns + 1      # 7 ms after each turn that no span covers
+    view = led.view()
+    in_walks, in_buckets = defaultdict(lambda: [0, 0.0]), defaultdict(float)
+    for wk in view.walks:
+        for nid, n in wk.nodes.items():
+            for under, t in n.runs.items():
+                if under.kind in ("run", "step"):
+                    in_walks[nid] = [in_walks[nid][0] + t.count, in_walks[nid][1] + t.ms]
+    for b in view.buckets:
+        for by in b.ms.values():
+            for nid, ms in by.items():
+                in_buckets[nid] += ms
+    assert set(spent) == set(cost) and len({wk.cut for wk in view.walks}) == 3       # each lane's own range and both periods
+    for nid, (n, ms, _) in spent.items():
+        assert (n, pytest.approx(ms)) == tuple(in_walks[nid]) and in_buckets[nid] == pytest.approx(ms), nid
+    waited = sum(off for _, _, off in spent.values())
+    assert sum(wk.wait for wk in view.walks) == pytest.approx(waited) == pytest.approx(sum(b.wait for b in view.buckets))
+    between = 7.0 * (turns - len(view.walks))       # what passes after a walk's last row is no walk's
+    assert sum(wk.unprobed for wk in view.walks) == pytest.approx(between) == pytest.approx(sum(b.unprobed for b in view.buckets))
+    held = {"memo": g.memo.bytes, "window stack": w._win.bytes, "clip stack": w._clip.bytes,
+            "window cut stack": w._window_legs.walk.bytes, "clip cut stack": w._clip_legs.walk.bytes}
+    assert {s: stores_at(view)[s][0] for s in held} == held and held["window cut stack"] and held["clip cut stack"]
+    stats = Stats(g)
+    for cut, row in ((None, 3), (("period", 2, 5), 1), (None, 6)):
+        g.serving("walk", "window")
+        g.inside(cut)
+        wall[0] += 1.0
+        g.progress(row, 6)
+    assert stats.snapshot()["walk_rows_s"] == pytest.approx(1.5)        # the bench's rate is of the window's own range: a leg's row counts are not its rows

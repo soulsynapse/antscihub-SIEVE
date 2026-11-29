@@ -324,7 +324,8 @@ def test_a_node_above_a_period_is_walked_as_with_none_and_one_below_is_walked_ov
     doc.remove_node("sig")                                                    # every series node below the period: no chain above it
     g.sync()
     assert not g.snapshot().chain and g.snapshot().walk == "gray"
-    w, stepped, periods, told = Worker(g), [], [], []
+    w, stepped, periods, told, own = Worker(g), [], [], [], []
+    w.clipWalked.connect(lambda done, length: own.append((done, length)))
     g.on_event = lambda ev: stepped.append((ev.node, ev.row)) if ev.lane == "clip" and ev.kind in ("run", "step") else None
     w.periodReady.connect(lambda r, s, of, fps: periods.append(s))
     w.periodWalked.connect(lambda *t: told.append(t))
@@ -345,15 +346,18 @@ def test_a_node_above_a_period_is_walked_as_with_none_and_one_below_is_walked_ov
     turned()
     w._clip_legs._ask = ask
     assert len(asks) == 3      # each leg as it is begun, and the one behind the first counted once for all the first's rows told: no telling costs the cuts
-    assert w._clip.length == 0 and periods == [2, 4]                         # the clip's own range walks no shown node for no one
+    assert set(own) == {(0, 0)} and periods == [2, 4]                        # the clip's own range walks no shown node for no one, and is never told as begun
     assert sorted(row for nid, row in stepped if nid == below) == [2, 3, 4, 4, 5, 6, 7] and {nid for nid, _ in stepped} == {below}
 
     from sieve_player.walk import HeldCut, period_keys
     periods.clear()
     w.walk_clip()
     turned(lambda: w._clip_legs.walk.i == 1)
-    doc.node("period").params["rows"] = [[4, 8], [9, 10]]                     # the period under way leaves the plan as the clip walk begins again
+    doc.node("period").params["rows"] = [[4, 8], [9, 10]]                     # the period under way leaves the plan: its next turn halts it at the row it has
     g.sync()
+    once = iter((False, True))
+    turned(lambda: next(once))
+    assert (w._clip_legs.walk.i, w._clip_legs.walk.length) == (1, 1) and not periods
     q = g.snapshot()
     (timed,) = q.timed
     w.give_periods({("period", (9, 10)): HeldCut(period_keys(q.of(timed)), True, {}, None),

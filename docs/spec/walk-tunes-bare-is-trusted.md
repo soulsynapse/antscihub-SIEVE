@@ -31,8 +31,10 @@ Assumes: nothing.
   Check: a one-off prints the processor a clip walk's thread is on at each telling, over the light
   document's clip, in a player and in the process a bare walk is started as: none past 15.
 
-Facts to weigh. A walk's thread was moved to the efficiency cores in every process measured that
-did not opt out, a player on the screen and the bare walk it started among them.
+Facts to weigh. Beside a game in the foreground a walk's thread was moved to the efficiency cores
+and left there in every process that did not opt out, a player on the screen and the bare walk it
+started among them, at a rate 1.7 times lower. With the machine quiet it is moved for a fraction of
+a second and comes back, a twentieth to a tenth of the walk. Opted out it was not moved in either.
 
 ## Walk reuses only what is current, and says what it reused
 
@@ -59,7 +61,9 @@ Assumes: nothing.
 Facts to weigh. `bare.py` takes a job file the window writes and leaves a pickle the window reads
 and holds; nothing but a player can start it or keep what it made. Its loop over the cuts in time
 is its own, beside `worker._Legs`. Its decode cache at `HOLD` had a served file decoded again for
-2828 to 8787 of 11308 rows, a sixth of the walk. The folder `_start_bare` makes is never removed.
+90 to 8787 of 11308 rows, a different count each run and at most a twentieth of the walk with the
+machine quiet; a decode cache at the player's limit decodes none again and is a fifth slower for
+the frames it holds, so the cache stays small. The folder `_start_bare` makes is never removed.
 
 - [ ] `python -m sieve_player.bare <document>` walks a saved document with no player and leaves
   beside it the held file a player opening the document reads, as a clip walk and a save would.

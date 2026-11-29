@@ -16,6 +16,51 @@ walk's thread to the efficiency cores, the tools slow with the arrays the memo h
 beside it walks at the bare walk's rate. The arrays slow a walk that writes none of them: a second
 walk into a memo of its own, beside a full one, is the slowest here.
 
+A game was open on the other monitor through the 2026-11-28 runs. The section next below is the
+two kept scripts run again on 2026-11-29 with it closed, and where it differs from a section after
+it, it stands over that section.
+
+## With the machine quiet
+
+The move to the efficiency cores is brief without the game. Not opted out, the thread was past
+processor 15 for a stretch of 0.1 to 0.6 s, at 1360 to 2400 rows a second on the stress document
+where it holds 2600 to 2900 beside, and came back; in one light run of three and both stress runs.
+The clip whole, rows a second, not opted out against opted out: light 3609, 3554, 3658 against
+3722, 3704, 3749; stress 2038, 2247 against 2240, 2414. Opted out, no telling was past 14, five
+runs of five. So the 1.7 times of the section below is of a walk beside a game in the foreground,
+and with nothing beside it the opt out is worth a twentieth to a tenth.
+
+The second walk beside the first walk's arrays, stress document, rows a second, a line a process:
+
+```
+what became of the first walk's memo            the second walk       the first walk took
+kept as it was left                             542 to 860            9.6 s
+                                                493 to 749            11.8 s
+kept, the collector frozen and off              394 to 686            11.6 s
+emptied                                         992 to 1099           13.5 s
+                                                2202 to 2419          8.5 s
+its arrays copied into 58 of 64 MB, then        920 to 1025           14.2 s
+emptied                                         1685 to 1856          10.8 s
+none: the first walk's memo at 64 MB too        2551 to 2722          5.4 s
+```
+
+Kept is the slowest in every round and emptied and copied are alike, as before. A first walk into
+the 4 GB memo still took 8.5 to 14.2 s with nothing different between them and fell from 2400 rows
+a second to 450 to 870, and a second walk after a slow first is still at half its rate with the
+memo emptied: neither was the game's. The machine had 34 of 64 GB free.
+
+On the light document the same script leaves 22616 arrays of 93 MB, some 4 KB each, and the second
+walk is 4809 to 5085 kept, 4644 to 4793 emptied, 4709 to 4988 with none: arrays that small cost
+nothing by their count. What costs is the count of arrays of some 200 KB and more held each as its
+own.
+
+The decode cache at the player's limit is slower than at 64 MB, where the section below has it a
+sixth faster. Stress document, unthrottled, a ledger on, the memo at 64 MB, two runs each: 2009
+and 2067 rows a second at 64 MB, 1621 and 1598 at 4 GB; both stores at 4 GB, 1420. At 64 MB
+`region`'s reader decoded again 90 rows in one run and 3515 in the other, 6 and 243 ms. So the
+frames a large cache holds, an array each, cost a walk as the memo's do, and more than decoding a
+third of the clip again.
+
 ## Windows moves the walk to the efficiency cores
 
 The processor the walking thread is on, read at each telling of a walk driven as `bare.py` drives
@@ -126,14 +171,12 @@ their chains step, and `smooth` ran 38 times for 0.002 ms a row.
 ## Not measured
 
 - A player that is the active window. The one on the screen here was shown and not active.
-- The machine with nothing else on it. A game was open on the other monitor through the run on
-  the screen, and how much of the day's other runs it was open through is not known; whether a
-  walk is moved to the efficiency cores without it, and what it took of each rate, was not asked.
-  The runs that opted out stayed on processors 0 to 15 with it open.
+- With the machine quiet, anything but the two kept scripts: the player on the screen, the worker's
+  lane and the window's cost a row, and the numpy turns.
+- Why a first walk into a large memo takes 8.5 s in one process and 14 in the next.
 - What in the process is slow beside many arrays held. The 2026-11-21 finding pointed at the
   allocator without showing it; here the count of arrays is shown to be it and the bytes not, and
   no routine is named.
-- Whether the decode cache's frames, an array each, cost a walk as the memo's do.
 - A player whose window has filled its memo, and a clip walk in it.
 - With a ledger attached the large-memo walk reached 9112 rows in 12 s and without one 11308 in
   8.5; one run each.

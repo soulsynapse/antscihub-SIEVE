@@ -283,6 +283,12 @@ def _reads(walk, cut, reach, lo, hi):
     return wf, cf, we, ce
 
 
+def alike(run):
+    """What `run` is a walk of, equal for two runs over the same rows inside the same cut with each
+    node's result under the same key, whatever code made them."""
+    return run.start, run.rows, run.cut, frozenset((nid, r.get("key")) for nid, r in run.results.items() if isinstance(r, dict))
+
+
 def good(result, key):
     """Whether `result` is a series node's result under `key`; never for a `key` of None, a node
     the plan does not have."""

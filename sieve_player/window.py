@@ -1682,16 +1682,19 @@ class PlayerWindow(QMainWindow):
                 self._end_bare(f"bare: {nid or 'a tool'} raised at row {row}: {text}")
 
     def _take_held(self):
-        """The checkpoint a bare walk left, taken as opening the document takes it: the runs held
-        before go for the file's."""
+        """The checkpoint a bare walk left, held beside the runs held before, the file's in place of
+        each held one walked alike, as held.alike says."""
         if self.worker is None or not self.doc.path:
             return
         if not self._claimed(held.path_for(self.doc.path)):
             self.timeline.controls.progress.setText(*UNCLAIMED)
             return
         self._file = held.File(held.path_for(self.doc.path))
-        self._take_runs(self._file.load())
-        self._unwritten = False
+        got = self._file.load()
+        walked = {held.alike(run) for run in got}
+        self.runs.take([run for run in self.runs if held.alike(run) not in walked] + got)
+        self._of_cuts = (None, None, {})
+        self._unwritten = not self._file.has(self._runs_to_write())
         self._recut()
         self._show_held()
 

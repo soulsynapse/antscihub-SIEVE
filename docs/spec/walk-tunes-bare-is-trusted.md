@@ -192,8 +192,9 @@ Open, from a pass against the code:
 - One way in. Walk bare saves the document, Save As where it has no path, lets go of the claim,
   and starts `python -m sieve_player.bare` on it over the video the player has open, writing
   nothing of the checkpoint while that runs; as it ends the player takes the claim again and
-  reads the checkpoint as opening the document does, the runs it held before going for the
-  file's. The miniature's first O8 drives that path in this process.
+  holds the checkpoint's runs beside those it held, a file run in place of a held one walked
+  alike, `held.alike`; a run under keys the saved document no longer has stays in the player
+  and, by the save's rule, out of the file. The miniature's first O8 drives that path in this process.
 
 The monitor does not see a bare walk: its rate and its end are on the header, and a walk to be
 watched is Walk's.

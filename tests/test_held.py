@@ -325,6 +325,10 @@ def test_an_open_player_has_its_checkpoints_claim_a_press_holds_its_runs_told_th
     turned()
     assert sorted(r.cut for r in win.runs if r.cut) == cuts and len(win.runs) == 7 and len(win.window_runs) == 1
     assert len(told) >= 7 and all(d is not None and d == win._code for d in told)
+    kept = list(win.runs)
+    held.File(held.path_for(path)).write(kept[:1])          # as a bare walk leaves it, of what it walked alone
+    win._take_held()
+    assert len(win.runs) == 7 and kept[0] not in win.runs and all(run in win.runs for run in kept[1:])     # held beside what the player held, in place of the one walked alike
     assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 1, 7)     # a run left out while it served nothing is written once it serves again
 
     def refused(part, path):

@@ -26,10 +26,11 @@ reuses nothing of other code, and bare asks nothing of him.
 
 Assumes: nothing.
 
-- [ ] The player's process and a bare walk's are opted out of Windows' power throttling of
-  execution speed as they start; elsewhere than Windows nothing is done.
-  Check: a one-off prints the processor a clip walk's thread is on at each telling, over the light
-  document's clip, in a player and in the process a bare walk is started as: none past 15.
+- [x] The player's process and a bare walk's are opted out of Windows' power throttling of
+  execution speed as they start, by `machine.full_speed`; elsewhere than Windows nothing is done.
+  Check: `docs/findings/experiments/2026-11-28-the-clip-walked-as-bare-drives-it-under-a-ledger.py`'s
+  `cores-unthrottled`, which opts out by the same call, prints no processor past the machine's
+  performance cores, 15 on the i9-14900KF. That `play` and `bare.main` call it is read, not run.
 
 Facts to weigh. Beside a game in the foreground a walk's thread was moved to the efficiency cores
 and left there in every process that did not opt out, a player on the screen and the bare walk it

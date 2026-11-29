@@ -49,6 +49,7 @@ def main(path):
     for root in j["roots"]:
         sys.path.insert(0, os.path.dirname(root))
     from . import held
+    from .machine import full_speed
     from .decoder import Decoder, EndOfStream
     from .document import Document
     from .graph import Graph
@@ -56,6 +57,7 @@ def main(path):
     from .registry import cut_by, discover
     from .walk import _Walk
 
+    full_speed()
     tools = {e.name: e.module for e in discover(*j["roots"]) if e.ok}
     doc = Document.from_dict(j["document"], tools)
     doc.path = j["path"]

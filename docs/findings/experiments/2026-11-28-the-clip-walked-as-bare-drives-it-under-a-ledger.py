@@ -9,7 +9,7 @@ Each word is a process of its own, `seconds` of the walk or the clip whole where
 A word is made of: `ledger`, a Ledger on the stream and its figures printed; `memo` and `cache`,
 that store at the player's limit where bare.HOLD is the other's; `live`, the chain run at the
 worker's cadence where bare.py runs it once; `cores`, the processor at each telling printed;
-`unthrottled`, the process opted out of Windows' power throttling first. With no word: plain,
+`unthrottled`, the process opted out of Windows' power throttling first, by `machine.full_speed`. With no word: plain,
 ledger, ledger-memo, ledger-cache, ledger-memo-cache, cores, cores-unthrottled. The document is
 read and nothing is written.
 """
@@ -24,19 +24,11 @@ os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path.insert(0, ROOT)
 WORDS = ["plain", "ledger", "ledger-memo", "ledger-cache", "ledger-memo-cache", "cores", "cores-unthrottled"]
-EXECUTION_SPEED, POWER_THROTTLING = 0x1, 4      # PROCESS_POWER_THROTTLING_EXECUTION_SPEED, and ProcessPowerThrottling of PROCESS_INFORMATION_CLASS
 
 
 def unthrottle():
-    """Says of this process that Windows is never to throttle its execution speed; whether it took."""
-    class State(ctypes.Structure):
-        _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
-
-    k = ctypes.windll.kernel32
-    k.GetCurrentProcess.restype = ctypes.c_void_p
-    k.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
-    state = State(1, EXECUTION_SPEED, 0)
-    return bool(k.SetProcessInformation(k.GetCurrentProcess(), POWER_THROTTLING, ctypes.byref(state), ctypes.sizeof(state)))
+    from sieve_player.machine import full_speed
+    return full_speed()
 
 
 def said(view):

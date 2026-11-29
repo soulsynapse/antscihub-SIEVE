@@ -26,7 +26,9 @@ def play(source, path=None, title="SIEVE", tools=()):
     entry for it, so one that failed to import is still listed. With a video `path` it loads it;
     without, it opens on whatever the document names, or empty, and never prompts."""
     from .dev import console
+    from .machine import full_speed
     log = console.start()
+    full_speed()
     if sys.platform == "win32":
         # DirectWrite ignores the hinting preference and draws ClearType colour fringes on a dark
         # ground; FreeType honours full hinting and renders grayscale. Must be set before the app.

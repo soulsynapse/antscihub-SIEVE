@@ -30,14 +30,8 @@ SLAB = 64 << 20
 
 
 def unthrottle():
-    class State(ctypes.Structure):
-        _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
-
-    k = ctypes.windll.kernel32
-    k.GetCurrentProcess.restype = ctypes.c_void_p
-    k.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
-    state = State(1, 0x1, 0)
-    return bool(k.SetProcessInformation(k.GetCurrentProcess(), 4, ctypes.byref(state), ctypes.sizeof(state)))
+    from sieve_player.machine import full_speed
+    return full_speed()
 
 
 def heap():

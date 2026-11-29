@@ -1,8 +1,8 @@
 """The machine, sampled: its memory, cores, disks and GPU as this process's and everything else's
 against the whole, and the hard page faults, read through psutil and, for what psutil does not give
 on Windows, the system's performance counters. `Machine.read()` is one sample in plain values and
-`Watch` hands one a period to a sink that takes it as `Ledger.sample` does. Nothing of the player is
-imported.
+`Watch` hands one a period to a sink that takes it as `Ledger.sample` does. `full_speed` has Windows
+leave this process's threads off its efficiency cores. Nothing of the player is imported.
 """
 import os
 import sys
@@ -39,7 +39,23 @@ if sys.platform == "win32":
     _k32.OpenThread.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     _k32.GetThreadTimes.argtypes = [_H] + [ctypes.POINTER(wintypes.FILETIME)] * 4
     _k32.CloseHandle.argtypes = [_H]
+    _k32.GetCurrentProcess.restype = _H
+    _k32.SetProcessInformation.argtypes = [_H, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     _QUERY_LIMITED = 0x0800
+    _POWER_THROTTLING, _EXECUTION_SPEED = 4, 0x1    # ProcessPowerThrottling, and PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+
+    class _Throttling(ctypes.Structure):
+        _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
+
+
+def full_speed():
+    """Says of this process that Windows is never to throttle its execution speed, which it
+    otherwise does to a process not in the foreground by moving its threads to the efficiency
+    cores; whether it took. Elsewhere than Windows nothing is done and it is False."""
+    if sys.platform != "win32":
+        return False
+    state = _Throttling(1, _EXECUTION_SPEED, 0)
+    return bool(_k32.SetProcessInformation(_k32.GetCurrentProcess(), _POWER_THROTTLING, ctypes.byref(state), ctypes.sizeof(state)))
 
 
 def thread_cpu(ident, native):

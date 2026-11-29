@@ -256,6 +256,21 @@ the player's limit it decoded none again and the walk was a sixth faster, 2239 a
 unthrottled. Why rows in order are let go and read again was not taken apart. `bare.py` has no
 stream, so nothing had said it.
 
+## Who has a bare walk decode a row again
+
+`2026-11-29-who-has-a-bare-walk-decode-a-row-again.py`, a document walked by `bare.main` with the
+decoder's reads counted. Stress document, the served file of 11308 rows, three runs: 16059 reads
+each, 1 to 7 answered by the cache; 22709, 29125 and 28420 frames handed out with 50, 22 and 26
+seeks; 11401, 17817 and 17112 puts of a row already put. The reads that found the cursor elsewhere
+than their row were 49 of `background`'s `samples_of`, each 230 or 231 rows ahead and 11278 rows
+between them all, and 1033 a cut in time's walk made to its first row. A step measured 0.046 to
+0.051 ms and a seek 15.3 to 17.3. Light document, no `background` and no cut: 11308 reads, 11308
+frames, no seek and no row put twice.
+
+The decoder reads through to a row ahead where that is cheaper than a seek by what it has measured
+of each, so the same 49 asks are a seek in one run and 230 steps in the next, and the rows stepped
+through are let go by a cache of 64 MB before the walk reaches them.
+
 ## The worker's lane and the window
 
 From a scratch script that opens a `PlayerWindow` offscreen and polls, not kept. Throttled alike.

@@ -1,11 +1,12 @@
-"""`python -m sieve_player.bare job.json`: the clip walked in a process of its own, with no stream
-and no interface beside it, and what a clip walk in the player holds left in a file: the series
-chain's results over the clip, then each cut in time's that those and the cuts' own make. The
-window starts it and reads its stdout, one JSON object a line: `{"done", "total", "rate"}` as rows
-land, `{"count"}` where the stream ended short, `{"period", "of"}` as cuts are walked, then one of
-`{"results": path}`, `{"refused": why}` or `{"failed": [row, node, text]}`. The file pickles (the
-clip's results, their first row, fps, [(a cut's results, its first row, the cut as
-heldwalks.period_run takes it), ...] as walked). The walk is walk._Walk's, driven on this thread.
+"""`python -m sieve_player.bare <job or document> [tools folder ...]`: the clip walked in a process
+of its own, with no stream and no interface: the chain's results over the clip, then each cut in
+time's. Stdout is one JSON object a line: `{"done", "total", "rate"}`, `{"count"}` where the
+stream ended short, `{"period", "of"}`, then one of `{"results": path}`, `{"held": path}`,
+`{"refused": why}` or `{"failed": [row, node, text]}`; the last two exit 1 and say it on stderr.
+Of a job, which the window writes, the file pickles (the clip's results, their first row, fps,
+[(a cut's results, its first row, the cut as heldwalks.period_run takes it), ...]). Of a saved
+document of one video it leaves the document's checkpoint, held.File's, as a player's clip walk
+and save would, over whatever was there. The walk is walk._Walk's, driven on this thread.
 """
 import json
 import os
@@ -41,27 +42,50 @@ class _Told:
 
 def say(**line):
     print(json.dumps(line), flush=True)
+    for word in ("refused", "failed"):
+        if word in line:
+            print(f"bare: {word}: {line[word]}", file=sys.stderr, flush=True)
 
 
-def main(path):
+def main(path, *roots):
+    """Walks the job or the saved document at `path`, a document against the tools of `roots`, the
+    folder `tools` beside this package with none. Returns the process's exit status: 0 where the
+    file was left, 1 where the walk was refused or failed."""
     with open(path, encoding="utf-8") as f:
         j = json.load(f)
+    headless = "roots" not in j
+    if headless:
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        j = {"document": j, "path": os.path.abspath(path), "video": None, "out": None,
+             "roots": [os.path.abspath(r) for r in roots] or [os.path.join(here, "tools")]}
     for root in j["roots"]:
         sys.path.insert(0, os.path.dirname(root))
-    from . import held
+    from . import held, wire
     from .machine import full_speed
     from .decoder import Decoder, EndOfStream
     from .document import Document
     from .graph import Graph
     from .heldwalks import gate_result, held_chain, period_run
     from .registry import cut_by, discover
-    from .walk import _Walk
+    from .walk import _Walk, clip_legs
 
     full_speed()
     tools = {e.name: e.module for e in discover(*j["roots"]) if e.ok}
     doc = Document.from_dict(j["document"], tools)
     doc.path = j["path"]
-    runs = held.Runs(1 << 62, lambda nid, result: 0)    # every run stays: the file is written of them all
+    if headless:
+        if doc.selector() is not None:
+            say(refused="the document's video is a selector's, and a bare walk of a document is of one video")
+            return 1
+        j["video"] = doc.video_path()
+        if not j["video"] or not os.path.isfile(j["video"]):
+            say(refused=f"the document's video is not a file: {j['video']}")
+            return 1
+
+    def size_of(nid, result):
+        e = g.entry(nid)
+        return wire.result_bytes(None if e is None else e.produces, result)
+    runs = held.Runs(1 << 62, size_of)    # every run stays: the file is written of them all
 
     def cut_result(nid, key, within):
         by = cut_by(tools.get(doc.node(nid).tool))
@@ -111,12 +135,12 @@ def main(path):
         while True:
             g.sync()
             p = g.snapshot()
-            due = [(w, c) for w in p.timed for c in w.cuts
-                   if c.extent.rows[0] < c.extent.rows[1] and (p.entries[w.heads[0]].src, c) not in tried]
+            due = [leg for leg in clip_legs(p) if leg.first < leg.end and (leg.walked, leg.cut) not in tried]
             if not due:
                 break
-            for n, (w, c) in enumerate(due):
-                of = (p.entries[w.heads[0]].src, c)
+            for n, due_leg in enumerate(due):
+                of, c = (due_leg.walked, due_leg.cut), due_leg.cut
+                w = next(w for w in p.timed if p.entries[w.heads[0]].src == of[0] and any(c is x for x in w.cuts))
                 tried.add(of)
                 leg.plan, leg.walked, leg.cut, leg.ready.last = p.of(w), *of, None
                 leg.begin(c.extent.rows[0], c.extent.rows[1] - c.extent.rows[0])
@@ -136,6 +160,15 @@ def main(path):
     except Exception as e:
         say(failed=[leg.start + leg.i, getattr(e, "sieve_node", ""), f"{type(e).__name__}: {e}"])
         return 1
+    if headless:
+        out = held.path_for(doc.path)
+        try:
+            held.File(out).write(list(runs))
+        except OSError as e:
+            say(failed=[0, "", f"{out} was not written: {e}"])
+            return 1
+        say(held=out)
+        return 0
     with open(j["out"], "wb") as f:
         pickle.dump((results, start, fps, periods), f, protocol=pickle.HIGHEST_PROTOCOL)
     say(results=j["out"])
@@ -143,4 +176,4 @@ def main(path):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(*sys.argv[1:]))

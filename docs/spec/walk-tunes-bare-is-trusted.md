@@ -138,20 +138,42 @@ the frames it holds, so the cache stays small. The folder `_start_bare` makes is
   beside it the held file a player opening the document reads, as a clip walk and a save would.
   Check: a one-off walks a copy of the light document so, opens it in a player offscreen and
   prints what is held; the miniature's O8 holds that against a clip walk's.
+  As built: `docs/findings/experiments/2026-11-29-a-document-walked-bare-with-no-player.py`
+  walks a copy so and asks the checkpoint of a new Graph's chain with no player: the light
+  document's one run serves every chain node over 11308 rows, and the stress document's 1035
+  runs serve its chain and each of 1034 cuts in time whole. Not done: no player was opened on
+  it, and the miniature's O8 was not extended. A player's decoder says the rows the file's
+  header says until it has read to the stream's end, 11328 for 11308 on this footage, and runs
+  over the true count serve no clip of the longer one until then; whether a player opening the
+  document is to be told the count the walk found is with what is left for Kendrick below.
 - [ ] A bare walk decodes no row of a served file twice.
   Check: `docs/findings/experiments/2026-11-28-the-clip-walked-as-bare-drives-it-under-a-ledger.py`
   under bare's own stores files no `thrash`.
+  Not built, and the cause is no cache's: `background` asks 49 rows spread over the file before
+  the walk, and the decoder steps through the 230 rows between two of them wherever a seek has
+  measured dearer than that, which it does by the clock and so differently each run; then each
+  cut in time's walk reads its rows after the clip's has. Every row passed is decoded and let go
+  by a cache of `HOLD`. `docs/findings/experiments/2026-11-29-who-has-a-bare-walk-decode-a-row-again.py`
+  counts it. A step is 0.05 ms on this footage, so a pass of the file again is half a second of
+  a walk of five. The box holds only with every frame kept, which measured a fifth slower, or
+  with the samples and the cuts read some other way; whether it stays a box is Kendrick's.
 - [ ] Nothing a bare walk wrote outside the document's folder outlives it.
-- [ ] Which cuts in time a clip walk walks, and in what order, is said once and read by both.
+  As built: the folder the window makes for a job is removed as the bare walk ends, however it
+  ends, and a walk of a document writes the checkpoint beside it and nothing else. Read in the
+  code and not run in a player.
+- [x] Which cuts in time a clip walk walks, and in what order, is said once and read by both.
   Check: `tests/test_seams.py`.
 
 Open, from a pass against the code:
 - The job file gives bare the tool folders and the video; with a document alone it has neither.
-  The folders are the player's own by default. A document whose video a selector picks names
-  many files and one run walks one: which, or each, is Kendrick's to say, and a run over many is
-  likely what a runner with no player is for.
-- A run with no player says how it ended to a script: an exit status that is not zero where a
-  tool raised or the walk was refused, and the node and row on stderr. No box says so yet.
+  Built: the folders are those named after the document, the `tools` beside the package with
+  none, and the video the one the document names. A document whose video a selector picks is
+  refused, saying so: which file, or each, is Kendrick's to say, and a run over many is likely
+  what a runner with no player is for.
+- A run with no player says how it ended to a script. Built: exit status 1 and a line on stderr
+  where the walk was refused or a tool raised, the node and row in it, 0 where the file was left.
+- A cut that is provisional is walked by neither now; `bare.py` walked one before and held
+  nothing of it.
 - A player with the document open writes the held file from its own runs some seconds after any
   is held, so a run with no player beside an open one has its file written over. Either the run
   refuses while a player holds the document, or the player takes the file's newer runs. Open.

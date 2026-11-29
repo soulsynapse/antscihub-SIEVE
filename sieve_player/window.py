@@ -9,6 +9,7 @@ The display reads the memo and never waits on the decoder. It opens on whatever 
 import json
 import os
 import pickle
+import shutil
 import sys
 import tempfile
 import threading
@@ -1635,6 +1636,7 @@ class PlayerWindow(QMainWindow):
         p.readyReadStandardOutput.connect(self._bare_said)
         p.finished.connect(lambda code, _: self._bare is p and self._end_bare(f"bare: its process ended with {code} and no results"))
         self._bare, self._bare_keys, self._bare_t = p, walked_keys(self.graph.snapshot()), time.perf_counter()
+        self._bare_folder = folder
         self.header.bar.setRange(0, 0)
         self.header.bar.show()
         self.header.note.setText("bare: starting")
@@ -1700,6 +1702,7 @@ class PlayerWindow(QMainWindow):
             p.kill()
             p.waitForFinished(2000)
         p.deleteLater()
+        shutil.rmtree(self._bare_folder, ignore_errors=True)
         self.header.bar.hide()
         self.header.note.setText(note)
         self.header.bare.setText("Walk bare")

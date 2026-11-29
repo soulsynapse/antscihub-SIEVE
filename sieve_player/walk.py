@@ -425,6 +425,12 @@ def period_keys(p):
     return {**{nid: p.entries[nid].raw_key for nid in p.chain}, None: tuple((q.walk, stacked_key(q)) for q in p.parts())}
 
 
+def clip_legs(p):
+    """Every cut in time of the Plan `p` as a walk of the clip walks it, whole and in this order,
+    the Worker's clip lane and bare.py alike; none provisional."""
+    return [Leg(p.entries[w.heads[0]].src, c, *c.extent.rows) for w in p.timed for c in w.cuts if not c.provisional]
+
+
 def window_legs(p, s, n):
     """Each cut in time of the Plan `p` that the window of `n` rows from `s` overlaps, as the window
     walks it alone, a Leg each. The walk reaches past the window by its chain's largest bounded

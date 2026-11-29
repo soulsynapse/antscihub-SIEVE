@@ -14,7 +14,7 @@ from PySide6.QtCore import QThread, Signal
 from .decoder import EndOfStream
 from .graph import Cancelled
 from .stream import ASKED, EDIT
-from .walk import Leg, _Walk, period_keys, stacked_key, window_legs
+from .walk import _Walk, clip_legs, period_keys, stacked_key, window_legs
 
 STOP_PATIENCE_MS = 10_000  # how long stop() waits before saying on stderr what it is waiting for
 
@@ -176,11 +176,6 @@ class _Legs:
         w.plan, w.walked, w.cut, w.spared = sub, leg.walked, leg.cut, False
         w.given, w.handed = (ask.given, ask.handed) if ask is not None and self.given else ({}, None)
         w.begin(leg.first, leg.end - leg.first, self.by)
-
-
-def _clip_legs(p):
-    """Every cut in time of the Plan `p` as the clip lane walks it, whole; none provisional."""
-    return [Leg(p.entries[w.heads[0]].src, c, *c.extent.rows) for w in p.timed for c in w.cuts if not c.provisional]
 
 
 class _OfCut:
@@ -404,7 +399,7 @@ class Worker(QThread):
             s = max(0, min(start, count - 1))
             self._window_legs.requeue(window_legs(p, s, max(0, min(length, count - s))))
             if self._clip_on:
-                self._clip_legs.requeue(_clip_legs(p))
+                self._clip_legs.requeue(clip_legs(p))
         if (steps := self._window_legs.due(p)) is not None:
             return "walk", steps
         if clip.asked:
@@ -415,7 +410,7 @@ class Worker(QThread):
             def begin():
                 clip.given = given if rows == count else {}
                 clip.begin(0, count if on and chained else 0, by)
-                self._clip_legs.begin(_clip_legs(p) if on else [], by)
+                self._clip_legs.begin(clip_legs(p) if on else [], by)
                 if clip.length and clip.given and not clip.stale_given() and all(
                         nid in clip.given for nid in p.chain if p.entries[nid].steps or nid in p.heads):
                     clip.i = clip.length - 1    # nothing is left to step and no head reads a row: the last turn runs what runs whole and ends the walk

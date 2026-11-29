@@ -10,7 +10,7 @@ from sieve_player.cut import Extent, Record, holding, place_in, touching
 from sieve_player.graph import Graph
 from sieve_player.plan import Provisional, _all_held_or_seen, _waits, plan
 from sieve_player.walk import window_legs
-from sieve_player.worker import _clip_legs
+from sieve_player.walk import clip_legs
 from tests.cutting import cuts, hold
 from tests.test_graph import Dec, gray
 
@@ -115,10 +115,10 @@ def test_a_tool_cuts_by_its_declaration_alone_and_a_tool_below_two_cuts_is_told_
     assert [(c.provisional, c.cut_off) for c in (cuts[0].cut(rect=RECT), cuts[1].cut(rect=RECT))] == [(True, True), (True, False)]      # and so is a cut inside one
     assert [c.cut_off for c in seen(Provisional([(0, 2), (17, 20)], (0, 20))).entries["below"].cuts] == [False, False]     # an edge of the rows walked that is the footage's own cuts nothing off
     assert p.entries["below"].fed and p.unheld == {"gated"} and p.entries["gated"].standing.startswith("gate waits on sig's walk")
-    assert _clip_legs(p) == [] and [leg.best for leg in window_legs(p, 3, 6)] == [{"under"}, set()]
+    assert clip_legs(p) == [] and [leg.best for leg in window_legs(p, 3, 6)] == [{"under"}, set()]
     assert seen(Provisional([], (3, 9))).entries["under"].standing == "reads below, which cuts no rows of those the window walked; gated waits on its gate's walk"
     held = seen([(3, 5), (6, 8)])
-    assert held.unheld == set() and not any(c.provisional for c in held.entries["below"].cuts) and len(_clip_legs(held)) == 2
+    assert held.unheld == set() and not any(c.provisional for c in held.entries["below"].cuts) and len(clip_legs(held)) == 2
     both = seen(Provisional([(0, 2)], (3, 9), [(3, 5), (6, 8)]))       # walked by the window and held: cut by the held
     assert both.unheld == set() and [c.extent.rows for c in both.entries["below"].cuts] == [(3, 5), (6, 8)]
     a, b, lacking = Record("print").cut(rows=(0, 4)), Record("print").cut(rows=(4, 8)), {}

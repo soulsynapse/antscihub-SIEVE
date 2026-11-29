@@ -126,6 +126,10 @@ their chains step, and `smooth` ran 38 times for 0.002 ms a row.
 ## Not measured
 
 - A player that is the active window. The one on the screen here was shown and not active.
+- The machine with nothing else on it. A game was open on the other monitor through the run on
+  the screen, and how much of the day's other runs it was open through is not known; whether a
+  walk is moved to the efficiency cores without it, and what it took of each rate, was not asked.
+  The runs that opted out stayed on processors 0 to 15 with it open.
 - What in the process is slow beside many arrays held. The 2026-11-21 finding pointed at the
   allocator without showing it; here the count of arrays is shown to be it and the bytes not, and
   no routine is named.

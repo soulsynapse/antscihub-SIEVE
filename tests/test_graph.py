@@ -1207,7 +1207,7 @@ def test_a_large_plane_the_memo_holds_lies_in_a_slab_of_its_own_and_a_pinned_one
         held[0, 0] = 1
 
 
-def test_the_memos_slabs_stay_within_its_limit_a_quarter_and_four_slabs_whatever_order_entries_leave_in():
+def test_the_memos_slabs_stay_within_its_limit_a_quarter_and_four_slabs_whatever_order_entries_leave_in_and_under_a_limit_lowered():
     memo = Memo(128 << 20)
     memo.order = lambda: lambda k: (0,) if k % 8 == 0 else None     # one entry in eight is kept back, so no slab empties by itself
     most = 0
@@ -1224,3 +1224,8 @@ def test_the_memos_slabs_stay_within_its_limit_a_quarter_and_four_slabs_whatever
     for k in range(1500):                                           # entries leaving in the order they came are each copied once, as they are put
         memo.put(k, np.full((500, 512), k % 251, np.uint8))
     assert memo.evictions > 1500 and copied == list(range(1500))
+    memo.limit = 8 << 20                                            # too small a limit for a slab, with the slabs of the larger one held
+    for k in range(1500, 1600):
+        memo.put(k, np.full((500, 512), k % 251, np.uint8))
+    assert all((v == k % 251).all() for k in range(1600) if (v := memo.get(k, count=False)) is not None)
+    assert memo.slab_bytes() <= memo.limit + memo.limit // 4

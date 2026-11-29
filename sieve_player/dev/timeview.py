@@ -26,7 +26,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QSizePolic
 from .. import stream, theme
 from ..canvas import type_color
 from ..catalogue import (Log, alike, asked_of, bucket_row_ms, gui, machine, ranged, realtime_multiple, resource_shares, rows,
-                         size, store_name, stores_at, tight, unprobed_row_ms, walk_row_ms)
+                         size, store_name, stores_at, tight, unprobed_row_ms, walk_row_ms, with_legs)
 from ..document import produces
 from ..ledger import coarsen, save
 from ..pace import clock as as_clock
@@ -669,7 +669,8 @@ class Table(QWidget):
     """The pipeline as one table in walk order, a row a node of the walk the window shows: its ms a
     row with a bar on one scale, the median and the 99th percentile of its ms a run, its ms per
     megapixel of what it read, what asked for most of it, and the rate the walk would reach were
-    the node free; what no node ran is the last row. A node the picked problem names has its bar
+    the node free; what no node ran is the last row. The walk is its lane's own range, and under
+    it each cut in time walked since by `catalogue.with_legs`, headed by the cut. A node the picked problem names has its bar
     hatched and what asked for it in the problem's ink. `lines` is the rows as written."""
     place = "left"
     LINE, NAME, MS, SPREAD, MP, ASKED, FREE = 20, 136, 44, 104, 48, 170, 52
@@ -682,7 +683,11 @@ class Table(QWidget):
     def refresh(self, window):
         drawn, w = (self.lines, self._bars), window.walk
         self.lines, self._bars = [], []
-        if w is not None:
+        own, legs = (None, []) if w is None else with_legs(window.view, window.view.walks.index(w))
+        for w in [x for x in (own, *legs) if x is not None] or [x for x in (w,) if x is not None]:
+            if w.cut is not None:
+                self.lines.append((f"in {w.cut[0]} {w.cut[1]}..{w.cut[2] - 1}", "", "", "", "", ""))
+                self._bars.append((0.0, OTHER, False))
             by = rows(w, window.view)
             for nid in [*(n for n in window.nodes if n in by), *(n for n in by if n not in window.nodes)]:
                 r = by[nid]

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from sieve_player import document as D  # noqa: E402
 from sieve_player import stream  # noqa: E402
-from sieve_player.catalogue import Log  # noqa: E402
+from sieve_player.catalogue import Log, stores_at  # noqa: E402
 from sieve_player.graph import Graph  # noqa: E402
 from sieve_player.ledger import Ledger  # noqa: E402
 from sieve_player.report import report  # noqa: E402
@@ -162,6 +162,14 @@ print("\n== time no span covers")
 print(f"  the ledger's buckets say {sum(b.unprobed for b in view.buckets):g} ms unprobed, its walks {sum(wk.unprobed for wk in view.walks):g} ms")
 print(f"  wall less CPU of the tool runs spent: {sum(r[3] - r[4] for r in spent):g} ms; the walks' wait {sum(wk.wait for wk in view.walks):g} ms, the buckets' {sum(b.wait for b in view.buckets):g} ms")
 
+print("\n== the stores, against what is held")
+held = {"memo": g.memo.bytes, "window stack": w._win.bytes, "clip stack": w._clip.bytes,
+        "window cut stack": w._window_legs.walk.bytes, "clip cut stack": w._clip_legs.walk.bytes}
+said = {s: b for s, (b, _) in stores_at(view).items()}
+for store, b in held.items():
+    wrong += said.get(store) != b
+    print(f"  {store}: held {b} bytes, said {said.get(store)}  {'' if said.get(store) == b else '<-- differs'}")
+
 print("\n== what the catalogue found")
 found = view.found
 print("  entries:", list(found.entries) if found is not None else None)
@@ -170,4 +178,11 @@ try:
     print(report(list(found.entries.values()), view))
 except Exception as exc:
     print("  the report raised:", type(exc).__name__, exc)
-print(f"\n{wrong} node(s) whose figures differ")
+print("\n== the time view's table, of the last walk with a row done")
+from sieve_player.dev.timeview import Table  # noqa: E402
+
+table = Table()
+table.refresh(Tool(walk=max((x for x in view.walks if x.done), key=lambda x: x.t1), view=view, nodes={}, rate=None, marked=frozenset()))
+for line in table.lines:
+    print("  " + "  ".join(f"{cell:<14}" for cell in line[:2]))
+print(f"\n{wrong} figure(s) that differ")

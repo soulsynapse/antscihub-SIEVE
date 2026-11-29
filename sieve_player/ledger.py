@@ -16,7 +16,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field, fields, replace
 from typing import NamedTuple
 
-from .stream import (BEGIN, CACHE, CANCEL, DECODE, EVICT, FOLD, NODE_FACTS, NODES, OWN, PLAN_FACTS, PROGRESS, REST, RUN, SEEK, STEP, SYNC,
+from .stream import (ASKED, BEGIN, CACHE, CANCEL, DECODE, EVICT, FOLD, NODE_FACTS, NODES, OWN, PLAN_FACTS, PROGRESS, REST, RUN, SEEK, STEP, SYNC,
                      TURNS, UNCACHE, WAKE, WATCH)
 from .trace import read_dump
 
@@ -42,7 +42,7 @@ class Bucket:
     ms: dict = field(default_factory=dict)          # thread -> {node: ms}, exclusive of the runs a run opened
     rows: dict = field(default_factory=dict)        # lane -> rows finished
     unprobed: float = 0.0                           # ms between a lane's rows that no span covers
-    stores: dict = field(default_factory=dict)      # "memo", a cache's key or "<lane> stack" -> (bytes held, limit) at the bucket's last progress
+    stores: dict = field(default_factory=dict)      # "memo", a cache's key, "<lane> stack" or of a walk inside a cut in time "<lane> cut stack", held beside the lane's -> (bytes held, limit) at the bucket's last progress
     recomputed: dict = field(default_factory=dict)  # store -> computations and decodes of what it had discarded
     seeks: dict = field(default_factory=dict)       # node -> seeks
     late: float = 0.0                               # the worst lateness sampled, ms
@@ -52,7 +52,7 @@ class Bucket:
     machine: dict = field(default_factory=dict)     # the last "machine" sample in it, as machine.Machine.read gives one; {} with none
     calls: dict = field(default_factory=dict)       # a key of `turns` -> the spans of it that began in the bucket
     own: dict = field(default_factory=dict)         # thread -> {name: ms}: a reader's own work there, the dump's writer and the ledger's bookkeeping, apart from `ms`
-    begins: dict = field(default_factory=dict)      # lane -> {what began a walk of it, one of stream.BEGUN_BY: the walks so begun in the bucket}; a begin that says none is not in it
+    begins: dict = field(default_factory=dict)      # lane -> {what began a walk of it, one of stream.BEGUN_BY: the walks so begun in the bucket}; a begin that says none is not in it, nor one inside a cut in time by an ask, the lane going on to its next cut
     longest: dict = field(default_factory=dict)     # node -> [ms, CPU ms, its start] of its longest span of LONG ms or more that ended in the bucket, of the kinds that are no read
     shared: bool = field(default=False, compare=False, repr=False)
 
@@ -145,6 +145,11 @@ class Walk:
     @property
     def id(self):
         return WalkId(self.lane, self.t0)
+
+    @property
+    def lane_and_cut(self):
+        """What the walk is one walk of, which a lane walks again and again: its own range or one cut in time."""
+        return self.lane, self.cut
 
     def copy(self):
         return replace(self, nodes={n: v.copy() for n, v in self.nodes.items()}, recomputed=dict(self.recomputed),
@@ -338,8 +343,8 @@ class Ledger:
             elif item.kind == BEGIN:
                 self._said(item.thread, item.t)
                 self._begin(item, item.row)
-                by = (item.facts or {}).get("by")
-                if by is not None and (b := self._bucket(int(item.t // self.width))) is not None:
+                by, cut = (item.facts or {}).get("by"), (item.facts or {}).get("cut")
+                if by is not None and not (cut and by == ASKED) and (b := self._bucket(int(item.t // self.width))) is not None:
                     began = b.begins.setdefault(item.lane, {})
                     began[by] = began.get(by, 0) + 1
             elif item.kind == SYNC:
@@ -526,7 +531,7 @@ class Ledger:
         if b is not None:
             if rows:
                 b.rows[ev.lane] = b.rows.get(ev.lane, 0) + rows
-            told = {"memo": facts.get("memo"), **facts.get("caches", {}), f"{ev.lane or 'walk'} stack": facts.get("stack")}
+            told = {"memo": facts.get("memo"), **facts.get("caches", {}), f"{ev.lane or 'walk'}{' cut' * (walk.cut is not None)} stack": facts.get("stack")}
             b.stores = stores_after(b.stores, {store: (s["bytes"], s["limit"]) for store, s in told.items() if s is not None})
         if rows:
             served = {n for n, f in ((walk.plan or {}).get("nodes") or {}).items() if f["served"]}

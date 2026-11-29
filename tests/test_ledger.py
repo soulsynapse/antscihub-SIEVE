@@ -6,7 +6,7 @@ import pytest
 
 from sieve_player import document as D
 from sieve_player.graph import Graph
-from sieve_player.catalogue import with_legs
+from sieve_player.catalogue import asked_of, needs, with_legs
 from sieve_player.ledger import BACKLOG, PARTS, Ledger, replay, save, saved
 from sieve_player.report import report
 from sieve_player.stream import Event
@@ -52,6 +52,7 @@ def test_a_dump_replays_into_the_ledger_the_live_one_was(tmp_path):
     assert replay(dump.path).view() == seen and max(b.late for b in seen.buckets) == 40.0
     first, second, leg = seen.walks
     assert leg.cut == ("gray", 2, 5) and with_legs(seen, 2) == with_legs(seen, 1) == (second, [leg]) and with_legs(seen, 0) == (first, [])
+    assert [n.bytes for n in asked_of(seen)["memo"]] == [needs(seen, second)["memo"]] != [needs(seen, leg)["memo"]]    # what a lane needs is its own range's
     assert "LEG      window · rows 2..4 · inside gray's rows 2..4 · 3 done" in report([], seen)     # a walk inside a cut in time is told beside its lane's own range
     assert (first.lane, first.start, first.length, first.done) == ("window", 0, 6, 6) and first.t0 < first.t1 <= second.t0
     assert first.plan["walk"] == "add" and first.keys["gray"] == second.keys["gray"] and first.keys["add"] != second.keys["add"]
@@ -66,6 +67,15 @@ def test_a_dump_replays_into_the_ledger_the_live_one_was(tmp_path):
     short.event(event("sync", 0.0, facts={k: v for k, v in first.plan.items() if k != "pinned"}))
     with pytest.raises(ValueError, match="a sync's facts.*pinned"):      # a fact gone from a sync fails where the ledger takes it, not where one is read
         short.view()
+    queued = Ledger()
+    for t, facts in enumerate(({"by": "asked"}, {"by": "asked", "cut": ["gray", 2, 5]}, {"by": "shape", "cut": ["gray", 2, 5]})):
+        queued.event(event("begin", float(t), row=2, length=3, facts=facts))
+    assert [b.begins for b in queued.view().buckets if b.begins] == [{"window": {"asked": 1}}, {"window": {"shape": 1}}]   # a lane going on to its next cut has not begun again
+    stacked = Ledger()
+    for t, kind, facts in ((0.0, "begin", None), (0.01, "progress", {"stack": {"bytes": 5, "limit": 9}}),
+                           (0.02, "begin", {"cut": ["gray", 2, 5]}), (0.03, "progress", {"stack": {"bytes": 3, "limit": 9}})):
+        stacked.event(event(kind, t, row=1, length=3, facts=facts))
+    assert stacked.view().buckets[-1].stores == {"window stack": (5, 9), "window cut stack": (3, 9)}    # the lane's own stack is held beside the cut's
 
 
 def test_a_walk_says_how_cold_it_was_and_what_a_store_made_it_compute_again():

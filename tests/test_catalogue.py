@@ -175,6 +175,16 @@ def test_the_log_holds_one_entry_a_class_and_subject_counted_cleared_and_ordered
     log, view = Log(), View(0.25, 0, [], [rec(19.0, {"b": "k"}, b={("run", "walk", "b"): [8, 8.0, 0]}), whole])
     log.settled(view, 0)
     assert not log.entries                       # slower is of a whole walk, and says nothing of one under way
+    def leg(t0, **nodes):
+        w = rec(t0, {"b": "k"}, **nodes)
+        w.cut, w.length, w.done = ("period", 2, 18), 16, 16
+        return w
+
+    quick, slow = {"b": {("run", "walk", "b"): [8, 8.0, 0]}}, {"b": {("run", "walk", "b"): [8, 32.0, 0]}}
+    walks, log = [rec(30.0, {"b": "k"}, **quick, **SOUGHT), leg(31.0, **quick), rec(32.0, {"b": "k"}, **slow, **SOUGHT), leg(33.0, **slow)], Log()
+    log.settled(View(0.25, 0, [], walks))       # a lane's own range and each cut in time it walks are held each against its own walk before
+    assert {key: (e.count, e.holds, e.problem.walk) for key, e in log.entries.items()} == {
+        ("seeks", "node", "video"): (2, True, ("window", 32.0)), ("slower", "node", "b"): (2, True, ("window", 33.0))}
     five = rec(keys={"video": "kv"}, a={("run", "fold", "a"): [8, 20.0, 0]}, **SOUGHT, **GROWN)
     five.recomputed, five.recomputed_ms = {"memo": 8, "kv": 4}, {"memo": 4.0, "kv": 2.0}
     assert list(found(five)) == [("unread", "a"), ("grows", "c"), ("seeks", "video"), ("thrash", "memo"), ("thrash", "video")]     # by cost

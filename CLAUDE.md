@@ -49,6 +49,7 @@
 - A spec under `docs/spec/` lives for the length of its branch: the merge that lands it deletes it.
   By then what must stay true is in the code, a docstring or a seam test, what was left out is in
   `docs/spec/todo.md`, and why is in the commit messages.
+- A spec Kendrick has said is kept says so in its first lines, and no merge deletes it.
 - A spec still there whose branch has landed is a record of that branch and binds nothing: where it
   and the code disagree the code stands, and the disagreement is not a finding.
 

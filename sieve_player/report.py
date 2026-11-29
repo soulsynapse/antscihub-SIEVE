@@ -8,16 +8,18 @@ stream does not carry, the document and the decoder's facts, a text takes as a d
 import json
 import sys
 
-from .catalogue import NODE, Log, alike, cost, gui, machine, needs, rows, size, store_name, stores_at, tight
+from .catalogue import NODE, Log, alike, cost, gui, machine, needs, ranged, rows, size, store_name, stores_at, tight, with_legs
 from .ledger import Total, Under, replay
 
 
 def report(entries, view, context=None):
     """One block for `entries`, in the order given: the problems numbered, each with its sentence
     and target, its evidence, where the class has come from and its simulation; then once, of the
-    first entry's walk, the walk and the one before it in its lane, the plan's watched set, the
-    table with the numbers of the problems naming each node, the machine, the GUI thread, the
-    stores, the video and the decoder, and the history's file. `context` is as `text` takes it, with
+    first entry's walk or with no entry the last, its lane's own range as catalogue.with_legs gives
+    it and the one before that, the plan's watched set, a table of that range and one of each cut in
+    time walked since, with the numbers of the problems naming each node, then of the entry's walk
+    the machine, the GUI thread and the stores, then the video and the decoder, and the history's
+    file. `context` is as `text` takes it, with
     "history", the path of a saved history holding the document, "when", the wall time as written,
     and "now", the probe's clock; a part with nothing to say reads "-"."""
     c, named = context or {}, {}
@@ -34,33 +36,40 @@ def report(entries, view, context=None):
             named.setdefault(n, []).append(str(i))
 
     def said(w):
-        return (f"{w.lane} · rows {w.start}..{(w.start or 0) + w.length - 1} · {w.done} done · "
+        return (f"{ranged(w)} · {w.done} done · "
                 f"{(cost(w) + w.unprobed) / max(w.done, 1):.2f} ms a row" + (" · under more than one plan" if w.replanned else ""))
+
+    def ms(x):
+        return f"{'-' if x is None else format(x, '.2f'):>8}"
+
+    def table(w):
+        return [f"         {r.node:<16}{r.ms_row:>8.2f}{r.spans:>7}  {r.kind:<7}{r.asked_by():<20}{ms(r.median)}{ms(r.p99)}  {ms(r.per_mp)}"
+                f"  {','.join(named.get(r.node, []))}".rstrip() for r in rows(w, view).values()] + [
+                f"         {'unprobed':<16}{w.unprobed / max(w.done, 1):>8.2f}"]
     at = _walk_of(entries[0].problem, view) if entries else len(view.walks) - 1
     out.append("")
     if at < 0:
         out.append("WALK     " + ("none ran over it" if entries[0].problem.walk is None else "no longer in the history"))
     else:
         w = view.walks[at]
-        prev = next((x for x in reversed(view.walks[:at]) if x.lane == w.lane), None)
-        plan = w.plan or {}
-        out += ["WALK     " + said(w),
+        own, legs = with_legs(view, at)
+        first = own or legs[0] if legs else own or w
+        prev = next((x for x in reversed(view.walks[:view.walks.index(first)]) if x.lane == w.lane and x.cut is None), None)
+        plan = first.plan or {}
+        out += ["WALK     " + said(first),
                 "BEFORE   " + ("-" if prev is None else said(prev) + (" · the same plan" if prev.keys == w.keys else " · another plan")),
                 "PLAN     " + ("-" if not plan else f"walks {plan.get('walk')} · chain {', '.join(plan.get('chain') or []) or 'none'} · "
                                f"shown {plan.get('shown')} · pinned {', '.join(plan.get('pinned') or []) or 'none'} · "
-                               f"selected {', '.join(w.selected) or 'none'}"),
-                "", f"ROW      {'node':<16}{'ms/row':>7}{'spans':>7}  {'kind':<7}{'asked by':<20}{'p50':>7}{'p99':>7}{'ms/MP':>7}  in"]
-
-        def ms(x):
-            return f"{'-' if x is None else format(x, '.2f'):>7}"
-        for r in rows(w, view).values():
-            out.append(f"         {r.node:<16}{r.ms_row:>7.2f}{r.spans:>7}  {r.kind:<7}{r.asked_by():<20}{ms(r.median)}{ms(r.p99)}{ms(r.per_mp)}"
-                       f"  {','.join(named.get(r.node, []))}".rstrip())
+                               f"selected {', '.join(first.selected) or 'none'}"),
+                "", f"ROW      {'node':<16}{'ms/row':>8}{'spans':>7}  {'kind':<7}{'asked by':<20}{'p50':>8}{'p99':>8}  {'ms/MP':>8}  in",
+                *table(first)]
+        for leg in legs:
+            if leg is not first:
+                out += ["", "LEG      " + said(leg) + ("" if leg.keys == first.keys else " · another plan"), *table(leg)]
         res, like = machine(view, w), alike(view, w)
         late, turns = gui(view, w)
         stores, need = stores_at(view, w.t1), needs(view, w)
-        out += [f"         {'unprobed':<16}{w.unprobed / max(w.done, 1):>7.2f}", "",
-                "MACHINE  " + "\n         ".join([tight(res), *(f"{r.name} {r.value} · {r.note}" for r in res),
+        out += ["", "MACHINE  " + "\n         ".join([tight(res), *(f"{r.name} {r.value} · {r.note}" for r in res),
                                                  *([f"{len(like)} walks under this plan and as cold, {min(like):.2f} to {max(like):.2f} ms a row"]
                                                    if len(like) > 1 else [])]),
                 f"GUI      worst {late:.0f} ms late · " + " · ".join(("the monitor" if what == "monitor" else f"{what}s") + f" {share:.1%}"
@@ -110,7 +119,7 @@ def text(entry, view, context=None):
     if w is None:
         out.append("walk       " + ("none ran over it" if p.walk is None else "no longer in the history"))
     else:
-        out.append(f"walk       {w.lane}, rows {w.start}..{(w.start or 0) + w.length - 1}, {w.done} of {w.length} done in "
+        out.append(f"walk       {ranged(w).replace(' · ', ', ')}, {w.done} of {w.length} done in "
                    f"{w.t1 - w.t0:.2f} s, {cost(w):.0f} ms in its nodes" + (", under more than one plan" if w.replanned else ""))
         out.append(f"  {'node':<14}{'ran':>6}{'held':>6}{'served':>7}  {'kind':<7}{'demand':<8}{'asked':<14}{'n':>6}{'ms':>9}{'ms/row':>8}")
         for nid, node in w.nodes.items():

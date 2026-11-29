@@ -166,7 +166,10 @@ class _Walk:
         self.graph.rests()
         self.drop()
         if length:
-            self.graph.began(start, length, by)
+            self._began(by)
+
+    def _began(self, by):
+        self.graph.began(self.start, self.length, by, None if self.cut is None else (self.walked, *self.cut.extent.rows))
 
     def drop(self):
         self.i = self.ran = self.bytes = 0
@@ -179,7 +182,7 @@ class _Walk:
         if self.stale_given():
             self.given = {}      # the chain moved on from what was given: the range is walked for all of it
             self.drop()
-            g.began(self.start, self.length, GIVEN)
+            self._began(GIVEN)
             return
         before = g.tally()
         rows = []       # (part, its row, its type, whether it is stacked), every walked node at this one row
@@ -196,7 +199,7 @@ class _Walk:
         if self.i and (set(self.stacks) != {q.walk for q, _, _, stacked in rows if stacked}
                        or any(stacked and not _fits(self.stacks[q.walk], out, is_table(of)) for q, out, of, stacked in rows)):
             self.drop()      # the nodes or the shape changed under the walk; start over
-            g.began(self.start, self.length, SHAPE)
+            self._began(SHAPE)
             return
         if not self.i:
             sizes = [(q, self.length * nbytes(of, out)) for q, out, of, stacked in rows if stacked]
@@ -267,7 +270,7 @@ class _Walk:
         rows every node of folding() has, and it is closed where the plot leaves those nodes first."""
         g = self.graph
         if not self.refolding:
-            g.began(self.start, self.length, HAND)
+            self._began(HAND)
         self.fold()
         done = min((self.at.get(nid, 0) for nid in self.folding()), default=self.length)
         self.refolding = done < self.length

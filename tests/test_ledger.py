@@ -6,15 +6,17 @@ import pytest
 
 from sieve_player import document as D
 from sieve_player.graph import Graph
+from sieve_player.catalogue import with_legs
 from sieve_player.ledger import BACKLOG, PARTS, Ledger, replay, save, saved
+from sieve_player.report import report
 from sieve_player.stream import Event
 from sieve_player.trace import FIELDS, Dump
 from tests.test_graph import TOOLS, Dec, add, gray
 
 
-def walk(g, rows, every=1):
+def walk(g, rows, every=1, cut=None):
     g.serving("walk", "window")
-    g.began(rows[0], len(rows))
+    g.began(rows[0], len(rows), cut=cut)
     for i, r in enumerate(rows):
         g.walk_row(r)
         if (i + 1) % every == 0 or i + 1 == len(rows):
@@ -41,19 +43,22 @@ def test_a_dump_replays_into_the_ledger_the_live_one_was(tmp_path):
     doc.node("add").params["k"] = 2
     g.sync()
     walk(g, range(6))
+    walk(g, range(2, 5), cut=("gray", 2, 5))
     t = live.view().walks[-1].t1
     for led in (live, dump):
         led.sample("late", 40.0, t)
     dump.close()
     seen = live.view()
     assert replay(dump.path).view() == seen and max(b.late for b in seen.buckets) == 40.0
-    first, second = seen.walks
+    first, second, leg = seen.walks
+    assert leg.cut == ("gray", 2, 5) and with_legs(seen, 2) == with_legs(seen, 1) == (second, [leg]) and with_legs(seen, 0) == (first, [])
+    assert "LEG      window · rows 2..4 · inside gray's rows 2..4 · 3 done" in report([], seen)     # a walk inside a cut in time is told beside its lane's own range
     assert (first.lane, first.start, first.length, first.done) == ("window", 0, 6, 6) and first.t0 < first.t1 <= second.t0
     assert first.plan["walk"] == "add" and first.keys["gray"] == second.keys["gray"] and first.keys["add"] != second.keys["add"]
     assert {n: runs(v) for n, v in first.nodes.items()} == {"add": 6, "gray": 6, "video": 0} and runs(first.nodes["video"], "decode") == 6
     assert {n: runs(v) for n, v in second.nodes.items() if v.runs} == {"add": 6}       # gray was held: only what changed ran, and all of it
     assert set(first.nodes["gray"].runs) == {("run", "walk", "add")} and not (first.replanned or second.replanned)
-    assert sum(b.rows.get("window", 0) for b in seen.buckets) == 12 and seen.buckets[-1].stores["memo"] == (g.memo.bytes, g.memo.limit)
+    assert sum(b.rows.get("window", 0) for b in seen.buckets) == 15 and seen.buckets[-1].stores["memo"] == (g.memo.bytes, g.memo.limit)
     save(seen, tmp_path / "history.json", document=doc.to_dict())      # the hand-over for a slowdown of no class: history, plans, document
     back, more = saved(tmp_path / "history.json")
     assert back.view() == seen and D.Document.from_dict(more["document"]).node("add").params["k"] == 2

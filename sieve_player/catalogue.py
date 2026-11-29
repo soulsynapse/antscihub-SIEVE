@@ -73,6 +73,31 @@ def cost(walk):
     return sum(r.ms for n in walk.nodes.values() for r in n.runs.values())
 
 
+def ranged(walk):
+    """A walk's lane and rows as written, and the cut in time it walked inside."""
+    rows = "" if walk.start is None else f" · rows {walk.start}..{walk.start + walk.length - 1}"
+    cut = "" if walk.cut is None else f" · inside {walk.cut[0]}'s rows {walk.cut[1]}..{walk.cut[2] - 1}"
+    return f"{walk.lane or 'walk'}{rows}{cut}"
+
+
+def with_legs(view, at):
+    """(the walk of its own range the lane of `view.walks[at]` last began at or before it, None
+    where the history has dropped it; the last walk with a row done of each cut in time the lane
+    walked since, until its own range began again, in the order walked)."""
+    walks, lane = view.walks, view.walks[at].lane
+    own = next((i for i in range(at, -1, -1) if walks[i].lane == lane and walks[i].cut is None), None)
+    legs = {}
+    for w in walks[at if own is None else own + 1:]:
+        if w.lane != lane:
+            continue
+        if w.cut is None:
+            break
+        if w.done:
+            legs.pop(w.cut, None)
+            legs[w.cut] = w
+    return None if own is None else walks[own], list(legs.values())
+
+
 def walk_row_ms(walk):
     """What a row of `walk` cost, its nodes' ms and its unprobed over the rows done, of which it has one."""
     return (cost(walk) + walk.unprobed) / walk.done

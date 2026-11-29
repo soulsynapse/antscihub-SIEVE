@@ -62,7 +62,7 @@ class Event:
     demand: str | None  # "walk" | "fold" | "display": what asked at the top for everything under it; see Emitter.demand()
     asked: str | None   # the node the demand named: the walked or chain node, the folded one, the shown or overlaid
     lane: str | None    # "window" | "clip" | "scrub": the worker's range the row belonged to; None off the worker
-    facts: dict | None  # sync: the plan begun and the selection, see plan.facts() and Emitter.sync(); progress: the lane's memo hits and the stores, see Graph.progress(); begin: "by", what began the walk, see Graph.began()
+    facts: dict | None  # sync: the plan begun and the selection, see plan.facts() and Emitter.sync(); progress: the lane's memo hits and the stores, see Graph.progress(); begin: "by", what began the walk, and "cut", the cut in time it walks inside, see Graph.began()
     shape: tuple | None # of what a span read or made: a decode's or a read's frame, a run's result, a fold's plane; None for what has none
 
 

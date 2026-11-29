@@ -326,7 +326,14 @@ def test_a_node_above_a_period_is_walked_as_with_none_and_one_below_is_walked_ov
     assert not g.snapshot().chain and g.snapshot().walk == "gray"
     w, stepped, periods, told, own = Worker(g), [], [], [], []
     w.clipWalked.connect(lambda done, length: own.append((done, length)))
-    g.on_event = lambda ev: stepped.append((ev.node, ev.row)) if ev.lane == "clip" and ev.kind in ("run", "step") else None
+    begun = []
+
+    def on_event(ev):
+        if ev.lane == "clip" and ev.kind in ("run", "step"):
+            stepped.append((ev.node, ev.row))
+        if ev.kind == "begin":
+            begun.append((ev.row, ev.length, ev.facts.get("cut")))
+    g.on_event = on_event
     w.periodReady.connect(lambda r, s, of, fps: periods.append(s))
     w.periodWalked.connect(lambda *t: told.append(t))
 
@@ -348,6 +355,7 @@ def test_a_node_above_a_period_is_walked_as_with_none_and_one_below_is_walked_ov
     assert len(asks) == 3      # each leg as it is begun, and the one behind the first counted once for all the first's rows told: no telling costs the cuts
     assert set(own) == {(0, 0)} and periods == [2, 4]                        # the clip's own range walks no shown node for no one, and is never told as begun
     assert sorted(row for nid, row in stepped if nid == below) == [2, 3, 4, 4, 5, 6, 7] and {nid for nid, _ in stepped} == {below}
+    assert begun == [(2, 3, ["period", 2, 5]), (4, 4, ["period", 4, 8])]     # each leg's begin says the cut it walks inside, to the probe
 
     from sieve_player.walk import HeldCut, period_keys
     periods.clear()

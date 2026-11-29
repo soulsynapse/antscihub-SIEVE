@@ -25,7 +25,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QSizePolic
 
 from .. import stream, theme
 from ..canvas import type_color
-from ..catalogue import (Log, alike, asked_of, bucket_row_ms, gui, machine, realtime_multiple, resource_shares, rows,
+from ..catalogue import (Log, alike, asked_of, bucket_row_ms, gui, machine, ranged, realtime_multiple, resource_shares, rows,
                          size, store_name, stores_at, tight, unprobed_row_ms, walk_row_ms)
 from ..document import produces
 from ..ledger import coarsen, save
@@ -202,8 +202,7 @@ class Stack(Bands):
     @staticmethod
     def label(w):
         """A walk as its segment says it."""
-        over = "" if w.start is None else f" · rows {w.start}..{w.start + w.length - 1}"
-        return f"{w.lane or 'walk'}{over} · {walk_row_ms(w):.2f} ms a row"
+        return f"{ranged(w)} · {walk_row_ms(w):.2f} ms a row"
 
     def segments(self, axis, view):
         """[(x0, x1, walk)] for the walks of `view` with a row done that are on `axis`."""

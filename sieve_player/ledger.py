@@ -140,6 +140,7 @@ class Walk:
     wait: float = 0.0                               # its tool spans' wall less their CPU, ms; summed signed, one span's being a tick's noise either way
     read_wait: float = 0.0                          # the same of its reads, where it is the decoder's threads
     selected: list = field(default_factory=list)    # the nodes the player had selected as it began and while it walked
+    cut: tuple | None = None                        # (the node read, the first row, the row past the last) of the cut in time it walked inside; None for a lane's own range
 
     @property
     def id(self):
@@ -415,7 +416,8 @@ class Ledger:
     def _begin(self, ev, start):
         lane = self._lanes.setdefault(ev.lane, _Lane())
         old, lane.walk = lane.walk, Walk(ev.lane, start, ev.length, self._plan, self._keys, ev.t, ev.t,
-                                         selected=[] if self._selected is None else [self._selected])
+                                         selected=[] if self._selected is None else [self._selected],
+                                         cut=None if (cut := (ev.facts or {}).get("cut")) is None else tuple(cut))
         at = None if old is None or old.done else next((i for i, w in enumerate(self._walks) if w is old), None)
         if at is not None:
             del self._walks[at]
@@ -672,5 +674,5 @@ def saved(path):
         for n, x in _record(w, of[Walk], path)["nodes"].items():
             runs = [_record(r, Under._fields + Total._fields, path) for r in _record(x, of[Node], path)["runs"]]
             nodes[n] = Node(**x | {"runs": {Under(*(r[f] for f in Under._fields)): Total(*(r[f] for f in Total._fields)) for r in runs}})
-        ledger._walks.append(Walk(**w | {"nodes": nodes, "plan": _plan(w["plan"], path)}))
+        ledger._walks.append(Walk(**w | {"nodes": nodes, "plan": _plan(w["plan"], path), "cut": None if w["cut"] is None else tuple(w["cut"])}))
     return ledger, d["more"]

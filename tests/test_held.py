@@ -52,7 +52,7 @@ def test_a_held_file_reads_back_by_the_form_of_its_records_alone_and_is_let_go_b
     assert not held.File(path).has([]) and held.File(str(tmp_path / "absent")).has([])      # a file not read holds no runs only where none is there
 
 
-def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_refused_leaves_the_file_as_it_was(tmp_path, monkeypatch):
+def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_refused_or_another_writer_leaves_no_file_broken(tmp_path, monkeypatch):
     file = held.File(str(tmp_path / "doc.json.series"))
     tables = np.empty(3, object)
     tables[:] = [np.zeros(n, [("id", "<i4")]) for n in (2, 0, 1)]
@@ -78,7 +78,9 @@ def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_r
     with open(file.path, "r+b") as f:
         f.truncate(whole - 4)                               # a write cut short in its last record
     kept = back.load()
-    back.write([*kept, d])
+    kept[0][2]["track"]["unpicklable"] = lambda: None       # what it loaded it knows, and does not pickle again
+    assert back.write([*kept, d]) == []
+    del kept[0][2]["track"]["unpicklable"]
     assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30] and os.path.getsize(file.path) == whole     # written over what was cut short, not behind it
     was, tries = Path(file.path).read_bytes(), []
 
@@ -95,6 +97,10 @@ def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_r
     assert not back.has([*kept, d])                         # nor what it had: the file is taken as unknown
     back.write(kept)
     assert [s for s, *_ in held.File(file.path).load()] == [0, 20]
+    held.File(file.path).write([run(50)])                   # another process's File writes the path over
+    assert not back.has(kept)
+    back.write([*kept, d])
+    assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30]     # made whole of its own runs, never added at an offset into the other's
 
 
 def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge_has_a_colour_for_no_other():

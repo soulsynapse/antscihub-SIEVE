@@ -104,6 +104,13 @@ def _dump(f, runs):
     return at
 
 
+def _as_left(f):
+    """The (size, mtime) of the open file `f`, its writes flushed: taken of the handle, so no other process's file between."""
+    f.flush()
+    st = os.fstat(f.fileno())
+    return st.st_size, st.st_mtime_ns
+
+
 class File:
     """The checkpoint at `path`. It knows where the record of each run it has read or written
     lies, by the run's identity, so the interpreter's time in a write is the runs the file has not
@@ -113,13 +120,29 @@ class File:
         self.path = path
         self._had = None        # [(run, offset, length)], the records at path in their order; None when what is there is not known to be good
         self._end = 0           # where the last good record ends: what lies past it is a write cut short
+        self._left = None       # the file's (size, mtime) as this File last read or wrote it
+
+    def _stat(self):
+        try:
+            s = os.stat(self.path)
+        except OSError:
+            return None
+        return s.st_size, s.st_mtime_ns
+
+    def _known(self):
+        """The records this File holds of the path, None where another process has written or
+        removed it since, whose offsets would then point into a file this one never read."""
+        if self._had is not None and self._stat() != self._left:
+            self._had = None
+        return self._had
 
     def load(self):
         """The runs at the path, up to the first record that does not read; [] for a file that is
         absent, does not read or begins with no stamp of this form."""
-        self._had, had = None, []
+        self._had, had, self._left = None, [], None
         try:
             with open(self.path, "rb") as f:
+                left = _as_left(f)
                 if not _stamped(pickle.load(f)):
                     return []
                 self._had, self._end = had, f.tell()
@@ -130,11 +153,13 @@ class File:
                     had.append((run, self._end, f.tell() - self._end))
                     self._end = f.tell()
         except Exception:       # the file's end, or a truncated or foreign pickle, which raises whatever its bytes spell
+            if self._had is not None:
+                self._left = left
             return [run for run, _, _ in had]
 
     def has(self, runs):
         """Whether the path is known to hold `runs` and no other run; of no runs, whether nothing is there."""
-        if self._had is None:
+        if self._known() is None:
             return not runs and not os.path.exists(self.path)
         return len(self._had) == len(runs) and {id(run) for run, _, _ in self._had} == {id(run) for run in runs}
 
@@ -147,7 +172,7 @@ class File:
         nothing. OSError when the file cannot be written and MemoryError when a run cannot be
         pickled for want of room, the file then taken as unknown and the next write made of every
         run."""
-        had, self._had = self._had, None
+        had, self._had = self._known(), None
         asked = {id(r) for r in runs}
         kept = [(run, at, n) for run, at, n in had or [] if id(run) in asked]
         has = {id(run) for run, _, _ in kept}
@@ -158,6 +183,7 @@ class File:
                 f.truncate()
                 at = _dump(f, new)
                 end = f.tell()
+                left = _as_left(f)
         else:
             part, kept_at = f"{self.path}.part", []
             try:
@@ -174,12 +200,14 @@ class File:
                                     raise OSError(f"{self.path} ends inside a record it had")
                     at = _dump(f, new)
                     end = f.tell()
+                    left = _as_left(f)
                 replace_retried(part, self.path)      # the old file is closed by here: an open reader refuses the replace on Windows
             finally:
                 if os.path.exists(part):
                     os.remove(part)
             kept = [(run, *where) for (run, _, _), where in zip(kept, kept_at)]
         self._had, self._end = kept + [(run, *where) for run, where in zip(new, at)], end
+        self._left = left
         return [run for run, (_, n) in zip(new, at) if not n]
 
 

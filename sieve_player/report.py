@@ -76,7 +76,7 @@ def report(entries, view, context=None):
                                                                    + (f", {top} the longest" if top and what != "monitor" else "")
                                                                    for what, share, top in turns),
                 "STORES   " + ("\n         ".join(
-                    f"{store_name(s, view)} {size(held)} of {size(limit or 0)} · {w.recomputed.get(s, 0)} run again"
+                    f"{store_name(s, view)} {size(held)} of {size(limit or 0)}" + ("" if s.endswith(" stack") else f" · {w.recomputed.get(s, 0)} run again")
                     + (f" · the {w.lane or 'walk'} needs {size(need[s])}" if s in need else "") for s, (held, limit) in stores.items()) or "-")]
     d = c.get("decoder")
     out += [f"VIDEO    {c.get('video', '-')} · " + ("-" if not d else ", ".join(f"{k} {v}" for k, v in d.items())) + f" · memo limit {c.get('memo_limit', '-')}",

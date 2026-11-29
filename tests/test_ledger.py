@@ -1,16 +1,21 @@
 """The ledger: buckets and walks off the stream alone, the same from a dump as live."""
 import copy
 import threading
+from collections import defaultdict
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from sieve_player import document as D
 from sieve_player.graph import Graph
-from sieve_player.catalogue import asked_of, needs, shut, with_legs
+from sieve_player.catalogue import asked_of, needs, shut, stores_at, with_legs
 from sieve_player.ledger import BACKLOG, PARTS, Ledger, replay, save, saved
 from sieve_player.report import report
+from sieve_player.stats import Stats
 from sieve_player.stream import Event
 from sieve_player.trace import FIELDS, Dump
+from sieve_player.worker import Worker
 from tests.test_graph import TOOLS, Dec, add, gray
 
 
@@ -252,3 +257,83 @@ def test_the_queue_is_bounded_with_no_reader_whether_events_or_samples_feed_it(c
         led.event(event("slot", i * 0.1, 1.0, "walked"))
     view, err = led.view(), capsys.readouterr().err
     assert err.count("raised in settled") == 1 and "not kept" not in err and view.found is None and view.buckets
+
+
+def test_the_ledger_says_what_a_walk_over_a_cut_in_time_spent(monkeypatch):
+    """Every cost set here, on clocks handed in and with the worker's turns taken on this thread:
+    the ledger's runs and ms of each node, in its walks and in its buckets, its wait, its unprobed
+    time and its stores are what the window, the clip and a leg for each period spent and hold."""
+    wall, cpu, spent, turns = [100.0], [0.0], defaultdict(lambda: [0, 0.0, 0.0]), 0
+    monkeypatch.setattr("sieve_player.stream.time", SimpleNamespace(perf_counter=lambda: wall[0], thread_time=lambda: cpu[0]))
+    cost = {"gray": (2.0, 1.0), "period": (1.0, 1.0), "above": (3.0, 0.5), "below": (4.0, 2.0)}     # a run's or a step's (wall ms, CPU ms)
+
+    def took(nid):
+        wall[0], cpu[0] = wall[0] + cost[nid][0] / 1000, cpu[0] + cost[nid][1] / 1000
+        spent[nid] = [spent[nid][0] + 1, spent[nid][1] + cost[nid][0], spent[nid][2] + cost[nid][0] - cost[nid][1]]
+
+    def frame(name, expects="gray", **more):
+        def run(frames, row, params):
+            f = frames(row)
+            took(name)
+            return f[..., 0] if f.ndim == 3 else f
+        return SimpleNamespace(NAME=name, KIND="frame", EXPECTS=expects, PRODUCES="gray", PARAMS={}, run=run, **more)
+
+    def series(name):
+        def step(state, row, i, params):
+            took(name)
+            return state, {"signal": float(row[0, 0])}
+        return SimpleNamespace(NAME=name, KIND="series", EXPECTS="gray", PRODUCES="signal", PARAMS={}, step=step,
+                               run=lambda s, params: {"signal": np.asarray([float(r[0, 0]) for r in s.data])})
+
+    period = frame("period", key_params=lambda params: {}, reach_in_rows=lambda params: (0, 0),
+                   cut_extents=lambda params, result, count: [{"rows": r} for r in params["rows"]])
+    period.PARAMS = {"rows": {"default": []}}
+    tools = {t.NAME: t for t in (frame("gray", "bgr"), period, series("above"), series("below"))}
+    doc = D.from_tools([tools["gray"], tools["above"]])
+    doc.add_node("period", (0, 200), {"rows": [[2, 5], [4, 8]]})
+    doc.connect("gray", "period")
+    doc.add_node("below", (0, 300))
+    doc.connect("period", "below")
+    g, led = Graph(doc, Dec(), tools), Ledger()
+    g.on_event = led.event
+    g.sync()
+    w = Worker(g)
+    for ask in (lambda: w.set_window(0, 6, by="hand"), lambda: w.walk_clip(by="hand")):
+        ask()
+        while True:
+            with w._cv:
+                turn = w._turn()
+            if turn is None:
+                break
+            for job, act in turn[1]:
+                g.serving(turn[0], job.name)
+                act()
+            wall[0], turns = wall[0] + 0.007, turns + 1      # 7 ms after each turn that no span covers
+    view = led.view()
+    in_walks, in_buckets = defaultdict(lambda: [0, 0.0]), defaultdict(float)
+    for wk in view.walks:
+        for nid, n in wk.nodes.items():
+            for under, t in n.runs.items():
+                if under.kind in ("run", "step"):
+                    in_walks[nid] = [in_walks[nid][0] + t.count, in_walks[nid][1] + t.ms]
+    for b in view.buckets:
+        for by in b.ms.values():
+            for nid, ms in by.items():
+                in_buckets[nid] += ms
+    assert set(spent) == set(cost) and len({wk.cut for wk in view.walks}) == 3       # each lane's own range and both periods
+    for nid, (n, ms, _) in spent.items():
+        assert (n, pytest.approx(ms)) == tuple(in_walks[nid]) and in_buckets[nid] == pytest.approx(ms), nid
+    waited = sum(off for _, _, off in spent.values())
+    assert sum(wk.wait for wk in view.walks) == pytest.approx(waited) == pytest.approx(sum(b.wait for b in view.buckets))
+    between = 7.0 * (turns - len(view.walks))       # what passes after a walk's last row is no walk's
+    assert sum(wk.unprobed for wk in view.walks) == pytest.approx(between) == pytest.approx(sum(b.unprobed for b in view.buckets))
+    held = {"memo": g.memo.bytes, "window stack": w._win.bytes, "clip stack": w._clip.bytes,
+            "window cut stack": w._window_legs.walk.bytes, "clip cut stack": w._clip_legs.walk.bytes}
+    assert {s: stores_at(view)[s][0] for s in held} == held and held["window cut stack"] and held["clip cut stack"]
+    stats = Stats(g)
+    for cut, row in ((None, 3), (("period", 2, 5), 1), (None, 6)):
+        g.serving("walk", "window")
+        g.inside(cut)
+        wall[0] += 1.0
+        g.progress(row, 6)
+    assert stats.snapshot()["walk_rows_s"] == pytest.approx(1.5)        # the bench's rate is of the window's own range: a leg's row counts are not its rows

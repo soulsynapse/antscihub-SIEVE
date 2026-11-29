@@ -104,6 +104,13 @@ def _dump(f, runs):
     return at
 
 
+def _as_left(f):
+    """The (size, mtime) of the open file `f`, its writes flushed: taken of the handle, so no other process's file between."""
+    f.flush()
+    st = os.fstat(f.fileno())
+    return st.st_size, st.st_mtime_ns
+
+
 class File:
     """The checkpoint at `path`. It knows where the record of each run it has read or written
     lies, by the run's identity, so the interpreter's time in a write is the runs the file has not
@@ -113,13 +120,29 @@ class File:
         self.path = path
         self._had = None        # [(run, offset, length)], the records at path in their order; None when what is there is not known to be good
         self._end = 0           # where the last good record ends: what lies past it is a write cut short
+        self._left = None       # the file's (size, mtime) as this File last read or wrote it
+
+    def _stat(self):
+        try:
+            s = os.stat(self.path)
+        except OSError:
+            return None
+        return s.st_size, s.st_mtime_ns
+
+    def _known(self):
+        """The records this File holds of the path, None where another process has written or
+        removed it since, whose offsets would then point into a file this one never read."""
+        if self._had is not None and self._stat() != self._left:
+            self._had = None
+        return self._had
 
     def load(self):
         """The runs at the path, up to the first record that does not read; [] for a file that is
         absent, does not read or begins with no stamp of this form."""
-        self._had, had = None, []
+        self._had, had, self._left = None, [], None
         try:
             with open(self.path, "rb") as f:
+                left = _as_left(f)
                 if not _stamped(pickle.load(f)):
                     return []
                 self._had, self._end = had, f.tell()
@@ -130,11 +153,13 @@ class File:
                     had.append((run, self._end, f.tell() - self._end))
                     self._end = f.tell()
         except Exception:       # the file's end, or a truncated or foreign pickle, which raises whatever its bytes spell
+            if self._had is not None:
+                self._left = left
             return [run for run, _, _ in had]
 
     def has(self, runs):
         """Whether the path is known to hold `runs` and no other run; of no runs, whether nothing is there."""
-        if self._had is None:
+        if self._known() is None:
             return not runs and not os.path.exists(self.path)
         return len(self._had) == len(runs) and {id(run) for run, _, _ in self._had} == {id(run) for run in runs}
 
@@ -147,7 +172,7 @@ class File:
         nothing. OSError when the file cannot be written and MemoryError when a run cannot be
         pickled for want of room, the file then taken as unknown and the next write made of every
         run."""
-        had, self._had = self._had, None
+        had, self._had = self._known(), None
         asked = {id(r) for r in runs}
         kept = [(run, at, n) for run, at, n in had or [] if id(run) in asked]
         has = {id(run) for run, _, _ in kept}
@@ -158,6 +183,7 @@ class File:
                 f.truncate()
                 at = _dump(f, new)
                 end = f.tell()
+                left = _as_left(f)
         else:
             part, kept_at = f"{self.path}.part", []
             try:
@@ -174,12 +200,14 @@ class File:
                                     raise OSError(f"{self.path} ends inside a record it had")
                     at = _dump(f, new)
                     end = f.tell()
+                    left = _as_left(f)
                 replace_retried(part, self.path)      # the old file is closed by here: an open reader refuses the replace on Windows
             finally:
                 if os.path.exists(part):
                     os.remove(part)
             kept = [(run, *where) for (run, _, _), where in zip(kept, kept_at)]
         self._had, self._end = kept + [(run, *where) for run, where in zip(new, at)], end
+        self._left = left
         return [run for run, (_, n) in zip(new, at) if not n]
 
 
@@ -233,13 +261,10 @@ def said(code, want):
     return want is None or all((code or {}).get(n) == d for n, d in want.items())
 
 
-def made_now(now, runs, above):
-    """What Chain.made and Runs.walked_rows take, for a walk that is to be given nothing made
-    under other code than lies on disk: each node at or below one of `now` to the digests of the
-    nodes of `now` at or above it. `now` and `above` as `marked` takes them; `runs` is node to the
-    digest of the code this process runs of it. A node at or below one whose two digests differ
-    is left out, and with it the whole where there is one such: a walk of it now would be of
-    other code than lies on disk as what is held is. Returns (the dict, the nodes left out)."""
+def on_disk(now, above):
+    """Each node of `above` to the digests of the nodes of `now` at or above it: what a result of
+    it says under "code" where it was made of the code that lies on disk. `now` and `above` as
+    `marked` takes them."""
     over = {}
 
     def up(n):
@@ -252,6 +277,16 @@ def made_now(now, runs, above):
         return over[n]
     for n in above:
         up(n)
+    return over
+
+
+def made_now(now, runs, above):
+    """What Chain.made and Runs.walked_rows take, for a walk that is to be given nothing made
+    under other code than lies on disk: `on_disk`'s dict, less each node at or below one whose
+    digest on disk differs from `runs`', node to the digest of the code this process runs of it.
+    A walk of such a node now would be of other code than lies on disk, as what is held may be.
+    Returns (the dict, the nodes left out)."""
+    over = on_disk(now, above)
     out = {n for n, got in over.items() if any(runs.get(u) != d for u, d in got.items())}
     return {n: got for n, got in over.items() if n not in out}, out
 
@@ -352,7 +387,7 @@ class Runs:
                     out[nid] = rows_of(run.results[nid], run.rows, s - run.start, n)
         return out
 
-    def hold(self, start, rows, results, chain, cut=None, worth=None, walked=None, cut_by=None, serves_nothing=None):
+    def hold(self, start, rows, results, chain, cut=None, worth=None, walked=None, cut_by=None, serves_nothing=None, disk=None):
         """Holds `results` as a run over `rows` rows from `start` inside a cut of rows `cut` when every
         chain node has `rows` rows in it under a key, unless a run held serves every node it has over
         its rows under the same key and its walk and cut, says the code they say, and holds the
@@ -371,7 +406,9 @@ class Runs:
         change. A caller that walks again what went would else walk without end.
         `serves_nothing` answers of a run whether it can serve no node as the plan now is, its keys
         good or not, as a run walked inside a cut that is no cut now: `worth` has nothing of such
-        a run and it is good of no `cut_by`, so it goes before any run that serves."""
+        a run and it is good of no `cut_by`, so it goes before any run that serves.
+        `disk`, as `on_disk` makes it: a run that came not of the code on disk puts out no run
+        that is, and is not held beside one that serves it unless it has walked rows that one has not."""
         nodes = list(chain.keys)
         if not nodes or not all(isinstance(r := results.get(nid), dict) and "signal" in r and len(r["signal"]) == rows
                                 and r.get("key") is not None for nid in nodes):
@@ -387,9 +424,14 @@ class Runs:
         near = self._near(start, start + rows)      # a run that serves the new one, or that it serves, holds a row of it
         def of_its_code(run):
             return all(isinstance(r := run.results.get(nid), dict) and r.get("code") == kept[nid].get("code") for nid in nodes)
-        if any(stands_in(run, new) and of_its_code(run) and (new.walked is None or run.walked is not None) for run in near):
+        def of_disk(run):
+            return all(said(r.get("code") if isinstance(r := run.results.get(nid), dict) else None, disk.get(nid)) for nid in nodes)
+        older = disk is not None and not of_disk(new)
+        if any(stands_in(run, new) and (of_its_code(run) or older and of_disk(run)) and (new.walked is None or run.walked is not None)
+               for run in near):
             return False
-        gone = [run for run in near if stands_in(new, run) and not (run.walked is not None and new.walked is None)]
+        gone = [run for run in near if stands_in(new, run) and not (run.walked is not None and new.walked is None)
+                and not (older and of_disk(run))]
         before, served = self.all, len(gone)
         if gone:
             self.all = [run for run in self.all if not any(run is g for g in gone)]

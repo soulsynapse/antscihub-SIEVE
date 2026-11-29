@@ -5,8 +5,8 @@ stream ended short, `{"period", "of"}`, then one of `{"results": path}`, `{"held
 `{"refused": why}` or `{"failed": [row, node, text]}`; the last two exit 1 and say it on stderr.
 Of a job, which the window writes, the file pickles (the clip's results, their first row, fps,
 [(a cut's results, its first row, the cut as heldwalks.period_run takes it), ...]). Of a saved
-document of one video it leaves the document's checkpoint, held.File's, as a player's clip walk
-and save would, over whatever was there. The walk is walk._Walk's, driven on this thread.
+document of one video it writes the document's checkpoint, held.File's, of the runs it walked
+and no other, over whatever was there. The walk is walk._Walk's, driven on this thread.
 """
 import json
 import os
@@ -97,7 +97,7 @@ def main(path, *roots):
     g.sync()
     p = g.snapshot()
     chained = g.fed(p.walk) and bool(p.chain)       # as the Worker: the clip's own range runs a chain or is not walked
-    if not chained and not any(c.extent.rows[0] < c.extent.rows[1] for w in p.timed for c in w.cuts):
+    if not chained and not any(leg.first < leg.end for leg in clip_legs(p)):
         say(refused="nothing reaches a walked node")
         return 1
     t0 = [None]

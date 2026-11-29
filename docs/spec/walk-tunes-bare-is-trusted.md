@@ -106,7 +106,11 @@ nothing is walked for having opened.
   a node of them with nothing held is walked, under the code the player runs, and a node that
   runs whole runs again as at every press, its result taking a held one's place where that said
   other code than the player runs. A press that walks none of them needs the worker to leave a
-  chain node unwalked, which it has no way to be told.
+  chain node unwalked, which it has no way to be told. What such a walk makes puts out no held
+  run of the code on disk and is not held beside one that serves it: `Runs.hold`'s `disk`, which
+  the press hands the window's holds until an edit, so a run a stopped press leaves is held so
+  too, and `tests/test_held.py` holds it. Such a run with walked rows the held one has not is
+  held beside it.
 
 Open, from a pass against the code:
 - A held result that says no code, as one written before results said it, is taken as of other
@@ -121,7 +125,11 @@ Open, from a pass against the code:
   Check: `docs/findings/experiments/2026-11-29-the-line-a-press-ends-with.py`. A row is walked
   where a walked node's row was asked of the graph, and taken where what was held stood for it,
   a cut in time held whole being all of its rows. The line is told again where a recut walks
-  cuts that waited on the clip's result, so it is of the press to its last cut. Seen on screen
+  cuts that waited on the clip's result, so it is of the press to its last cut. A walk's rows are
+  counted as it ends or halts, so one begun again counts its rows once, a press begun over a
+  walk under way counts that walk's rows to the press before, and a row at which no walked node
+  read has a value is counted neither walked nor taken. No test holds the counting. A recut after
+  a press, of something else, still adds to its line. Seen on screen
   over the light document: held whole, 11308 taken; held of other code, 11308 walked, 11068 ran
   and 240 a store answered, the rows the window's own walk had put in the memo.
 
@@ -150,14 +158,20 @@ the frames it holds, so the cache stays small. The folder `_start_bare` makes is
   held the one run and a press on Walk clip walked none. Where a file's stream ends short of its
   header, what the bare walk holds is of the header's count and is served under the stream's:
   `docs/findings/2026-11-29-a-result-of-the-headers-count-served-under-the-streams.md`.
+  Not as a save would: the file is of the runs the walk made and no other, where a player's save
+  keeps the runs it loaded and leaves out those walked in a cut that is no cut now.
 - [ ] Nothing a bare walk wrote outside the document's folder outlives it.
   As built: the folder the window makes for a job is removed as the bare walk ends, however it
   ends, and a walk of a document writes the checkpoint beside it and nothing else. Seen
   once in a player on screen: the folder was there as the walk began and gone as it ended.
   Every way a bare walk ends is `_end_bare`, the player's closing among them; a player process
-  that dies under a walk leaves its folder, and nothing removes it later. No test holds it.
+  that dies under a walk leaves its folder, and nothing removes it later. The folder also goes
+  where writing the job raises and where the process does not start, and is tried again five
+  seconds on where Windows refused it as the walk ended, unless the player has quit by then.
+  No test holds it.
 - [x] Which cuts in time a clip walk walks, and in what order, is said once and read by both.
-  Check: `tests/test_seams.py`.
+  Check: `tests/test_seams.py`. `walk.clip_legs` leaves out a cut whose walked node is not fed,
+  which the Worker's lane passed over and `bare.py` walked; no test holds that.
 
 Open, from a pass against the code:
 - The job file gives bare the tool folders and the video; with a document alone it has neither.
@@ -172,6 +186,9 @@ Open, from a pass against the code:
 - A player with the document open writes the held file from its own runs some seconds after any
   is held, so a run with no player beside an open one has its file written over. Either the run
   refuses while a player holds the document, or the player takes the file's newer runs. Open.
+  Built meanwhile: a player whose file another process wrote since it read or wrote it takes the
+  file as unknown and writes it whole of its own runs, so no file is left broken or loading as
+  none; the other process's runs are lost to it still.
 - The button's walk and a document's are two ways in unless the button writes the document as it
   stands to its folder and starts the same one. Recommended: one way in.
 

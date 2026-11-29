@@ -145,8 +145,9 @@ class Memo:
     frees between two arrays the memo keeps leaves the process heap no hole. A slab goes when the
     memo holds no view into it. Where the views let go lie in slabs that stay, past `slack()`
     bytes of them, the views left in the emptiest slab are copied on into a slab kept for such and
-    it goes, so `slab_bytes()` stays within the limit, a quarter of it and four slabs whatever
-    order the entries leave in; entries leaving in the order they came copy nothing."""
+    it goes, so the slabs it holds, `slab_bytes()`, stay within the limit, a quarter of it and four
+    slabs whatever order the entries leave in; one it let go lies in memory while a caller keeps a
+    view into it. Entries leaving in the order they came copy nothing."""
 
     def __init__(self, limit_bytes):
         self.limit = limit_bytes
@@ -192,7 +193,7 @@ class Memo:
             if s is not None and not s.keys:
                 self._slabs.remove(s)
                 self._dead -= s.dead
-            s = self._open[on] = _Slab(self._slab_size())
+            s = self._open[on] = _Slab(max(self._slab_size(), -(-v.nbytes // 64) * 64))     # a limit lowered since v was put may leave no slab its size
             self._slabs.append(s)
         view = np.frombuffer(s.buf, v.dtype, v.size, s.at).reshape(v.shape)
         np.copyto(view, v)

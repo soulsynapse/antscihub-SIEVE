@@ -500,9 +500,10 @@ class PlayerWindow(QMainWindow):
         self._moved_in_periods = set()            # nodes whose result the window walked of a cut in time since the cuts were last made of them; a plan is asked once a pass, each costing every cut
         self._clip_asked = False                  # a clip walk was asked for and has not finished or been stopped
         self._made = None                         # held.made_now's dict as the press for a clip walk found it, until that walk is stopped or dropped: what the lanes are given of what is held is of that code
+        self._disk = None                         # held.on_disk's dict as the last press found it, until an edit: Runs.hold's disk for the runs the window holds
         self._newer = False                       # that press found a walked node's file other than the code this process runs
         self._of_plan = None                      # the Plan _of_cuts was answered of
-        self._of_cuts = (None, None, {})          # (the walked nodes' chain and the count, held_periods, node -> listed_cuts) as _show_held last answered them; the first None once the runs are taken whole
+        self._of_cuts = (None, None, {})          # ((the walked nodes' chain, the count, _made), held_periods, node -> listed_cuts) as _show_held last answered them; the first None once the runs are taken whole
         self.runs = held.Runs(HELD_BYTES - WINDOW_RUNS_BYTES, self._result_bytes)  # the held runs, the file's and this session's walks of the clip and its cuts
         self.window_runs = held.Runs(WINDOW_RUNS_BYTES, self._result_bytes)   # the window's own walks: they serve the window again and nothing else reads them
         self._spared = False                      # the window's results are a held run's, and the worker runs no chain over it
@@ -989,7 +990,7 @@ class PlayerWindow(QMainWindow):
         gone, so they are dropped here and now rather than when the worker gets to it."""
         self.worker.invalidate()
         self._ask_window(EDIT)
-        self._made, self._newer = None, False
+        self._made, self._disk, self._newer = None, None, False
         self._show_held()
         self._clip_asked = False
         self.header.set_walking(False)
@@ -1243,7 +1244,7 @@ class PlayerWindow(QMainWindow):
         self.decoder.close()
         self.decoder = self.graph = self.stream = self.worker = None
         self.results, self.clip_results, self.window_periods, self._clip_asked = {}, {}, {}, False
-        self._made, self._newer = None, False
+        self._made, self._disk, self._newer = None, None, False
         self.header.set_walking(False)
         self.header.clear_note()
         self.header.setEnabled(False)
@@ -1439,7 +1440,7 @@ class PlayerWindow(QMainWindow):
         chain = self._chain()
         p = None if self.graph is None else self.graph.snapshot()
         made = self._made
-        under = None if p is None else (self._chain(self._walked_nodes()), self.count, None if made is None else id(made))
+        under = None if p is None else (self._chain(self._walked_nodes()), self.count, made)
         again = moved is not None and under == self._of_cuts[0] and p is self._of_plan
         _, periods, listed = self._of_cuts if again else (None, None, {})
         if self.worker is None:
@@ -1480,7 +1481,7 @@ class PlayerWindow(QMainWindow):
         p = self.graph.snapshot()
         made = self._made
         periods = held_periods(p, self.runs, made=made)
-        self._of_cuts, self._of_plan = ((self._chain(self._walked_nodes()), self.count, None if made is None else id(made)), periods, {}), p
+        self._of_cuts, self._of_plan = ((self._chain(self._walked_nodes()), self.count, made), periods, {}), p
         self.worker.give_periods(periods)
         self._show_stale()
         self._show_listed({}, None)
@@ -1604,13 +1605,14 @@ class PlayerWindow(QMainWindow):
             return
         if self._clip_asked:
             self.worker.stop_clip()
-            self._clip_asked, self._made, self._newer = False, None, False
+            self._clip_asked, self._made, self._newer = False, None, False      # _disk stands: the run the stop leaves is held after
             self._show_held()
             self.header.clear_note()
         else:
             self._clip_asked = True
             now, above, runs = self._code_now()
             self._made, newer = held.made_now(now, runs, above)
+            self._disk = held.on_disk(now, above)
             self._newer = bool(newer & set(self._walked_nodes()))
             self._show_held()
             self.worker.walk_clip(HAND)
@@ -1625,17 +1627,23 @@ class PlayerWindow(QMainWindow):
             self._start_bare()
 
     def _start_bare(self):
+        keys = walked_keys(self.graph.snapshot())
         folder = tempfile.mkdtemp(prefix="sieve-bare-")
-        job = bare.job(self.doc, self.decoder.path, self.tools, os.path.join(folder, "results.pkl"))
-        with open(os.path.join(folder, "job.json"), "w", encoding="utf-8") as f:
-            json.dump(job, f)
+        try:
+            job = bare.job(self.doc, self.decoder.path, self.tools, os.path.join(folder, "results.pkl"))
+            with open(os.path.join(folder, "job.json"), "w", encoding="utf-8") as f:
+                json.dump(job, f)
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
         p = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONPATH", os.pathsep.join(filter(None, [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), env.value("PYTHONPATH")])))
         p.setProcessEnvironment(env)
         p.readyReadStandardOutput.connect(self._bare_said)
         p.finished.connect(lambda code, _: self._bare is p and self._end_bare(f"bare: its process ended with {code} and no results"))
-        self._bare, self._bare_keys, self._bare_t = p, walked_keys(self.graph.snapshot()), time.perf_counter()
+        p.errorOccurred.connect(lambda e: self._bare is p and e == QProcess.FailedToStart and self._end_bare(f"bare: its process did not start: {p.errorString()}"))
+        self._bare, self._bare_keys, self._bare_t = p, keys, time.perf_counter()
         self._bare_folder = folder
         self.header.bar.setRange(0, 0)
         self.header.bar.show()
@@ -1702,7 +1710,10 @@ class PlayerWindow(QMainWindow):
             p.kill()
             p.waitForFinished(2000)
         p.deleteLater()
-        shutil.rmtree(self._bare_folder, ignore_errors=True)
+        folder = self._bare_folder
+        shutil.rmtree(folder, ignore_errors=True)
+        if os.path.exists(folder):      # a child not yet gone holds a file open, and Windows refuses its removal
+            QTimer.singleShot(5000, lambda: shutil.rmtree(folder, ignore_errors=True))
         self.header.bar.hide()
         self.header.note.setText(note)
         self.header.bare.setText("Walk bare")
@@ -1853,7 +1864,7 @@ class PlayerWindow(QMainWindow):
         was, as_of = set(self.runs), self._held_as_of()
         wired = [self.doc.source(n.id, by[0]) for n in self.doc.nodes if (by := registry.cut_by(self.tools.get(n.tool)))]
         if moved := self.runs.hold(start, rows, results, chain or self._chain(), cut, worth=self._chain(self._walked_nodes()), walked=walked,
-                                   cut_by={w.src: self._key(w.src) for w in wired if w}, serves_nothing=self._of_no_cut()):
+                                   cut_by={w.src: self._key(w.src) for w in wired if w}, serves_nothing=self._of_no_cut(), disk=self._disk):
             self._unwritten = True
             self._hold.start()
             changed = was ^ set(self.runs)
@@ -2002,7 +2013,7 @@ class PlayerWindow(QMainWindow):
                                              f"at {ms:.2f} ms a run over the {lane} walk's {n}")
 
     def _clip_refused(self, why):
-        self._clip_asked, self._made, self._newer = False, None, False
+        self._clip_asked, self._made, self._disk, self._newer = False, None, None, False
         self.header.set_walking(False)
         self.header.note.setText(why)
 

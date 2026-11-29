@@ -141,7 +141,8 @@ class _Walk:
     length: int = 0
     i: int = 0
     ran: int = 0        # of the rows done, those whose walked row a store did not hold: Graph.tally moved under it
-    press: list = None  # [rows walked, of those the rows that ran, rows taken from what was held] of the press this walk is of, counted on every row done; None outside one
+    press: list = None  # [rows walked, of those the rows that ran, rows taken from what was held] of the press this walk is of, a walk's rows added as it reaches its range's end or halts; None outside one
+    pressed: list = field(default_factory=lambda: [0, 0, 0])     # as press, of this walk's rows done since it began
     bytes: int = 0
     stacks: dict = field(default_factory=dict)    # walked node -> its rows over the range; one nothing reads is not held
     dens: dict = field(default_factory=dict)      # node -> (length, BINS) counts, for the planes the walk folds
@@ -179,6 +180,7 @@ class _Walk:
 
     def drop(self):
         self.i = self.ran = self.bytes = 0
+        self.pressed = [0, 0, 0]
         self.stacks, self.dens, self.at, self.folded, self.stepped = {}, {}, {}, {}, {}
         self.refolding = False
 
@@ -194,6 +196,7 @@ class _Walk:
         before = g.tally()
         rows = []       # (part, its row, its type, whether it is stacked), every walked node at this one row
         took = False    # whether a walked node's row was asked of the graph, not taken from what was held
+        empty = True    # whether no walked node's row read has a value: a row outside its cut, neither walked nor taken
         for q in p.parts():
             read = not self.spared and any(h not in self.given for h in q.heads or [None])   # whether anything reads the walked node's row
             handed = (self.handed or {}).get(q.walk)
@@ -202,6 +205,7 @@ class _Walk:
             else:
                 out = np.asarray(g.walk_row(row, p, self.cut, q.walk)) if read else None
                 took = took or read
+            empty = empty and read and (out is None or out.ndim == 0 and out.item() is None)
             of = None if q.fold is not None or q.walk not in q.entries else q.entries[q.walk].produces    # a folded row is of no type
             rows.append((q, out, of, bool(q.chain) and read))     # without a chain to run nothing reads the stack, and the rows are not held
         ran = g.tally() != before
@@ -228,9 +232,11 @@ class _Walk:
             g.rests()
         self.fold()
         self.ran += ran
-        if self.press is not None:
-            self.press[0 if took else 2] += 1
-            self.press[1] += int(ran and took)
+        if not empty:
+            self.pressed[0 if took else 2] += 1
+            self.pressed[1] += int(ran and took)
+        if self.i == self.length:
+            self.pressed_out()
         if self.bytes > STACK_BYTES:
             self.refuse(f"the {self.name}'s stack reached {self.bytes / 2**30:.1f} GB at row {row}; the rows walked stand")
             return
@@ -376,12 +382,19 @@ class _Walk:
         """Stopped: the rows it has stand, and the count says so, to the window and to the probe."""
         self._says()
         self.length = self.i
+        self.pressed_out()
         self.graph.rests()
         self.report()
         self.graph.progress(self.i, self.length, (self.bytes, STACK_BYTES))
 
     def report(self):
         self.progress.emit(self.i, self.length, self.ran)
+
+    def pressed_out(self):
+        """The rows done stand: they are the press's this walk is of, before it is given another."""
+        if self.press is not None:
+            self.press[:] = [a + b for a, b in zip(self.press, self.pressed)]
+        self.pressed = [0, 0, 0]
 
     def close(self):
         """Returns the exception the chain raised over the rows held, if it did, the range closed
@@ -433,8 +446,9 @@ def period_keys(p):
 
 def clip_legs(p):
     """Every cut in time of the Plan `p` as a walk of the clip walks it, whole and in this order,
-    the Worker's clip lane and bare.py alike; none provisional."""
-    return [Leg(p.entries[w.heads[0]].src, c, *c.extent.rows) for w in p.timed for c in w.cuts if not c.provisional]
+    the Worker's clip lane and bare.py alike; none provisional, and none whose walked node is not fed."""
+    return [Leg(nid, c, *c.extent.rows) for w in p.timed if p.entries[nid := p.entries[w.heads[0]].src].fed
+            for c in w.cuts if not c.provisional]
 
 
 def window_legs(p, s, n):

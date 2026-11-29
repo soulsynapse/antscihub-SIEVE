@@ -208,7 +208,7 @@ class Worker(QThread):
     clipRefused = Signal(str)                 # the clip walk did not start, or stopped short of the clip, and why
     walkRefused = Signal(str)                 # the window walk closed short of the window, and why: its stack passed STACK_BYTES
     shortened = Signal(int)                   # the stream ended short of the container's claim: the count as the decoder now has it
-    pressWalked = Signal(int, int, int)       # the clip lane has nothing left to walk: since walk_clip, rows walked, of those the rows that ran, rows taken from what was held; told again where a recut walks more
+    pressWalked = Signal(int, int, int)       # the clip lane has nothing left to walk of the press: since walk_clip, rows walked, of those the rows that ran, rows taken from what was held; told again where a recut walks more
     periodWalked = Signal(int, int, int)      # rows done and rows in the cut in time the clip lane walks, and the cuts left behind it
     periodReady = Signal(object, int, object, float)  # as clipReady, over the rows walked of one cut in time from its first row, which is `start`, then (the node its walk reads, the cut.Record)
     windowPeriodWalked = Signal(int, int, int)            # as periodWalked, of the cuts in time the window walks
@@ -233,7 +233,7 @@ class Worker(QThread):
                            refused=self.clipRefused, failed=self.failed, tell_every=tell_every)
         self._held_periods = {}               # (walked node, (first, end)) -> the HeldCut give_periods was told of that cut
         self._periods_whole = True            # give_periods' `whole` as last told
-        self._press = None                    # the counts pressWalked tells, from walk_clip's begin until the clip walk is stopped or dropped
+        self._press = None                    # the counts pressWalked tells, from walk_clip's begin until stop_clip or invalidate
         self._press_told = None               # the counts pressWalked last told, so an idle lane tells them once
         of_period = _OfCut(self.periodReady)
         of_period.walk = _Walk(graph, name="clip", every=1 << 62, progress=None, ready=of_period,
@@ -276,6 +276,7 @@ class Worker(QThread):
             self._win.by = self._clip.by = EDIT
             self._win.ask = (*self._win.ask[:2], False, {})    # what was held was of the graph that is gone
             self._clip_on = False
+            self._press = None
             self._cv.notify()
 
     def rerun_series(self):
@@ -322,6 +323,7 @@ class Worker(QThread):
         """Halt the clip walk where it is; the rows it has stand, and the chain's result over them goes out."""
         with self._cv:
             self._clip_on = False
+            self._press = None
             self._cv.notify()
 
     def stop(self):
@@ -420,6 +422,7 @@ class Worker(QThread):
             _, rows, _, given = clip.ask
 
             def begin():
+                clip.pressed_out(), self._clip_legs.walk.pressed_out()
                 self._press = clip.press = self._clip_legs.walk.press = [0, 0, 0] if on else None
                 self._press_told = None
                 clip.given = given if rows == count else {}
@@ -428,8 +431,7 @@ class Worker(QThread):
                 if clip.length and clip.given and not clip.stale_given() and all(
                         nid in clip.given for nid in p.chain if p.entries[nid].steps or nid in p.heads):
                     clip.i = clip.length - 1    # nothing is left to step and no head reads a row: the last turn runs what runs whole and ends the walk
-                    if clip.press is not None:
-                        clip.press[2] += clip.i
+                    clip.pressed[2] += clip.i
                 if not clip.length:
                     clip.ready.emit({}, 0, g.fps)
                 clip.report()

@@ -44,6 +44,17 @@ What holds throughout:
 - There is a command line way to run things.
 - Things stay fast.
 - Running all regions, and all video files in a folder or those matching some rule, is coming.
+- Someone adds tools or configures things without worrying that their work gets deleted, or that
+  moving a setting loses all of it by accident.
+- Someone works on tools with confidence that the back end and the store are a handled, solved
+  component.
+
+Settled the same day, of what the story left open:
+
+- The break point is picked per region, from that region's own signal.
+- A region walked from the uncut video and from its cut file are two results; each says which it read.
+- A study's held results lie beside its document.
+- Results no setting of the saved document reaches are kept under a size I set.
 
 ## Cases the work is judged against
 
@@ -67,3 +78,10 @@ Added by a session, for me to cut. Each is a thing done to the folder above and 
    is served there, or what is not says why.
 9. The same run is started twice at once by mistake. Nothing held is broken, and nothing is
    walked twice that the other had finished.
+10. A setting near the top of the pipeline is moved by accident, and a walk begun under it. Nothing
+    the document as last saved reaches is let go for it; where a save would leave more unreached
+    than the size I set, the save says so and I choose.
+11. A tool is added to the folder and wired in below what is held. No result above it is walked
+    again, and none held is let go.
+12. A tool whose declaration is wrong, a reach shorter than it reads, a setting its result depends
+    on left out, is told so by a check run on the tool alone, before a study holds a result of it.

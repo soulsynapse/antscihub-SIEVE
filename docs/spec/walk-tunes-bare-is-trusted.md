@@ -135,7 +135,8 @@ machine quiet; a decode cache at the player's limit decodes none again and is a 
 the frames it holds, so the cache stays small. The folder `_start_bare` makes is never removed.
 
 - [ ] `python -m sieve_player.bare <document>` walks a saved document with no player and leaves
-  beside it the held file a player opening the document reads, as a clip walk and a save would.
+  beside it the held file a player opening the document reads, its runs beside the runs the file
+  had.
   Check: a one-off walks a copy of the light document so, opens it in a player offscreen and
   prints what is held; the miniature's O8 holds that against a clip walk's.
   As built: `docs/findings/experiments/2026-11-29-a-document-walked-bare-with-no-player.py`
@@ -143,9 +144,18 @@ the frames it holds, so the cache stays small. The folder `_start_bare` makes is
   document's one run serves every chain node over 11308 rows, and the stress document's 1035
   runs serve its chain and each of 1034 cuts in time whole. A player opened on screen on the light document's copy, by a script
   kept nowhere, held the one run, counted 11308 rows, and a press on Walk clip walked none.
-  Not done: the stress document in a player, and the miniature's O8. A Decoder made bare says
-  the rows the file's header says until it has read to the stream's end, 11328 for 11308 on
-  this footage; the player opened so said 11308 from the start, and why was not read.
+  Not done: the stress document in a player. A Decoder made bare says the rows the file's
+  header says until it has read to the stream's end, 11328 for 11308 on this footage; a player
+  counts the file's packets on a thread as it opens (`window._frames_counted`) and says 11308
+  before a walk reaches the end.
+- [x] A bare walk of a document lets go of no run the checkpoint had but one a run of its own
+  stands in for, and one that held no run leaves the file as it was and exits 1. A save writes
+  every run the player holds, whatever key its node has now.
+  Check: `tests/test_held.py`, a seam: three saves across a setting moved and moved back, and two
+  bare walks of two settings.
+- [x] A result made while a footage's count was its container's claim is of another key than
+  one made after the stream ended short of it.
+  Check: `tests/test_graph.py`, a seam, in the test of a header that lied.
 - [ ] Nothing a bare walk wrote outside the document's folder outlives it.
   As built: the folder the window makes for a job is removed as the bare walk ends, however it
   ends, and a walk of a document writes the checkpoint beside it and nothing else. Seen
@@ -165,8 +175,10 @@ Open, from a pass against the code:
 - A cut that is provisional is walked by neither now; `bare.py` walked one before and held
   nothing of it.
 - A player with the document open writes the held file from its own runs some seconds after any
-  is held, so a run with no player beside an open one has its file written over. Either the run
-  refuses while a player holds the document, or the player takes the file's newer runs. Open.
+  is held, so a run with no player beside an open one has its file written over. Open here:
+  `docs/plan-toward-vision2.md` has what removes it, a held result a file of its own.
+- A served file's short stream is found only by a read past its end, so a clip of such a file
+  may be walked under the header's count and again under the stream's, each result of its own key.
 - The button's walk and a document's are two ways in unless the button writes the document as it
   stands to its folder and starts the same one. Recommended: one way in.
 

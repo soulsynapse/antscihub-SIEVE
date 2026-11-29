@@ -47,6 +47,9 @@ arrays the memo keeps, and `malloc` of a block larger than the holes passes over
 the rate of a memo of 64 MB, for a copy of 28 us an array. The decode cache's frames in slabs
 added nothing. A view keeps its whole slab, so a memo evicting out of the order it was written in
 may hold slabs its limit does not count, and an entry pinned to an owner would keep one for good.
+`tests/test_graph.py` holds as an invariant that no array the memo holds has a base larger than
+itself, so that the memo keeps resident no byte it does not count and what it discards is freed;
+`docs/spec/memo-holds-no-view.md` is where that is from. A view into a slab is such an array.
 
 - [ ] The memo holds each array of 16 KB and more as a view into a slab it owns, and what it hands
   out reads and is written as the array given did.
@@ -56,6 +59,10 @@ may hold slabs its limit does not count, and an entry pinned to an owner would k
   evicts in, and no pinned entry shares a slab with one that is not.
   Check: `tests/test_graph.py` or beside it, a seam: entries put past the limit and read so that
   the oldest stay, the slabs alive counted.
+- [ ] The invariant that the memo keeps resident no byte it does not count holds of slabs, said of
+  them: no array the memo holds shares memory with a cache's or with a buffer a run made, and
+  each has no base but a slab of the memo's.
+  Check: `tests/test_graph.py`, the invariant there, reworded and still red with the rule out.
 
 ## Walk reuses only what is current, and says what it reused
 

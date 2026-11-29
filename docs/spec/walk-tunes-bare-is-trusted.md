@@ -141,11 +141,11 @@ the frames it holds, so the cache stays small. The folder `_start_bare` makes is
   As built: `docs/findings/experiments/2026-11-29-a-document-walked-bare-with-no-player.py`
   walks a copy so and asks the checkpoint of a new Graph's chain with no player: the light
   document's one run serves every chain node over 11308 rows, and the stress document's 1035
-  runs serve its chain and each of 1034 cuts in time whole. Not done: no player was opened on
-  it, and the miniature's O8 was not extended. A player's decoder says the rows the file's
-  header says until it has read to the stream's end, 11328 for 11308 on this footage, and runs
-  over the true count serve no clip of the longer one until then; whether a player opening the
-  document is to be told the count the walk found is with what is left for Kendrick below.
+  runs serve its chain and each of 1034 cuts in time whole. A player opened on screen on the light document's copy, by a script
+  kept nowhere, held the one run, counted 11308 rows, and a press on Walk clip walked none.
+  Not done: the stress document in a player, and the miniature's O8. A Decoder made bare says
+  the rows the file's header says until it has read to the stream's end, 11328 for 11308 on
+  this footage; the player opened so said 11308 from the start, and why was not read.
 - [ ] A bare walk decodes no row of a served file twice.
   Check: `docs/findings/experiments/2026-11-28-the-clip-walked-as-bare-drives-it-under-a-ledger.py`
   under bare's own stores files no `thrash`.
@@ -159,8 +159,9 @@ the frames it holds, so the cache stays small. The folder `_start_bare` makes is
   with the samples and the cuts read some other way; whether it stays a box is Kendrick's.
 - [ ] Nothing a bare walk wrote outside the document's folder outlives it.
   As built: the folder the window makes for a job is removed as the bare walk ends, however it
-  ends, and a walk of a document writes the checkpoint beside it and nothing else. Read in the
-  code and not run in a player.
+  ends, and a walk of a document writes the checkpoint beside it and nothing else. Seen
+  once in a player on screen: the folder was there as the walk began and gone as it ended.
+  No test holds it, and the folders earlier walks left in the temp folder are still there.
 - [x] Which cuts in time a clip walk walks, and in what order, is said once and read by both.
   Check: `tests/test_seams.py`.
 

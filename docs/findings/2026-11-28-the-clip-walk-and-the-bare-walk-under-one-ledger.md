@@ -1,6 +1,6 @@
 # The clip walk and the bare walk under one ledger
 
-2026-11-28, on v5-one-walk at the commit that files this, on the i9-14900KF with Kendrick at the
+2026-11-28, on v5-walk-tunes-bare-is-trusted at the commit that files this, on the i9-14900KF with Kendrick at the
 machine. Run as
 `python -X utf8 docs/findings/experiments/2026-11-28-the-clip-walked-as-bare-drives-it-under-a-ledger.py <document> <seconds>`,
 and the second walks as

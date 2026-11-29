@@ -2,7 +2,7 @@
 its keys alone. A run is a Run, (start, rows, {node: result}, bytes, cut, walked), a walk's results
 over `rows` rows from `start` inside a cut, what they hold, and each walked node's rows they were
 stepped over. The file is the stamp and then a record a run, and File pickles a run once however
-often it writes. Runs is the runs held and which of them a range is served from, a node at a time,
+often it writes, and a Claim is the one process that may. Runs is the runs held and which of them a range is served from, a node at a time,
 told the chain as a Chain, and a node's values in a cut listed as a Listed; `marked` is the nodes
 whose held results were made under other code than lies on disk, and a CodeOnDisk what a press
 found of it, by which a Chain serves and Runs.hold keeps none of other code. Imports nothing of sieve_player
@@ -25,6 +25,40 @@ COPY = 1 << 20  # the most bytes of a kept record in memory as the file is made 
 def path_for(document):
     """Where the checkpoint of the document saved at `document` lives; None for one never saved."""
     return f"{document}{EXT}" if document else None
+
+
+class Claim:
+    """Which one process writes the checkpoint at `path`: a lock on the file beside it, `path` and
+    ".claim", which the OS lets go of as the process ends however it ends. The file is left there.
+    One taken in this process is refused to another File's take here too."""
+
+    def __init__(self, path):
+        self.path, self._f = f"{path}.claim", None
+
+    def take(self):
+        """Whether this Claim now holds the path; False where another holds it."""
+        if self._f is not None:
+            return True
+        f = open(self.path, "a+b")
+        try:
+            f.seek(0)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.close()
+            return False
+        self._f = f
+        return True
+
+    def let_go(self):
+        """Another process may take the path from here on."""
+        f, self._f = self._f, None
+        if f is not None:
+            f.close()
 
 
 STAMP = (VERSION,)      # what a file begins with: the form of its records, and nothing of the tools' code or the footage, which a run's keys name

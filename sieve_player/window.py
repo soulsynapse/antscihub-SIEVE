@@ -8,10 +8,7 @@ The display reads the memo and never waits on the decoder. It opens on whatever 
 """
 import json
 import os
-import pickle
-import shutil
 import sys
-import tempfile
 import threading
 import time
 import traceback
@@ -53,8 +50,10 @@ HELD_BYTES = budget.here()["held"]      # what the held runs and the window's ow
 WINDOW_RUNS_BYTES = HELD_BYTES // 8     # the window's own runs' part of it
 TELL = 0.1                  # s between the worker's tellings of a walk's rows; docs/findings/2026-11-13-a-signal-a-row.md
 DUMP_ENV = "SIEVE_DUMP"  # names the file every video opened in this process dumps its stream to
-NEWER = ("clip: a tool's file is newer than the code this player runs; what is held of it and below it was left as it is. "
-         "Restart the player or Walk bare to walk them.")
+UNCLAIMED = ("checkpoint claimed elsewhere", "another process holds this document's checkpoint, a bare walk of it or "
+             "another player: this player writes none of it until that process lets it go")
+NEWER = ("clip: tool files newer", "a tool's file is newer than the code this player runs; what is held of it and below "
+         "it was left as it is. Restart the player or Walk bare to walk them.")
 
 
 class Lateness(QTimer):
@@ -415,8 +414,8 @@ class Header(QWidget):
         self.walk.setFixedSize(80, ROW_H)
         self.bare = QPushButton("Walk bare")
         self.bare.setFixedSize(80, ROW_H)
-        self.bare.setToolTip("Walks the clip in a process of its own: a bar, its rate and when it ends, "
-                             "the series nodes' results at its end, and nothing in the monitor")
+        self.bare.setToolTip("Saves the document and walks it in a process of its own, python -m sieve_player.bare: "
+                             "a bar, its rate and when it ends, the checkpoint it leaves read back, and nothing in the monitor")
         self.bar = QProgressBar()
         self.bar.setFixedSize(160, ROW_H)
         self.bar.setTextVisible(False)
@@ -490,6 +489,7 @@ class PlayerWindow(QMainWindow):
         self.row, self.playing, self.window_ = 0, False, (0, 0)
         self._spill_under, self._spill_from = None, 0   # the picture proxies are of, and the memo's evictions when it was first shown
         self._bare = None          # the QProcess of a bare walk under way
+        self._claim, self._claim_of = None, None      # the held.Claim this player has of the checkpoint at _claim_of, which it writes only under
         self._resume = False  # playback to restore when a playhead drag ends
         self.results, self.result_start = {}, 0   # node id -> the series chain's results, and the row they start at
         self.clip_results = {}                    # the same over the clip walk's rows, from row 0; {} when there are none
@@ -1188,6 +1188,8 @@ class PlayerWindow(QMainWindow):
         self.sync()
         self._file = held.File(held.path_for(self.doc.path)) if self.doc.path else None
         self._take_runs(self._file.load() if self._file is not None else [])
+        if self._file is not None and not self._claimed(self._file.path):
+            ct.progress.setText(*UNCLAIMED)
         self._recut()
         selected, window = recent.view_of(recent.views_beside(self.noted), self.doc.path) if self.noted and self.doc.path else (None, None)
         s, n = window or (0, min(self.count, round(10 * self.fps)))
@@ -1229,6 +1231,7 @@ class PlayerWindow(QMainWindow):
         self._write_held(wait=True)
         self._take_runs([])
         self._unwritten, self._file = False, None
+        self._claimed(None)
         self._write_failed.clear()
         self._spared = self._given = self._of_clip = False
         self.worker.stop()
@@ -1616,7 +1619,7 @@ class PlayerWindow(QMainWindow):
             self._code = self._code_given = held.code_on_disk(*self._code_now())
             self._show_held()
             self.worker.walk_clip(HAND)
-            self.header.note.setText(NEWER if self._newer() else "clip: after the window")
+            self.header.note.setText(*NEWER if self._newer() else ("clip: after the window",))
         self.header.set_walking(self._clip_asked)
 
     # -- the bare walk: the clip in a process of its own, bare.py ---------
@@ -1627,29 +1630,25 @@ class PlayerWindow(QMainWindow):
             self._start_bare()
 
     def _start_bare(self):
+        """Walk bare: the document saved, its claim let go to the walk, and `python -m sieve_player.bare`
+        started on it over the video this player has open, as a walk with no player is."""
+        if not self.save_document():
+            return
         keys = walked_keys(self.graph.snapshot())
-        folder = tempfile.mkdtemp(prefix="sieve-bare-")
-        try:
-            job = bare.job(self.doc, self.decoder.path, self.tools, os.path.join(folder, "results.pkl"))
-            with open(os.path.join(folder, "job.json"), "w", encoding="utf-8") as f:
-                json.dump(job, f)
-        except BaseException:
-            shutil.rmtree(folder, ignore_errors=True)
-            raise
+        self._claimed(None)
         p = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONPATH", os.pathsep.join(filter(None, [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), env.value("PYTHONPATH")])))
         p.setProcessEnvironment(env)
         p.readyReadStandardOutput.connect(self._bare_said)
-        p.finished.connect(lambda code, _: self._bare is p and self._end_bare(f"bare: its process ended with {code} and no results"))
+        p.finished.connect(lambda code, _: self._bare is p and self._end_bare(f"bare: its process ended with {code} and no checkpoint"))
         p.errorOccurred.connect(lambda e: self._bare is p and e == QProcess.FailedToStart and self._end_bare(f"bare: its process did not start: {p.errorString()}"))
         self._bare, self._bare_keys, self._bare_t = p, keys, time.perf_counter()
-        self._bare_folder = folder
         self.header.bar.setRange(0, 0)
         self.header.bar.show()
         self.header.note.setText("bare: starting")
         self.header.bare.setText("Stop bare")
-        p.start(sys.executable, ["-X", "utf8", "-m", "sieve_player.bare", os.path.join(folder, "job.json")])
+        p.start(sys.executable, ["-X", "utf8", "-m", "sieve_player.bare", self.doc.path, *bare.roots(self.tools), "--video", self.decoder.path])
 
     def _bare_said(self):
         p = self._bare
@@ -1670,30 +1669,43 @@ class PlayerWindow(QMainWindow):
             elif "count" in said:
                 self.decoder.ends_at(said["count"])   # the bare walk found the stream's end; this process's decoder may not have read that far
                 self._shortened(self.decoder.count)
-            elif "results" in said:
+            elif "held" in said:
                 took = time.perf_counter() - self._bare_t
                 if not self._bare_stands():
                     return
-                with open(said["results"], "rb") as f:
-                    results, start, fps, periods = pickle.load(f)
-                self._end_bare(f"bare: the clip in {clock(took)}, {getattr(self, '_bare_rate', 0.0):.0f} rows a second"
-                               + (f"; {', '.join(results)} read back" if results else "")
-                               + (f", and {len(periods)} periods" if periods else ""))
-                self._take_bare(results, start, fps, periods)
+                self._end_bare(f"bare: the clip in {clock(took)}, {getattr(self, '_bare_rate', 0.0):.0f} rows a second; its checkpoint read back")
+                self._take_held()
             elif "refused" in said:
                 self._end_bare(f"bare: {said['refused']}")
             elif "failed" in said:
                 row, nid, text = said["failed"]
                 self._end_bare(f"bare: {nid or 'a tool'} raised at row {row}: {text}")
 
-    def _take_bare(self, results, start, fps, periods):
-        """What a bare walk left, as bare.py's file has it, is held as a clip walk's is: the clip's
-        results at once, so the cuts they make are the plan's before each cut's own are held."""
-        if results:
-            self._clip_ended = True
-            self._clip_ready(results, start, fps)
-        for got, first, of in periods:
-            self._period_ready(got, first, of, fps)
+    def _take_held(self):
+        """The checkpoint a bare walk left, taken as opening the document takes it: the runs held
+        before go for the file's."""
+        if self.worker is None or not self.doc.path:
+            return
+        if not self._claimed(held.path_for(self.doc.path)):
+            self.timeline.controls.progress.setText(*UNCLAIMED)
+            return
+        self._file = held.File(held.path_for(self.doc.path))
+        self._take_runs(self._file.load())
+        self._unwritten = False
+        self._recut()
+        self._show_held()
+
+    def _claimed(self, path):
+        """Whether this player holds the claim on the checkpoint at `path`, taking it where no other
+        process has it; a claim on another path, or every claim with None, is let go."""
+        if self._claim is not None and self._claim_of != path:
+            self._claim.let_go()
+            self._claim = self._claim_of = None
+        if path is None:
+            return False
+        if self._claim is None:
+            self._claim, self._claim_of = held.Claim(path), path
+        return self._claim.take()
 
     def _bare_stands(self):
         """Whether the bare walk under way stands, by the keys it began under; one that does not is ended, its results dropped."""
@@ -1710,10 +1722,8 @@ class PlayerWindow(QMainWindow):
             p.kill()
             p.waitForFinished(2000)
         p.deleteLater()
-        folder = self._bare_folder
-        shutil.rmtree(folder, ignore_errors=True)
-        if os.path.exists(folder):      # a child not yet gone holds a file open, and Windows refuses its removal
-            QTimer.singleShot(5000, lambda: shutil.rmtree(folder, ignore_errors=True))
+        if self.doc is not None and self.doc.path and not self._claimed(held.path_for(self.doc.path)):
+            self.timeline.controls.progress.setText(*UNCLAIMED)
         self.header.bar.hide()
         self.header.note.setText(note)
         self.header.bare.setText("Walk bare")
@@ -1730,21 +1740,25 @@ class PlayerWindow(QMainWindow):
             if done >= total:
                 self._clip_asked = False
                 self.header.set_walking(False)
-                self.header.note.setText(NEWER if self._newer() else "")
+                self.header.note.setText(*NEWER if self._newer() else ("",))
 
     def _press_walked(self, walked, ran, taken):
         """A press's walk ended: the header says what it walked and took, a stopped one nothing."""
         if self._code_given is not None:
             said = f"{walked} rows walked, {ran} of them ran and {walked - ran} a store answered; {taken} taken from what was held"
-            self.header.note.setText(f"{NEWER} {said}" if self._newer() else f"clip: {said}")
+            short = f"clip: {walked} walked, {taken} held"
+            text, why = (f"{NEWER[0]}; {short}", f"{NEWER[1]}\n{said}") if self._newer() else (short, said)
+            self.header.note.setText(text, why)
 
     def _period_walked(self, done, total, left):
         """The clip lane walks a cut in time behind the clip's own range: the header says so, and the
         walk is the clip walk's to stop until the last cut ends."""
         self._clip_asked = done < total or bool(left)
         self.header.set_walking(self._clip_asked)
-        self.header.note.setText(f"clip: a period, {done} of {total} rows, {left} periods behind it"
-                                 if self._clip_asked else NEWER if self._newer() else "")
+        if self._clip_asked:
+            self.header.note.setText(f"clip: a period, {done} of {total} rows, {left} periods behind it")
+        else:
+            self.header.note.setText(*NEWER if self._newer() else ("",))
 
     def _period_ready(self, results, start, of, fps):
         """The cut in time `of`, as period_run takes it, walked whole from its first row, `start`:
@@ -1827,6 +1841,8 @@ class PlayerWindow(QMainWindow):
         self._hold_run(0, rows, stands)
         self._hold.stop()
         path = held.path_for(self.doc.path)
+        if self._bare is not None or path and self._unwritten and not self._claimed(path):
+            return      # the bare walk this player started has the claim, or another process does: what is held is written when it is had again
         busy = self._writer is not None and self._writer.is_alive()
         if busy and wait:
             self._writer.join()

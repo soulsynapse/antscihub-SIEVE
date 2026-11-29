@@ -139,12 +139,12 @@ Open, from a pass against the code:
 
 Assumes: nothing.
 
-Facts to weigh. `bare.py` takes a job file the window writes and leaves a pickle the window reads
-and holds; nothing but a player can start it or keep what it made. Its loop over the cuts in time
+Facts to weigh, as the branch began. `bare.py` took a job file the window wrote and left a
+pickle the window read and held; nothing but a player could start it or keep what it made. Its loop over the cuts in time
 is its own, beside `worker._Legs`. Its decode cache at `HOLD` had a served file decoded again for
 90 to 8787 of 11308 rows, a different count each run and at most a twentieth of the walk with the
 machine quiet; a decode cache at the player's limit decodes none again and is a fifth slower for
-the frames it holds, so the cache stays small. The folder `_start_bare` makes is never removed.
+the frames it holds, so the cache stays small. The folder `_start_bare` made was never removed.
 
 - [x] `python -m sieve_player.bare <document>` walks a saved document with no player and leaves
   beside it the held file a player opening the document reads, as a clip walk and a save would.
@@ -163,22 +163,17 @@ the frames it holds, so the cache stays small. The folder `_start_bare` makes is
   Not as a save would: the file is of the runs the walk made and no other, where a player's save
   keeps the runs it loaded and leaves out those walked in a cut that is no cut now.
 - [ ] Nothing a bare walk wrote outside the document's folder outlives it.
-  As built: the folder the window makes for a job is removed as the bare walk ends, however it
-  ends, and a walk of a document writes the checkpoint beside it and nothing else. Seen
-  once in a player on screen: the folder was there as the walk began and gone as it ended.
-  Every way a bare walk ends is `_end_bare`, the player's closing among them; a player process
-  that dies under a walk leaves its folder, and nothing removes it later. The folder also goes
-  where writing the job raises and where the process does not start, and is tried again five
-  seconds on where Windows refused it as the walk ended, unless the player has quit by then.
-  No test holds it.
+  As built: Walk bare writes no folder: it saves the document and starts the walk of it, which
+  writes the checkpoint beside it and the claim's file beside that, and nothing else.
 - [x] Which cuts in time a clip walk walks, and in what order, is said once and read by both.
   Check: `tests/test_seams.py`. `walk.clip_legs` leaves out a cut whose walked node is not fed,
   which the Worker's lane passed over and `bare.py` walked; no test holds that.
 
 Open, from a pass against the code:
-- The job file gives bare the tool folders and the video; with a document alone it has neither.
-  Built: the folders are those named after the document, the `tools` beside the package with
-  none, and the video the one the document names. A document whose video a selector picks is
+- A document alone gives bare neither the tool folders nor the video. Built: the folders are
+  those named after the document, the `tools` beside the package with
+  none, and the video the one after `--video`, which Walk bare passes, else the one the document
+  names. A document whose video a selector picks, with no `--video`, is
   refused, saying so: which file, or each, is Kendrick's to say, and a run over many is likely
   what a runner with no player is for.
 - A run with no player says how it ended to a script. Built: exit status 1 and a line on stderr
@@ -186,13 +181,19 @@ Open, from a pass against the code:
 - A cut that is provisional is walked by neither now; `bare.py` walked one before and held
   nothing of it.
 - A player with the document open writes the held file from its own runs some seconds after any
-  is held, so a run with no player beside an open one has its file written over. Either the run
-  refuses while a player holds the document, or the player takes the file's newer runs. Open.
-  Built meanwhile: a player whose file another process wrote since it read or wrote it takes the
-  file as unknown and writes it whole of its own runs, so no file is left broken or loading as
-  none; the other process's runs are lost to it still.
-- The button's walk and a document's are two ways in unless the button writes the document as it
-  stands to its folder and starts the same one. Recommended: one way in.
+  is held, so a run with no player beside an open one has its file written over. Built for now:
+  the run refuses, a stand-in Kendrick may change. One process at a time has the checkpoint's
+  `held.Claim`, a lock on a file beside it that the OS lets go of as the process ends; a player
+  takes it as it opens the document and writes the checkpoint only under it, and a bare walk
+  takes it as it begins and is refused without it, saying so. A player that opens a document
+  whose claim another has writes none of its checkpoint and says so on hover. A player whose
+  file another process wrote since it read or wrote it takes the file as unknown and writes it
+  whole of its own runs.
+- One way in. Walk bare saves the document, Save As where it has no path, lets go of the claim,
+  and starts `python -m sieve_player.bare` on it over the video the player has open, writing
+  nothing of the checkpoint while that runs; as it ends the player takes the claim again and
+  reads the checkpoint as opening the document does, the runs it held before going for the
+  file's. The miniature's first O8 drives that path in this process.
 
 The monitor does not see a bare walk: its rate and its end are on the header, and a walk to be
 watched is Walk's.

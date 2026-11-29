@@ -495,9 +495,24 @@ def desc_label(text: str) -> QLabel:
     return lab
 
 
+class Readout(QLabel):
+    """A readout's label, whose line may be a few words with the whole of it said on hover:
+    setText's `why`, which the next setText without one takes away."""
+
+    def __init__(self, text=""):
+        super().__init__(text)
+        self._explained = False
+
+    def setText(self, text, why=None):
+        super().setText(text)
+        if why is not None or self._explained:
+            self.setToolTip(why or "")
+            self._explained = why is not None
+
+
 def readout(text: str = "", mono: bool = False, wrap: bool = True) -> QLabel:
     """A line in the dimmer ink: a path, a status, what the pipeline said."""
-    lab = QLabel(text)
+    lab = Readout(text)
     lab.setProperty("role", "readout")
     if mono:
         lab.setFont(mono_font())

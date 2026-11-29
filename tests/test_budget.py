@@ -80,11 +80,9 @@ def _built(folder, out):
     win = window.PlayerWindow(os.path.join(folder, "doc.json"), "t", tools)
     win.worker.stop()
     win.timer.stop()
-    job = os.path.join(folder, "job.json")
-    with open(job, "w", encoding="utf-8") as f:
-        json.dump(bare.job(win.doc, doc.video, {t.__name__.rsplit(".", 1)[-1]: t for t in tools}, os.path.join(folder, "bare.pkl")), f)
+    roots = bare.roots({t.__name__.rsplit(".", 1)[-1]: t for t in tools})
     win.close()
-    assert bare.main(job) == 0
+    assert bare.main(os.path.join(folder, "doc.json"), *roots) == 0
     with open(out, "w", encoding="utf-8") as f:
         json.dump(built, f)
 

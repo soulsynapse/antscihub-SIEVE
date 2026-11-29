@@ -252,7 +252,7 @@ def test_a_gate_inside_a_cut_in_time_is_answered_by_the_windows_walk_of_that_cut
 
 
 @pytest.mark.parametrize("cuts_with", ("period", "padded"))
-def test_a_press_holds_its_runs_told_the_code_on_disk_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
+def test_an_open_player_has_its_checkpoints_claim_a_press_holds_its_runs_told_the_code_on_disk_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
     import cv2
     from PySide6.QtWidgets import QApplication
 
@@ -289,6 +289,13 @@ def test_a_press_holds_its_runs_told_the_code_on_disk_a_save_leaves_the_checkpoi
     win = window.PlayerWindow(path, "t", [gray, reduce, period, padded])
     if win.playing:
         win.toggle_play()
+    from sieve_player import bare
+    assert not held.Claim(held.path_for(path)).take() and bare.main(path) == 1         # the player open on it has its checkpoint's claim: a bare walk is refused it
+    win._claimed(None)
+    other = held.Claim(held.path_for(path))
+    assert other.take() and not win._claimed(held.path_for(path))     # let go, as Walk bare does, it is another's to take, and the player's not while that one has it
+    other.let_go()
+    assert win._claimed(held.path_for(path))
 
     def turned():
         for _ in range(4):      # a run held makes cuts, whose runs held may make more

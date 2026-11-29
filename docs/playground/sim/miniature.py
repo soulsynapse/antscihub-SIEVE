@@ -23,7 +23,7 @@ steps a cut at the larger count pass GROWS times those at the smaller; and a win
 larger count held is not to take GROWS times the steps of one with the smaller, the steps of one
 with none held printed beside them. The monitor's modules are
 left out: the clock turns them, and what they cost a cut is not seen here. O8 to O11 are asked of
-clips of CHECKED cuts; the bare walk is bare.main's, in this process, of a job and of a document saved. No checkpoint is written but
+clips of CHECKED cuts; the bare walk is bare.main's, in this process, of a document saved, as Walk bare and with no player. No checkpoint is written but
 O11's and O14's, each asked of a document of its own, gray, threshold, detect and size with
 detect's runs counted, and of the cutter's document with gray's counted. O14 changes what the registry says of detect's code, as imported and as on disk,
 and edits no file.
@@ -42,9 +42,7 @@ who called it is printed.
 import contextlib
 import cProfile
 import io
-import json
 import os
-import pickle
 import pstats
 import sys
 import tempfile
@@ -175,20 +173,23 @@ def apart(a, b):
 
 
 def bare_and_clip():
-    """O8: what a bare walk's file leaves held, before the worker has a turn, against a clip walk's."""
+    """O8: what Walk bare leaves held, the document saved, bare.main walked on it and its checkpoint
+    read back, before the worker has a turn, against a clip walk's."""
     by_clip = opened("clip")
     by_clip._toggle_clip()
     settled(by_clip)
     by_bare = opened("bare")
-    job, out = Path(SCRATCH) / "bare" / "job.json", Path(SCRATCH) / "bare" / "results.pkl"
-    job.write_text(json.dumps(bare.job(by_bare.doc, by_bare.decoder.path, by_bare.tools, str(out))), encoding="utf-8")
-    with contextlib.redirect_stdout(io.StringIO()) as said:
-        code = bare.main(str(job))
+    held.File.write = WRITE
+    try:
+        by_bare.save_document()
+        by_bare._claimed(None)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            code = bare.main(by_bare.doc.path, *bare.roots(by_bare.tools), "--video", by_bare.decoder.path)
+    finally:
+        held.File.write = lambda self, *a: []
     if code:
         return [f"the bare walk ended with {code}: {said.getvalue().splitlines()[-1]}"]
-    with open(out, "rb") as f:
-        left = pickle.load(f)
-    by_bare._take_bare(*left) if hasattr(by_bare, "_take_bare") else by_bare._clip_ready(*left)
+    by_bare._take_held()
     want = holds(by_clip)
     return [f"a clip walk holds {len(want)} results and none"] * (not want) + apart(want, holds(by_bare))
 

@@ -64,6 +64,17 @@ itself, so that the memo keeps resident no byte it does not count and what it di
   each has no base but a slab of the memo's.
   Check: `tests/test_graph.py`, the invariant there, reworded and still red with the rule out.
 
+Open, from a pass against the code:
+- In a player the window's lane and the clip's put into the one memo by turns, and `Memo.order`
+  keeps rows near the playhead back, so eviction out of the order of writing is the common case
+  and not the rare one. The second box then asks either slabs by lane or survivors copied out of a
+  slab mostly let go, and that is most of this deliverable's work. Neither was tried.
+- The copy is made outside the memo's lock, which `peek` on the GUI thread waits on.
+- `graph.to_hold` says a result that shares no buffer is held as it was made, uncopied; that
+  contract changes with this, in its docstring and wherever it is cited.
+- Measured on one footage size, 260 by 260. Whether arrays of a megabyte and more, which the heap
+  may place apart, slow a walk at all was not asked, nor a table's object column of arrays.
+
 ## Walk reuses only what is current, and says what it reused
 
 Assumes: nothing.
@@ -86,6 +97,12 @@ nothing is walked for having opened.
   below it, leaves what is held of them, and the header says the files are newer than the player
   and that a restart or Walk bare walks them.
   Check: the same seam, the tool's imported print made to differ from its file's.
+
+Open, from a pass against the code:
+- A held result that says no code, as one written before results said it, is taken as of other
+  code and walked, as `held.marked` marks it. Recommended.
+- A node that serves a cut file says no code of what is above it, so a file made under other code
+  is reused and unmarked, as now. Not here unless Kendrick says.
 - [ ] As a press ends the header says the rows walked and the rows taken from what was held, and
   of the rows walked how many ran against how many a store answered.
   Check: a one-off presses over a clip held whole, held in part and not held, and prints the line.
@@ -111,6 +128,20 @@ the frames it holds, so the cache stays small. The folder `_start_bare` makes is
 - [ ] Nothing a bare walk wrote outside the document's folder outlives it.
 - [ ] Which cuts in time a clip walk walks, and in what order, is said once and read by both.
   Check: `tests/test_seams.py`.
+
+Open, from a pass against the code:
+- The job file gives bare the tool folders and the video; with a document alone it has neither.
+  The folders are the player's own by default. A document whose video a selector picks names
+  many files and one run walks one: which, or each, is Kendrick's to say, and a run over many is
+  likely what a runner with no player is for.
+- A run with no player says how it ended to a script: an exit status that is not zero where a
+  tool raised or the walk was refused, and the node and row on stderr. No box says so yet.
+- A player with the document open writes the held file from its own runs some seconds after any
+  is held, so a run with no player beside an open one has its file written over. Either the run
+  refuses while a player holds the document, or the player takes the file's newer runs. Open.
+- The button's walk and a document's are two ways in unless the button writes the document as it
+  stands to its folder and starts the same one. Recommended: one way in.
+- Why a small cache decodes a row twice is not known, so that box has no size yet.
 
 The monitor does not see a bare walk: its rate and its end are on the header, and a walk to be
 watched is Walk's.

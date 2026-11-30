@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from . import held, wire
+from . import held, registry, wire
 from .cut import among, touching
 from .walk import WALKED, HeldCut, period_keys, stacked_key, window_legs
 
@@ -38,6 +38,16 @@ def held_chain(p, nodes, made=None):
     read = next((p.entries.get(e.src, e) for e in entries.values()), None)
     return held.Chain({nid: e.key for nid, e in entries.items()}, frozenset(nid for nid, e in entries.items() if e.steps),
                       {nid: e.reach for nid, e in entries.items()}, made, held.home(read.cuts[0]) if read is not None and read.cuts else None)
+
+
+def code_now(entries):
+    """(`now`, `above`) as held.marked takes them of a plan's `entries`, by the tools' files as
+    they lie, and node to the digest of the code this process runs of it."""
+    ran = {nid: e for nid, e in entries.items() if e.file is None}
+    seen = {}
+    now = {nid: d for nid, e in ran.items() if (d := registry.code_print(e.tool, seen)) is not None}
+    above = {nid: [s for s in e.srcs.values() if s is not None] if nid in ran else [] for nid, e in entries.items()}
+    return now, above, {nid: registry.imported_print(ran[nid].tool) for nid in now}
 
 
 def as_given(p, part):

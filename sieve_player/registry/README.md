@@ -43,7 +43,7 @@ choices. The player makes a node's first params and a plain settings widget of i
 that says a kind, in the tool's order; a tool with a card of its own says `settings` and builds
 its rows of the same declaration. A param a `draw` or a card alone reads says
 `"changes result": False`: it is in no key, so a change to it computes nothing again, and the
-player hands `run`, `step`, `key_params`, `reach_in_rows`, `cut_extents`, `cut_file`, `cut_files`, `select` and `matches` the
+player hands `run`, `step`, `key_params`, `reach_in_rows`, `cut_extents`, `cut_file`, `cut_files`, `write_cut_files`, `configured`, `select` and `matches` the
 params without it, so a tool that reads one there raises and no result follows it. One left
 unsaid is in the key and handed over. A tool whose rule a mark cannot say, a param read only
 under some value of another, says `key_params`, which answers in place of the params and is
@@ -108,8 +108,11 @@ category beside each tool.
 - `key_params_of(tool)`
 - `pick_of(tool)`
 - `matches_of(tool)`
+- `configured_of(tool)` -- its `configured`, or None
+- `write_cut_files_of(tool)` -- its `write_cut_files`, or None
 
 ```
 python -m sieve_player.registry [root ...]   # report; default root is tools/
 python -m sieve_player.registry --check
+python -m sieve_player.check <tool> [root ...]   # one tool run on made footage and asked whether it keeps what it declares; sieve_player/check.py
 ```

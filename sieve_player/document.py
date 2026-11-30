@@ -18,6 +18,7 @@ from .replacing import replace_retried
 
 VERSION = 3                 # 3: pinned is a list in pin order; a 2's one id loads as a list of one. 2: the video node's scale is a rescale node's; a 1 with one loads with that node inserted
 VIDEO_TOOL = "video"        # the reserved tool name of the node the decoder is
+VIDEO_NAME = "{video}"     # in a selector's rule: the name of the document's video without its suffix
 VIDEO_OUTPUT = "output"     # the video node's one param: what the decoder hands out, applied before its cache
 VIDEO_OUTPUTS = ("bgr", "gray", "luma")    # luma: the decoder's own plane, a gray left in the stream's range
 VIDEO_PRODUCES = "bgr"      # what it hands out unless its output param names another of VIDEO_OUTPUTS
@@ -27,6 +28,8 @@ CUT_TOOL, REGION_TOOL = "crop2", "region"   # crop2 the player had once, cutting
 PATH = "path"               # the type the video node's input expects and a selector produces
 INPUT = "in"                # every tool's first input; INPUTS declares more
 LAYOUT_STEP = 100.0         # vertical spacing of a list-built document
+UNREACHED = "unreached bytes"     # a document's key: the bytes its results may keep of runs it does not reach, see unreached_bytes
+UNREACHED_BYTES = 1 << 30   # what a document that says none keeps
 OPEN = (0.0, float("inf"))  # where a series node's handles rest while it has no band; without one nothing is gated
 
 
@@ -349,9 +352,20 @@ def as_written(path, folder):
     return rel if not rel.startswith(os.pardir) else os.path.abspath(path)
 
 
+def rule_of(doc, tools, sel):
+    """The selector node `sel`'s params as its tool is asked with them: computed, and, of a
+    selector other than the video's own, VIDEO_NAME in a text of them standing for the name of
+    the document's video without its suffix."""
+    params = registry.computed(by_name(tools).get(sel.tool), sel.params)
+    if doc.video is None or sel is doc.selector():
+        return params
+    name = os.path.splitext(os.path.basename(doc.video))[0]
+    return {k: v.replace(VIDEO_NAME, name) if isinstance(v, str) else v for k, v in params.items()}
+
+
 def pick_path(doc, tools, nid, input=INPUT):
-    """Asks the selector wired into `nid`'s `input` which file it means. Returns (path, reason):
-    the path, or None and why there is none; (None, "") when nothing is wired there."""
+    """Asks the selector wired into `nid`'s `input` which file it means, under `rule_of`. Returns
+    (path, reason): the path, or None and why there is none; (None, "") when nothing is wired there."""
     sel = doc.selector(nid, input)
     if sel is None:
         return None, ""
@@ -359,12 +373,29 @@ def pick_path(doc, tools, nid, input=INPUT):
     if tool is None or not is_selector(tool):
         return None, f"{sel.id} is not a selector"
     try:
-        path = tool.select(doc.folder(), registry.computed(tool, sel.params))
+        path = tool.select(doc.folder(), rule_of(doc, tools, sel))
     except Exception as e:  # a tool's rule is user code; its failure is a report, not a crash
         return None, f"{sel.id} raised {type(e).__name__}: {e}"
     if path is None:
         return None, f"{sel.id} matched nothing"
     return os.path.normpath(os.path.join(doc.folder(), path)), ""
+
+
+def load_paths(doc, tools):
+    """Every tool node's wired path inputs: the file `pick_path` says goes through the tool's
+    loader into the node's params. Returns why each that did not load did not, "node input: why"."""
+    whys = []
+    for n in doc.nodes:
+        for name, loader in registry.paths(by_name(tools).get(n.tool)).items():
+            path, why = pick_path(doc, tools, n.id, name)
+            if path is not None:
+                try:
+                    n.params = {**n.params, **loader(path)}
+                except Exception as e:      # the file is the user's
+                    why = f"{os.path.basename(path)}: {type(e).__name__}: {e}"
+            if why:
+                whys.append(f"{n.id} {name}: {why}")
+    return whys
 
 
 def pick_video(doc, tools):
@@ -419,6 +450,13 @@ def kind_of(doc, tools, nid, _seen=()):
         return "frame"
     up = kind_of(doc, tools, w.src, (*_seen, nid))
     return "frame" if up in ("video", "selector") else up
+
+
+def unreached_bytes(doc):
+    """The bytes the document's results may keep of runs no setting of it reaches: what it says
+    under UNREACHED, and UNREACHED_BYTES where that is no count."""
+    said = doc.extra.get(UNREACHED)
+    return said if isinstance(said, int) and not isinstance(said, bool) and said >= 0 else UNREACHED_BYTES
 
 
 def video_output(doc):

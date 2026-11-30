@@ -10,7 +10,15 @@ under a cutter that does not say CUT_BY_A_PART no line below it before a clip wa
 saved, the two copied elsewhere and opened serve every run held without walking; O14, a held run
 made under a tool's older code is served after the code changes, its node marked as of other code;
 O15, a player and a bare walk of one document, each walking while the other holds runs, leave on
-disk every run of both;
+disk every run of both; O16, a player whose results pass the bytes it may hold leaves on disk
+every run it filed; O17, a document edited, walked and saved over and over keeps what it
+reaches and, of what it does not, no more than the size set; O18, a setting moved and a walk begun
+under it lets go of nothing the document as last saved reaches, and a save that would asks first;
+O19, a bare walk that dies part way and is run again walks only what the first left; O20, a bare
+walk begun while another is part way walks what that one has not, and neither what the other finished;
+O21, a bare walk of a document of a folder of videos walks every region of each video's own region file;
+O22, a player lists that set with what is held of each, and showing one of it is no edit to the document;
+O25, a bare walk of a study says the video no decoder opens, or what a tool's configured raised, and walks the rest;
 and, of a cutting tool whose cut_extents raises, that its node says what was raised and nothing
 below it is fed.
 
@@ -80,7 +88,7 @@ store.CHOICE = os.path.join(SCRATCH, "store.txt")
 decoder.read_frame_times_ahead = lambda path, then=None: None
 decoder.STORE = None
 decoder.QUIET = True
-WRITE, held.File.write = held.File.write, lambda self, *a: []
+WRITE, held.Folder.add = held.Folder.add, lambda self, *a: []
 window.TELL = 0.0                   # every row told: no telling waits on a clock
 Worker.start = lambda self, *a: None
 window.PlayerWindow.ask_unsaved = lambda self: "discard"
@@ -205,12 +213,12 @@ def bare_document_and_clip():
     folder = Path(SCRATCH) / "bare-document"
     folder.mkdir()
     document(folder / "doc.json", clip(folder / "v.avi", CHECKED))
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     try:
         with contextlib.redirect_stdout(io.StringIO()) as said:
             code = bare.main(str(folder / "doc.json"), *ROOTS)
     finally:
-        held.File.write = lambda self, *a: []
+        held.Folder.add = lambda self, *a: []
     if code:
         return [f"the bare walk of the document ended with {code}: {said.getvalue().splitlines()[-1]}"]
     return served_unwalked(want, folder, BY_NAME["gray"])[1]
@@ -220,7 +228,7 @@ def two_writers():
     """O15: a player and a bare walk of one document, each walking while the other holds runs, leave on disk every run of both."""
     def filed(path):
         return {(nid, r.get("key"), run.cut, run.start) for run in held.Folder(held.path_for(path)).load() for nid, r in run.results.items()}
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     try:
         win = opened("two-writers")
         win._toggle_clip()
@@ -245,13 +253,334 @@ def two_writers():
         win._write_held(wait=True)
         left = filed(path)
     finally:
-        held.File.write = lambda self, *a: []
+        held.Folder.add = lambda self, *a: []
     if code:
         return [f"the bare walk of the document ended with {code}: {said.getvalue().splitlines()[-1]}"]
     return (["the player wrote nothing before the bare walk"] * (not mine) + ["the bare walk held nothing the player had not"] * (not both - mine)
             + [f"the bare walk's write lost the player's {k}" for k in sorted(map(str, mine - both))]
             + ["the player wrote nothing after the bare walk"] * (not left - both)
             + [f"the player's write lost {k}" for k in sorted(map(str, both - left))])
+
+
+def past_its_bytes():
+    """O16: a player whose results pass the bytes it may hold leaves on disk every run it filed."""
+    def filed(path):
+        return {(nid, r.get("key"), run.cut, run.start) for run in held.Folder(held.path_for(path)).load() for nid, r in run.results.items()}
+    held.Folder.add = WRITE
+    try:
+        win = opened("past-its-bytes")
+        win._toggle_clip()
+        settled(win)
+        win.save_document()
+        win._write_held(wait=True)
+        before = filed(win.doc.path)
+        win.runs.limit = sum(run.size for run in win.runs)      # full: each run that comes sends one held out of memory
+        win.doc.node("smooth").params["reach"] += 4     # other keys below the cuts, so no run that comes stands in for one filed
+        win._params_changed("smooth")
+        walked_again(win)
+        win._write_held(wait=True)
+        left = filed(win.doc.path)
+    finally:
+        held.Folder.add = lambda self, *a: []
+    return (["the player filed nothing before its bytes ran out"] * (not before) + ["the player filed nothing after"] * (not left - before)
+            + [f"a run memory let go is gone from the results: {k}" for k in sorted(map(str, before - left))])
+
+
+def saved_asking(win, answer):
+    """`win` saved, a question of letting go of what it does not reach answered `answer`; the bytes each asked of."""
+    asked = []
+    win.ask_unreached = lambda runs, size, limit: asked.append(size) or answer
+    win.save_document()
+    return asked
+
+
+def tuned_under_a_size():
+    """O17: a document edited, walked and saved over and over keeps what it reaches and, of what it does not, no more than the size set."""
+    held.Folder.add = WRITE
+    try:
+        win = opened("tuned")
+        win._toggle_clip()
+        settled(win)
+        win.save_document()
+        once = sum(k.bytes for k in win.kept())
+        win.doc.extra[D.UNREACHED] = limit = once + once // 2       # room for one tuning left behind, and not two
+        said, asked = [], []
+        for n in range(4):
+            win.doc.node("smooth").params["reach"] += 2
+            win._params_changed("smooth")
+            walked_again(win)
+            asked += saved_asking(win, True)
+            kept = win.kept()
+            loose = sum(k.bytes for k in kept if not k.reached)
+            said += [f"after edit {n + 1} the results keep {loose} bytes no setting reaches, over the {limit} set"] * (loose > limit)
+            said += [f"after edit {n + 1} the saved document reaches {sum(k.reached for k in kept)} runs of the {len(win.runs)} it would walk"] * (
+                sum(k.reached for k in kept) < CHECKED * (1 + NESTED) + 1)
+            said += [f"after edit {n + 1} a held run of the document as saved is not in the results: {k}"
+                     for k in sorted(map(str, {held.place(r) for r in win.runs if all(held.good(x, win._key(nid)) for nid, x in r.results.items())} - {k.place for k in kept}))]
+    finally:
+        held.Folder.add = lambda self, *a: []
+    return said + ["no save asked before letting go"] * (not asked) + ["nothing was left unreached"] * (not once)
+
+
+def moved_by_accident():
+    """O18: a setting moved and a walk begun under it lets go of nothing the document as last saved reaches, and a save that would asks first."""
+    def filed(path):
+        return {(of, where) for of, where, *_ in held.Folder(held.path_for(path)).places()}
+    held.Folder.add = WRITE
+    try:
+        win = opened("accident")
+        win._toggle_clip()
+        settled(win)
+        win.save_document()
+        before = filed(win.doc.path)
+        win.doc.node("gate").band = (101.0, 255.0)
+        win._params_changed("gate")
+        walked_again(win)
+        win._write_held(wait=True)
+        walked = filed(win.doc.path)
+        win.doc.extra[D.UNREACHED] = 0
+        asked = saved_asking(win, False)
+        kept_all = filed(win.doc.path)
+        asked_again = saved_asking(win, True)
+        left = win.kept()
+    finally:
+        held.Folder.add = lambda self, *a: []
+    return ([f"a walk under a setting moved let go of what the saved document reached: {k}" for k in sorted(map(str, before - walked))]
+            + ["the walk under the setting moved filed nothing"] * (not walked - before)
+            + ["a save that leaves more unreached than the size set did not ask"] * (not asked or not asked[0])
+            + [f"a save answered no let go of {k}" for k in sorted(map(str, walked - kept_all))]
+            + ["a save answered yes left runs no setting reaches"] * any(not k.reached for k in left)
+            + ["a save answered yes left nothing the document reaches"] * (not left) + ["the second save did not ask"] * (not asked_again))
+
+
+def bare_counted(path, add=None, at_period=None):
+    """bare.main of the document at `path`: (its exit status, the runs it added to the results).
+    `add` stands for the results' add, handed the true one; `at_period(n)` is called as the walk
+    says its n'th period."""
+    added, say, was = [], bare.say, held.Folder.add
+
+    def adds(self, runs):
+        got = WRITE(self, runs) if add is None else add(lambda: WRITE(self, runs))
+        added.extend(runs)
+        return got
+
+    def said(**line):
+        say(**line)
+        if at_period is not None and "period" in line:
+            at_period(line["period"])
+    held.Folder.add, bare.say = adds, said
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return bare.main(path, *ROOTS), added
+    finally:
+        held.Folder.add, bare.say = was, say
+
+
+def a_document_of(name):
+    folder = Path(SCRATCH) / name
+    folder.mkdir()
+    return document(folder / "doc.json", clip(folder / "v.avi", CHECKED))
+
+
+def places_filed(path):
+    return sorted(map(str, (where for _, where, *_ in held.Folder(held.path_for(path)).places())))
+
+
+def killed_and_run_again():
+    """O19: a bare walk that dies part way and is run again walks only what the first left, and a third walks nothing."""
+    path, n, dies = a_document_of("killed"), [0], CHECKED // 2
+
+    def dying(write):
+        n[0] += 1
+        if n[0] > dies:
+            raise OSError(28, "the walk dies here")
+        return write()
+    first, _ = bare_counted(path, dying)
+    left = places_filed(path)
+    second, again = bare_counted(path)
+    whole = places_filed(path)
+    third, more = bare_counted(path)
+    return ([f"the first walk ended with {first} having filed {len(left)} runs, not {dies}"] * (first != 1 or len(left) != dies)
+            + [f"the second walk ended with {second}"] * bool(second)
+            + [f"the second walk walked {len(again)} runs where the first left {len(whole) - len(left)} unwalked of {len(whole)}"] * (len(again) != len(whole) - len(left))
+            + [f"a third walk ended with {third} and walked {len(more)} runs of a document wholly held"] * bool(third or more))
+
+
+def started_twice():
+    """O20: a bare walk begun while another is part way walks what that one has not, and the first then walks nothing the second finished."""
+    path, inner, begun = a_document_of("twice"), [], []
+
+    def other(period):
+        if period == CHECKED // 4 and not begun:
+            begun.append(period)
+            inner.append(bare_counted(path))
+    code, mine = bare_counted(path, at_period=other)
+    if not inner:
+        return ["the second walk was never begun"]
+    theirs = inner[0][1]
+    filed = places_filed(path)
+    twice = sorted({str(held.place(r)) for r in mine} & {str(held.place(r)) for r in theirs})
+    return ([f"the walks ended with {code} and {inner[0][0]}"] * bool(code or inner[0][0])
+            + [f"both walked {k}" for k in twice]
+            + [f"the results hold {len(filed)} runs where the two walked {len(mine) + len(theirs)}"] * (len(filed) != len(mine) + len(theirs))
+            + ["the second walk walked nothing"] * (not theirs))
+
+
+def a_study(name):
+    """A folder of three clips fed by a selector, a region file of two shapes named for the first,
+    one of one shape for the second and none for the third, and a document of region, gray and a
+    reduce whose region file a selector finds by the video's name."""
+    folder = Path(SCRATCH) / name
+    folder.mkdir()
+    for n, (video, shapes) in enumerate((("a", ("left", "right")), ("b", ("left",)), ("c", ()))):
+        clip(folder / f"{video}.avi", CHECKED + n)
+        if shapes:
+            boxes = {"left": [[2, 2], [30, 2], [30, 40], [2, 40]], "right": [[34, 6], [60, 6], [60, 44], [34, 44]]}
+            (folder / f"{video}-geometry.json").write_text(json.dumps({"plate": [48, 64], "shapes": [{"name": s, "polygon": boxes[s]} for s in shapes]}), encoding="utf-8")
+    doc = D.Document(video="a.avi")
+    doc.add_node(D.VIDEO_TOOL)
+    rule = {"folder": ".", "recurse": False, "order": "name", "choice": ""}
+    doc.add_node("file", (0.0, 0.0), {**rule, "pattern": "*.avi"}, "videos")
+    doc.add_node("file", (0.0, 100.0), {**rule, "pattern": "{video}-geometry.json"}, "shapes")
+    for nid, tool, src in (("region", "region", D.VIDEO_TOOL), ("gray", "gray", "region"), ("below", "reduce", "gray")):
+        doc.add_node(tool, (0.0, 100.0 * len(doc.nodes)), None, nid)
+        doc.connect(src, nid)
+    doc.connect("videos", D.VIDEO_TOOL)
+    doc.connect("shapes", "region", "geometry")
+    doc.resolve({e.name: e.module for e in TOOLS})
+    doc.node("region").params.update({"serve clip": False, "choice": "left"})
+    D.save(doc, folder / "doc.json")
+    return str(folder / "doc.json")
+
+
+def every_video_and_region():
+    """O21: a bare walk of a document of a folder of videos files each region of each video's own region file in a results file of its own, says the video that has no region file, and run again walks nothing."""
+    path, lines, say = a_study("study"), [], bare.say
+    bare.say = lambda **line: lines.append(line)
+    try:
+        code, walked = bare_counted(path)
+        again, more = bare_counted(path)
+    finally:
+        bare.say = say
+    homes = {of for of, *_ in held.Folder(held.path_for(path)).places()}
+    told = [line for line in lines if "c.avi" in json.dumps(line) and "geometry" in json.dumps(line)]
+    refused = [line["refused"] for line in lines if "refused" in line]
+    return ([f"the results hold {len(homes)} files where the videos' region files have 3 regions; the walk refused: {refused[:1]}"] * (len(homes) != 3)
+            + [f"the walk walked {len(walked)} runs, not one a region"] * (len(walked) != 3)
+            + ["the video with no region file was not said with why"] * (not told)
+            + [f"a second walk walked {len(more)} runs"] * bool(more))
+
+
+def a_region_added():
+    """O23: a region added to one video's region file is the one thing the next bare walk of the study walks, and nothing held is let go."""
+    path = a_study("added")
+    bare_counted(path)
+    before = places_filed(path)
+    file = Path(path).parent / "b-geometry.json"
+    shapes = json.loads(file.read_text(encoding="utf-8"))
+    shapes["shapes"].append({"name": "right", "polygon": [[34, 6], [60, 6], [60, 44], [34, 44]]})
+    file.write_text(json.dumps(shapes), encoding="utf-8")
+    code, walked = bare_counted(path)
+    after = places_filed(path)
+    return ([f"the walk walked {len(walked)} runs where one region was added"] * (len(walked) != 1)
+            + [f"{len(set(before) - set(after))} of the {len(before)} runs held before are not held after"] * bool(set(before) - set(after))
+            + [f"the results hold {len(after)} runs, not the {len(before)} held and the one added"] * (len(after) != len(before) + 1))
+
+
+def a_tool_wired_in_below():
+    """O24: a tool wired in below what is held is walked by the next bare walk with no node above it computed again, and nothing held is let go."""
+    path, tools = a_study("wired"), {e.name: e.module for e in TOOLS}
+    gray, calls = tools["gray"], [0]
+    run = gray.run
+
+    def counted(*a, **k):
+        calls[0] += 1
+        return run(*a, **k)
+    gray.run = counted
+    try:
+        bare_counted(path)
+        first = calls[0]
+        doc = D.load(path, tools)
+        doc.add_node("smooth", (0.0, 900.0), None, "after")
+        doc.connect("below", "after")
+        doc.resolve(tools)
+        D.save(doc, path)
+        calls[0] = 0
+        code, walked = bare_counted(path)
+    finally:
+        gray.run = run
+    lacking = [run.home for run in held.Folder(held.path_for(path)).load() if not {"below", "after"} <= set(run.results)]
+    return ([f"the first walk never ran gray, so the count shows nothing"] * (not first)
+            + [f"the walk held {len(walked)} runs, not one a region"] * (len(walked) != 3)
+            + [f"gray, above the node wired in, was run {calls[0]} times again where the first walk ran it {first}"] * bool(calls[0])
+            + [f"{len(lacking)} of the runs held after lack the result held before or the new node's"] * bool(lacking))
+
+
+def a_video_unopened_and_a_rule_that_raises():
+    """O25: a bare walk of a study says the video no decoder opens and walks the rest, and one of a tool whose configured raises says so of each video and walks none of them under one region for all."""
+    path, ruled, lines, say = a_study("unopened"), a_study("ruled"), [], bare.say
+    (Path(path).parent / "a.avi").write_bytes(b"no container")
+    region = {e.name: e.module for e in TOOLS}["region"]
+    was = region.configured
+
+    def raising(params):
+        raise ValueError("no rule")
+    bare.say = lambda **line: lines.append(line)
+    try:
+        try:
+            code, walked = bare_counted(path)
+        except Exception as e:
+            code, walked = f"raised {type(e).__name__}", []
+        of_a = [line for line in lines if "failed" in line and "a.avi" in json.dumps(line)]
+        del lines[:]
+        region.configured = raising
+        again, more = bare_counted(ruled)
+    finally:
+        bare.say, region.configured = say, was
+    told = [line for line in lines if "skipped" in line and "no rule" in line.get("why", "")]
+    return ([f"the walk of a study whose first video no decoder opens ended with {code}, not 1"] * (code != 1)
+            + [f"it walked {len(walked)} runs where one region of one video was left to walk"] * (len(walked) != 1)
+            + ["the video no decoder opens was not said with why"] * (not of_a)
+            + [f"the walk under a configured that raises ended with {again} and walked {len(more)} runs"] * (again != 1 or bool(more))
+            + [f"{len(told)} videos were said with what configured raised, not the two it was asked of"] * (len(told) != 2))
+
+
+def the_set_listed_and_shown():
+    """O22: a player lists every video and region of the study with what is held of each and why one cannot be walked, and showing another of them serves it without a walk and leaves the document and its file as they were."""
+    path = a_study("listed")
+    bare_counted(path)
+    win = window.PlayerWindow(path, "t", TOOLS)
+    if win.playing:
+        win.toggle_play()
+    settled(win)
+    win.save_document()     # the shapes its first video's file loaded are the document's from here
+    with open(path, encoding="utf-8", newline="") as f:
+        text = f.read()
+    stated, shown, rows = win._set_rows()
+    said = [(os.path.basename(s.each.video), [v for *_, v in s.each.chosen], s.held == s.of > 0, bool(s.cannot)) for s in stated]
+    want = [("a.avi", ["left"], True, False), ("a.avi", ["right"], True, False), ("b.avi", ["left"], True, False), ("c.avi", [], False, True)]
+    win.show_each(stated[2].each)
+    settled(win)
+    p = win.graph.snapshot()
+    there = (os.path.basename(win.decoder.path), win.doc.node("region").params["choice"], len(win.doc.node("region").params["shapes"]))
+    served = win.runs.over(0, win.count, win._chain(), (0, win.count)) is not None
+    differs = win.differs()
+    win.save_document()
+    with open(path, encoding="utf-8", newline="") as f:
+        saved = f.read()
+    win.show_each(None)
+    settled(win)
+    back = (os.path.basename(win.decoder.path), len(win.doc.node("region").params["shapes"]), win.differs())
+    win._unload()
+    win.close()
+    return ([f"the set is listed as {said}"] * (said != want)
+            + ["the video with no region file is not said with why"] * ("matched nothing" not in rows[3][-1])
+            + [f"the document's own is row {shown}, not the first"] * (shown != 0)
+            + [f"b under left shown is {there}"] * (there != ("b.avi", "left", 1))
+            + ["what a bare walk filed of the one shown is not served"] * (not served)
+            + ["showing another of the set made the document differ"] * differs
+            + ["a save while another is shown wrote another document"] * (json.loads(saved) != json.loads(text))
+            + [f"the document's own shown again is {back}"] * (back != ("a.avi", 2, False)))
 
 
 def stored():
@@ -264,7 +593,7 @@ def window_first():
     the results and no file to the store, a clip walk then holds what a clip walk alone holds,
     and with it walked there and an edit below the period, what a clip walk of the edited document holds."""
     had = stored()
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     try:
         win = opened("first")
         for at in (0, 2 * PERIOD + 1, CHECKED * PERIOD // 2):
@@ -273,7 +602,7 @@ def window_first():
         win.save_document()
         win._write_held(wait=True)
     finally:
-        held.File.write = lambda self, *a: []
+        held.Folder.add = lambda self, *a: []
     said = [f"{len(list(win.runs))} runs held of a window's walks alone"] * bool(list(win.runs))
     written = held.Folder(held.path_for(win.doc.path)).load()
     said += [f"the results hold {len(written)} runs of a window's walks alone"] * bool(written)
@@ -384,7 +713,7 @@ def player(folder):
 
 def saved_full_run(name):
     """A folder `name` whose document had a clip walk and was saved, its results written, and
-    what its player held; the caller sets held.File.write to WRITE first."""
+    what its player held; the caller sets held.Folder.add to WRITE first."""
     home = tables_home(name)
     first = player(home)
     turned(first)
@@ -414,7 +743,7 @@ def served_unwalked(want, folder, tool=None):
 
 def saved_cut_run(name):
     """A folder `name` of the cutter's own document, a clip walk made and the document saved with
-    its results, and what its player held; the caller sets held.File.write to WRITE first."""
+    its results, and what its player held; the caller sets held.Folder.add to WRITE first."""
     first = opened(name)
     first._toggle_clip()
     settled(first)
@@ -426,14 +755,14 @@ def results_travel():
     """O11: a full run made and the document saved, the document and its results copied
     elsewhere and opened: every run the first player held is served without walking, of a document
     of tables and of the cutter's own."""
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     try:
         home, want = saved_full_run("travels")
         said = served_unwalked(want, copied(home, "colleague"))[1]
         home, want = saved_cut_run("travels-cut")
         return said + [f"of the cutter's document: {d}" for d in served_unwalked(want, copied(home, "colleague-cut"), BY_NAME["gray"])[1]]
     finally:
-        held.File.write = lambda self, *a: []
+        held.Folder.add = lambda self, *a: []
 
 
 def other_code():
@@ -441,7 +770,7 @@ def other_code():
     its node is marked as of other code, a node below a cut in time as one above: a full run saved, then detect's code said changed, as the
     process imported it and as its file lies, and a player of a copy opened; and the cutter's own
     document saved, reduce's code said changed and a player of a copy opened."""
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     imported, on_disk = registry._IMPORTED[id(DETECT)], registry.code_print
     try:
         home, want = saved_full_run("other-code")
@@ -463,7 +792,7 @@ def other_code():
         cut._show_stale()
         return said + [f"{nid}, of a tool of other code and below a cut in time, is not marked" for nid, tool, _ in BELOW if tool == "reduce" and not marks.get(nid)]
     finally:
-        held.File.write, registry.code_print = (lambda self, *a: []), on_disk
+        held.Folder.add, registry.code_print = (lambda self, *a: []), on_disk
         registry._IMPORTED[id(DETECT)] = imported
 
 
@@ -646,7 +975,10 @@ if LARGE:
     if prof:
         pstats.Stats(prof, stream=sys.stdout).strip_dirs().print_callers(os.environ["MINIATURE_WHY"])
 for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", results_travel),
-                      ("O14", other_code), ("O15", two_writers), ("raises", a_cutter_raises)):
+                      ("O14", other_code), ("O15", two_writers), ("O16", past_its_bytes), ("O17", tuned_under_a_size), ("O18", moved_by_accident),
+                      ("O19", killed_and_run_again), ("O20", started_twice), ("O21", every_video_and_region), ("O22", the_set_listed_and_shown),
+                      ("O23", a_region_added), ("O24", a_tool_wired_in_below), ("O25", a_video_unopened_and_a_rule_that_raises),
+                      ("raises", a_cutter_raises)):
     try:
         said = check()
     except Exception as e:

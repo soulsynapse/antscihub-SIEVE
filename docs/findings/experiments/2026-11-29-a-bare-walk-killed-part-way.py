@@ -2,8 +2,9 @@ r"""The one-off of docs/spec/held-filed-by-video-and-region.md's box of a bare w
 copy of a document whose periods are walked, its video named by its whole path, is walked in a
 folder of its own by `python -m sieve_player.bare` and the process killed at the line of its
 KILL_AT'th period. What the results folder then holds is read back by held.Folder and asked of a
-new Graph's chain as a player opening the document asks it. Then the copy is walked again whole,
-for how long a lock the killed walk left holds the next one up, and what the folder holds after.
+new Graph's chain as a player opening the document asks it. Then the copy is walked again, for
+how long a lock the killed walk left holds the next one up, how much of it the second walk says
+is held and does not walk, and what the folder holds after.
 
     .venv\Scripts\python -X utf8 docs\findings\experiments\2026-11-29-a-bare-walk-killed-part-way.py <document> 2>NUL
 
@@ -33,13 +34,14 @@ KILL_AT = 5
 def bare(path, kill_at=None):
     """Walks `path` bare; killed at the line of period `kill_at` where one is said. Returns (the
     rows the stream ended at where the walk said so, the periods it said, seconds it took)."""
-    began, ended, periods = time.perf_counter(), None, 0
+    began, ended, periods, unwalked = time.perf_counter(), None, 0, 0
     p = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "sieve_player.bare", path], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     last = None
     for line in p.stdout:
         last = line.strip()
         said = json.loads(last)
         ended = said.get("count", ended)
+        unwalked += bool(said.get("held"))
         if "period" in said:
             periods += 1
             if periods == kill_at:
@@ -47,7 +49,7 @@ def bare(path, kill_at=None):
                 break
     p.wait()
     took = time.perf_counter() - began
-    print(f"  exit status {p.returncode} after {took:.1f} s and {periods} periods said; the last line {last}")
+    print(f"  exit status {p.returncode} after {took:.1f} s and {periods} periods said, {unwalked} of them and of the clip as held and not walked; the last line {last}")
     return ended, periods, took
 
 
@@ -86,7 +88,7 @@ def main(source):
         print(f"{os.path.basename(source)}, a copy walked bare and killed at period {KILL_AT}:")
         ended, _, _ = bare(path, KILL_AT)
         read_back(path, video, tools, ended)
-        print("walked again whole:")
+        print("walked again:")
         ended, _, _ = bare(path)
         read_back(path, video, tools, ended)
 

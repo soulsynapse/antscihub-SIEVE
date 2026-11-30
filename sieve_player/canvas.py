@@ -76,6 +76,7 @@ class Canvas(QWidget):
         self.errors = {}                        # node id -> the one line wrong with it, set by the window
         self.standings = {}                     # node id -> why it does not run, set by the window; the node's tooltip
         self.served = set()                     # nodes serving a file in place of their run, set by the window; each says so on its face
+        self.older_code = set()                 # nodes whose held results were made under other code than their tool's now, set by the window; each says so on its face
         self.selected = []
         self.hover = None                       # the node id under the pointer
         self._drag = None                       # ("move", start, {id: pos}) | ("box", start, shift, base)
@@ -705,9 +706,10 @@ class Canvas(QWidget):
         slots = 3 if self.can_draw(n) else 2
         text = box.adjusted(PAD, 0, -((slots + 2) * PAD + 2 * slots * FLAG_R), 0)
         p.drawText(text, Qt.AlignLeft | Qt.AlignVCenter, f"{n.id} ?" if n.unresolved else n.id)
-        if n.id in self.served:
+        said = " · ".join(word for word, of in (("older code", self.older_code), ("cut", self.served)) if n.id in of)
+        if said:
             p.setPen(qgray(theme.INK_2))
-            p.drawText(text, Qt.AlignRight | Qt.AlignVCenter, "cut")
+            p.drawText(text, Qt.AlignRight | Qt.AlignVCenter, said)
         flags = [(self.flag(n), n.id == self.doc.display, theme.ACCENT)] if self.can_display(n) else []
         if self.can_overlay(n):
             flags.append((self.overlay_flag(n), n.id == self.doc.overlay, theme.OVERLAY))

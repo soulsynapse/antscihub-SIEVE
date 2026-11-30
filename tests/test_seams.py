@@ -36,6 +36,7 @@ MAY_IMPORT = {
     "check": {"bare", "decoder", "document", "graph", "registry"},      # one tool asked on made footage as the player reads it; no Qt
     "configured": {"decoder", "document", "graph", "held", "plan", "registry"},      # the document planned under each video and region it is of, and what a results folder holds by name; no Qt
     "stating": {"configured"},                  # the configured set worked out a unit a step; no Qt and no thread, whoever holds one steps it
+    "setlist": {"theme"},                        # the list of the configured set over a Stating it is handed; it reads no file and asks its window by signals
     "density": set(),
     "recent": {"replacing"},
     "theme": set(),

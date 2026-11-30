@@ -245,23 +245,21 @@ def test_a_driven_knob_is_greyed_until_the_wire_is_broken(tmp_path):
 
 
 def test_clicking_a_match_makes_it_the_choice_a_stale_choice_falls_back_and_browsing_rewrites_the_rule(tmp_path):
-    from PySide6.QtCore import Qt
-
     tree(tmp_path)
     from tools import gray as real_gray
     doc = D.from_tools([file, real_gray])
     D.save(doc, tmp_path / "doc.json")
     win = open_window(tmp_path, [file, real_gray])
     w = win.pane.widget("file")
-    assert [w.chooser.list.item(i).data(Qt.UserRole) for i in range(w.chooser.list.count())] == ["a.mp4", "b.mp4"]
+    assert [key for key, _ in w.chooser.rows()] == ["a.mp4", "b.mp4"]
     assert win.doc.video == "a.mp4" and w.chooser.status.text() == ""
-    w.chooser.list.itemClicked.emit(w.chooser.list.item(1))
+    w.chooser.click(1)
     assert win.doc.node("file").params["choice"] == "b.mp4" and win.doc.video == "b.mp4"
     w.set_params({**w.params(), "pattern": "a*"})                   # the choice is no longer a match
     assert win.doc.video == "a.mp4" and win.doc.node("file").params["choice"] == "b.mp4"
     assert "b.mp4 is not among the matches" in w.chooser.status.text()      # and the card says so
     w.set_params({**w.params(), "pattern": "*.mp4"})
-    w.chooser.list.itemClicked.emit(w.chooser.list.item(1))                         # clicking the choice clears it
+    w.chooser.click(1)                         # clicking the choice clears it
     assert win.doc.node("file").params["choice"] == "" and w.chooser.status.text() == ""
     (tmp_path / "else").mkdir()
     (tmp_path / "else" / "d.avi").write_bytes(b"")

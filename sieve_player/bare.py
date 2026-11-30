@@ -1,8 +1,8 @@
-"""`python -m sieve_player.bare <job or document> [tools folder ...]`: the clip walked in a process
+"""`python -m sieve_player.bare <job or document> [tools folder ...] [--only <json>]`: the clip walked in a process
 of its own by walk._Walk, with no stream and no interface: a file a node is to serve written where
 there is none, the chain's results over the clip, then each cut in time's. Of a job, which the
 window writes, the results are pickled to its file. A saved document is walked under each of its
-configured set, configured.the_set's, each run into the document's results, held.Folder's, as it
+configured set, configured.the_set's, narrowed as `--only` says in the_set's words, each run into the document's results, held.Folder's, as it
 is held, and what the results hold under the plan's keys and the tools' code is not walked, read
 again before each cut in time. `main` says what it writes to stdout and what it leaves.
 """
@@ -45,12 +45,13 @@ def say(**line):
             print(f"bare: {word}: {line[word]}", file=sys.stderr, flush=True)
 
 
-def main(path, *roots):
+def main(path, *roots, only=None):
     """Walks the job or the saved document at `path`, a document against the tools of `roots`, the
-    folder `tools` beside this package with none. Returns the process's exit status: 0 where the
+    folder `tools` beside this package with none, and of its set what `only` narrows it to as
+    configured.the_set takes it. Returns the process's exit status: 0 where the
     file was left, 1 where the walk was refused or failed, a file at `path` that does not read
     among them, and a document one of whose set was not walked. Stdout is one JSON object a
-    line: of a document of several, `{"walking": {"video", "<node> <param>": value}}` before each
+    line: of a document of several or one narrowed, `{"walking": {"video", "<node> <param>": value}}` before each
     and `{"skipped": the same, "why"}` for one configured.the_set says it cannot be walked under;
     `{"cutting": [node, done, total]}` while a file a node is to serve is written, `{"done",
     "total", "rate"}`, `{"count"}` where the stream ended short, `{"clip": "held"}` for a clip
@@ -85,9 +86,9 @@ def main(path, *roots):
         return _walk(doc, tools, j["video"], None, j["out"])
     folder, worst, walked = held.Folder(held.path_for(doc.path)), 0, 0
     decoder.KEPT = decoder.Prints(held.prints_for(doc.path))
-    the_set = configured.the_set(doc, tools)
+    the_set = configured.the_set(doc, tools, only)
     if not the_set:
-        say(refused="the document's selector matches no video")
+        say(refused=f"none of the document's set is {json.dumps(only)}" if only else "the document's selector matches no video")
         return 1
     for each in the_set:
         of = {"video": each.video, **{f"{nid} {param}": value for nid, param, value in each.chosen}}
@@ -95,7 +96,7 @@ def main(path, *roots):
             say(skipped=of, why=each.cannot)
             worst = 1
             continue
-        if len(the_set) > 1:
+        if only or len(the_set) > 1:
             say(walking=of)
         if not each.video or not os.path.isfile(each.video):
             say(refused=f"the document's video is not a file: {each.video}")
@@ -288,8 +289,13 @@ def _walked(doc, tools, video, folder, out, opened):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        sys.exit("usage: python -m sieve_player.bare <job or document> [tools folder ...]")
+        sys.exit("usage: python -m sieve_player.bare <job or document> [tools folder ...] [--only <json>]")
     from .machine import children_end_with_this_process
 
     children_end_with_this_process()    # a walk stopped by its player leaves no ffmpeg writing a file it began
-    sys.exit(main(*sys.argv[1:]))
+    args, only = sys.argv[1:], None
+    if "--only" in args:
+        at = args.index("--only")
+        only = json.loads(args[at + 1])
+        del args[at:at + 2]
+    sys.exit(main(*args, only=only))

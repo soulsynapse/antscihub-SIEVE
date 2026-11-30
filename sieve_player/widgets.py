@@ -1,8 +1,21 @@
 """Optional bases so a tool file stays one screen long: a settings form and its rows."""
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QSlider, QVBoxLayout, QWidget
+from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QTimer, Signal
+from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QListView, QSlider, QVBoxLayout, QWidget
 
 from .theme import CONTROL_W, GAP, ROW_H, VALUE_W, Form, mono_font, readout
+
+
+class _Choices(QAbstractListModel):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.items, self.marked = [], None
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.items)
+
+    def data(self, index, role=Qt.DisplayRole):
+        key, text, tip = self.items[index.row()]
+        return {Qt.DisplayRole: ("● " if key == self.marked else "   ") + text, Qt.UserRole: key, Qt.ToolTipRole: tip}.get(role)
 
 
 class ChoiceList(QWidget):
@@ -10,7 +23,8 @@ class ChoiceList(QWidget):
     clicking the value's row again clears it. `show(items, marked, status)` fills the list with
     (key, text, tooltip) rows, marks the row whose key is `marked`, which need not be the value,
     since a selector marks what its rule picked, and sets the status line beneath. The list does
-    not refill itself when the value moves; the owner shows it again."""
+    not refill itself when the value moves; the owner shows it again. A row is drawn from
+    `items` when it comes into view, so showing costs the same however many there are."""
     changed = Signal()
 
     def __init__(self, value="", rows=4, parent=None):
@@ -19,12 +33,14 @@ class ChoiceList(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(GAP)
-        self.list = QListWidget()
+        self.list, self._choices = QListView(), _Choices(self)
+        self.list.setModel(self._choices)
+        self.list.setUniformItemSizes(True)
         self.list.setFixedHeight(ROW_H * rows)
-        self.list.setSelectionMode(QListWidget.NoSelection)
+        self.list.setSelectionMode(QListView.NoSelection)
         self.list.setFocusPolicy(Qt.NoFocus)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.list.itemClicked.connect(lambda it: self.set_value("" if it.data(Qt.UserRole) == self.value else it.data(Qt.UserRole)))
+        self.list.clicked.connect(lambda index: self.click(index.row()))
         self.status = readout()
         lay.addWidget(self.list)
         lay.addWidget(self.status)
@@ -34,13 +50,19 @@ class ChoiceList(QWidget):
             self.value = v
             self.changed.emit()
 
+    def click(self, row):
+        """The row at `row` clicked."""
+        key = self._choices.items[row][0]
+        self.set_value("" if key == self.value else key)
+
+    def rows(self):
+        """(key, the text drawn) of each row."""
+        return [(key, self._choices.index(i).data()) for i, (key, *_) in enumerate(self._choices.items)]
+
     def show(self, items, marked=None, status=""):
-        self.list.clear()
-        for key, text, tip in items:
-            it = QListWidgetItem(("● " if key == marked else "   ") + text)
-            it.setData(Qt.UserRole, key)
-            it.setToolTip(tip)
-            self.list.addItem(it)
+        self._choices.beginResetModel()
+        self._choices.items, self._choices.marked = list(items), marked
+        self._choices.endResetModel()
         self.status.setText(status)
 
 

@@ -1,9 +1,10 @@
-"""What is kept of a configured set is what working it out from nothing says, after each thing that moves it, and is worked out again only of what moved."""
+"""What is kept of a configured set is what working it out from nothing says, after each thing that moves it, and is worked out again only of what moved; what the list of it shows and asks to be walked is what was chosen in it."""
 import json
 import os
 
 from sieve_player import configured, decoder, held
 from sieve_player import document as D
+from sieve_player.setlist import TheSet
 from sieve_player.stating import Stating
 from tools import file, gray, reduce, region
 
@@ -12,19 +13,21 @@ TOOLS = {"file": file, "region": region, "gray": gray, "reduce": reduce}
 
 
 def geometry(tmp_path, video, shapes):
+    (tmp_path / f"{video}-geometry.json").parent.mkdir(exist_ok=True)
     (tmp_path / f"{video}-geometry.json").write_text(json.dumps({"plate": [48, 64], "shapes": [{"name": s, "polygon": BOX} for s in shapes]}), encoding="utf-8")
 
 
 def a_set(tmp_path, videos):
-    """A document of every `<name>.avi` under tmp_path, each cut by the regions its own `<name>-geometry.json` names and reduced below them."""
+    """A saved document of every `<name>.avi` under tmp_path, to any depth, each cut by the regions its own `<name>-geometry.json` names and reduced below them."""
     for video, shapes in videos:
+        (tmp_path / f"{video}.avi").parent.mkdir(exist_ok=True)
         (tmp_path / f"{video}.avi").write_bytes(video.encode())
         if shapes:
             geometry(tmp_path, video, shapes)
     doc = D.Document(video=f"{videos[0][0]}.avi")
     doc.add_node(D.VIDEO_TOOL)
-    doc.add_node("file", (0.0, 0.0), {"pattern": "*.avi"}, "videos")
-    doc.add_node("file", (0.0, 0.0), {"pattern": D.VIDEO_NAME + "-geometry.json"}, "shapes")
+    doc.add_node("file", (0.0, 0.0), {"pattern": "*.avi", "recurse": True}, "videos")
+    doc.add_node("file", (0.0, 0.0), {"pattern": D.VIDEO_NAME + "-geometry.json", "recurse": True}, "shapes")
     for tool in ("region", "gray", "reduce"):
         doc.add_node(tool, (0.0, 0.0), {"serve clip": False} if tool == "region" else None, tool)
     doc.connect(D.VIDEO_TOOL, "region")
@@ -33,7 +36,7 @@ def a_set(tmp_path, videos):
     doc.connect("videos", D.VIDEO_TOOL)
     doc.connect("shapes", "region", "geometry")
     doc.resolve(TOOLS)
-    doc.path = str(tmp_path / "doc.sieve")
+    D.save(doc, tmp_path / "doc.sieve")
     return doc
 
 
@@ -85,3 +88,57 @@ def test_what_is_kept_of_a_set_is_what_from_nothing_says_after_each_thing_that_m
     assert after(lambda: (tmp_path / "d.avi").unlink()) == [] and len(s.videos) == 3
     s.moved(s.videos[0])                                                            # as whoever saw a cut file of it land says
     assert settled() == [("a.avi", "left"), ("a.avi", "right")]
+
+
+def test_a_cell_chosen_is_its_video_and_region_a_video_chosen_by_name_is_at_the_region_last_chosen_or_its_first_and_a_walk_of_what_is_chosen_is_of_it_alone(tmp_path):
+    doc = a_set(tmp_path, (("am/a", ("left", "right")), ("am/b", ("left", "right")), ("pm/c", ("left",)), ("pm/d", ("other",))))
+    s = Stating(doc, TOOLS)
+    while s.step() is not None:
+        pass
+    the = TheSet(s)
+    am, pm = the.top.folders
+    (a, b), (c, d) = am.videos, pm.videos
+    right = the.eaches(b)[1]
+    assert the.choose(right) == right and the.choose(a) == the.eaches(a)[1]
+    assert the.choose(d) == the.eaches(d)[0] and the.choose(a) == the.eaches(a)[1]      # its first where it has none of that name, which the name is not then
+    assert the.choose(pm) is None
+    whole = configured.the_set(doc, TOOLS)
+    for node, of in ((pm, [e for e in whole if e.video in (c.path, d.path)]), (a, [e for e in whole if e.video == a.path]), (right, [right]), (the.top, whole)):
+        assert configured.the_set(doc, TOOLS, the.only(node)) == of and of
+
+
+def test_a_cell_chosen_in_the_list_states_no_video_and_lists_the_videos_no_more_and_a_walk_gone_on_from_a_video_states_that_one_and_none_with_no_list_shown(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from sieve_player.window import PlayerWindow
+
+    QApplication.instance() or QApplication([])
+    doc = a_set(tmp_path, (("am/a", ("left", "right")), ("am/b", ("left", "right")), ("pm/c", ("left",))))
+    win = PlayerWindow(doc.path, "t", [file, region, gray, reduce])
+    stated, listed = [], []
+    state, matches = configured.stated_each, file.matches
+    monkeypatch.setattr(configured, "stated_each", lambda doc, tools, each, folder=None: stated.append(os.path.basename(each.video)) or state(doc, tools, each, folder))
+    monkeypatch.setattr(file, "matches", lambda folder, params: listed.append(params["pattern"]) or matches(folder, params))
+    win._list_the_set()
+    d = win._set_list
+
+    def turned():
+        while d.timer.isActive():
+            d.turn()
+        got = sorted(stated)
+        del stated[:]
+        return got
+
+    assert turned() == ["a.avi", "a.avi", "b.avi", "b.avi", "c.avi"]
+    a, b = d.set.top.folders[0].videos
+    del listed[:]
+    d._into(d.set.top.folders[0])
+    d.table.setCurrentIndex(d.videos.index(1, 2))
+    assert win._shown == d.set.eaches(b)[1] == d.set.shown and turned() == [] and "*.avi" not in listed
+    win._all_at = {"video": a.path, "region choice": "left"}       # as a line of a walk of the set named the one it is at
+    win._walked_one()
+    assert turned() == ["a.avi", "a.avi"]
+    d.hide()
+    win._walked_one()
+    assert turned() == []
+    win.close()

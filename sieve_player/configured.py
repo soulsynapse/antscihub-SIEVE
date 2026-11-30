@@ -67,6 +67,8 @@ def filed_under(doc, tools, each, folder):
             return filed, p
         homes |= homes_of(p)
         filed = Filed(folder, homes)
+        if not filed.said:      # nothing is held there, so no result cuts and the plan against it is the one made
+            return filed, p
     return filed, None
 
 
@@ -135,9 +137,12 @@ def of_video(doc, tools, video):
     return out, "; ".join(load_paths(out, tools))
 
 
-def the_set(doc, tools):
+def the_set(doc, tools, only=None):
     """The configured set, an Each a video and a value of each param a tool says several of
-    under that video, in the videos' order and then the values'. A tool that says none of a
+    under that video, in the videos' order and then the values'. `only` narrows it, no other
+    video's files read: `{"under": folder}` to the videos under that folder, `{"video": path}`
+    to that video, and with `"chosen": [[node, param, value], ...]` beside it to the one of it
+    with those values. A tool that says none of a
     param leaves it as it is, and a video the document is not walked under is one Each saying why:
     a file not loaded, or what a tool's `configured` raised, so no video is walked under the one
     value the document has where its tool could not say them all. Where the selector's `matches`
@@ -146,7 +151,15 @@ def the_set(doc, tools):
         found = videos(doc, tools)
     except Exception as e:      # a tool's rule is user code
         return [Each(doc.video_path(), (), f"{doc.selector().id} matches raised {type(e).__name__}: {e}")]
-    return [each for video in found for each in eaches_of(doc, tools, video)]
+    same = lambda path: os.path.normcase(os.path.abspath(path))
+    if only and "video" in only:
+        found = [v for v in found if same(v) == same(only["video"])]
+    elif only and "under" in only:
+        found = [v for v in found if same(v).startswith(same(only["under"]).rstrip(os.sep) + os.sep)]
+    out = [each for video in found for each in eaches_of(doc, tools, video)]
+    if only and "chosen" in only:
+        out = [each for each in out if [list(c) for c in each.chosen] == [list(c) for c in only["chosen"]]]
+    return out
 
 
 def eaches_of(doc, tools, video):

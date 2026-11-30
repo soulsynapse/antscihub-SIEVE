@@ -1,6 +1,6 @@
 """Experiment behind docs/findings/2026-11-14-how-long-a-lane-finishes-no-row-with-nothing-wrong.md, the
 sighting the Open on the time a lane may finish no row asks for in docs/spec/monitor.md: the longest a
-lane of the Worker's goes between two rows finished on a healthy walk of video-tests/purb-settings.json,
+lane of the Worker's goes between two rows finished on a healthy walk of video-tests/purb-settings.sieve,
 its bake live, cold on a fresh Graph and Decoder, the window walked and then the clip for what is left
 of SECONDS.
 
@@ -30,7 +30,7 @@ from sieve_player.registry import discover  # noqa: E402
 from sieve_player.stream import BEGIN, HAND, NODES, PROGRESS  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 ROWS = int(sys.argv[1]) if len(sys.argv) > 1 else 600
 SECONDS = float(sys.argv[2]) if len(sys.argv) > 2 else 40.0
 TOP = 5

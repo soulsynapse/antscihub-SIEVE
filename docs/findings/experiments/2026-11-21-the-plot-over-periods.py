@@ -32,7 +32,7 @@ from sieve_player.plot import Plot  # noqa: E402
 from sieve_player.registry import defaults, discover  # noqa: E402
 from sieve_player.window import Display, outside_cuts  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 WINDOW = (100, 200)
 PIECES = [(80, 160), (140, 200), (240, 290)]    # a cut short before the window, b overlapping it, c after a gap
 

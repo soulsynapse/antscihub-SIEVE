@@ -26,7 +26,7 @@ from sieve_player.decoder import Decoder  # noqa: E402
 from sieve_player.graph import Graph, Series  # noqa: E402
 from sieve_player.registry import computed, defaults, discover, kind, reach_of  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 LATER = 100     # the later first row; the earlier is 0
 FRAMES = 12     # rows past the later first row a frame tool is run at
 

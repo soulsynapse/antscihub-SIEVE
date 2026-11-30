@@ -1,5 +1,5 @@
 """What a jump costs in a window served from a held run against one walked, offscreen: a copy of
-video-tests/test.json and its held file in a temporary folder, the window placed about the clip and
+video-tests/test.sieve and its held file in a temporary folder, the window placed about the clip and
 the playhead moved about inside it, once with the run held and once with it let go.
 
     .venv/Scripts/python.exe docs/findings/experiments/2026-11-13-a-served-window-jumped-about.py
@@ -19,7 +19,7 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, ROOT)
-DOC = os.path.join(ROOT, "video-tests", "test.json")
+DOC = os.path.join(ROOT, "video-tests", "test.sieve")
 PATIENCE = 8.0      # s any one wait may take
 ROWS = 300
 STARTS = (4000, 19000, 9000, 26000, 14000)

@@ -1,5 +1,5 @@
 """What the monitor's poll and its paint cost once the history is full, and where in them it goes: the
-monitor's window, offscreen at its opening size, on one Graph and Ledger of video-tests/purb-settings.json,
+monitor's window, offscreen at its opening size, on one Graph and Ledger of video-tests/purb-settings.sieve,
 over window walks that each begin half a window past the last, as 2026-11-12-what-the-poll-costs.py walks
 them. Printed for each sixteen walks are a poll's and a paint's mean ms as the stream has them, a "slot"
 and a "paint" named "monitor"; then, the walking over, the profile of POLLS polls and of POLLS paints of
@@ -32,7 +32,7 @@ from sieve_player.pace import Pace  # noqa: E402
 from sieve_player.registry import discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 WALKS = int(sys.argv[1]) if len(sys.argv) > 1 else 72
 ROWS = int(sys.argv[2]) if len(sys.argv) > 2 else 60
 GROUP, POLLS, WALKING_S = 16, 40, 30.0

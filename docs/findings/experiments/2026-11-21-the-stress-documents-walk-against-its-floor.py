@@ -1,4 +1,4 @@
-"""What video-tests/GoPro-stress-test-periods.json asks to be made, four signals a row of the crop
+"""What video-tests/GoPro-stress-test-periods.sieve asks to be made, four signals a row of the crop
 `region` serves, each gating a `period`, and how fast those same numbers can be made seven ways:
 
   player    walk._Walk over the document as bare.py drives it, the memo and the plate's cache
@@ -42,7 +42,7 @@ from sieve_player.heldwalks import gate_result, held_chain  # noqa: E402
 from sieve_player.registry import cut_by, discover  # noqa: E402
 from sieve_player.walk import _Walk  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "GoPro-stress-test-periods.json")
+DOC = os.path.join(ROOT, "video-tests", "GoPro-stress-test-periods.sieve")
 NODES = ("reduce", "reduce_2", "reduce_3", "reduce_4")     # changeenergy's, motion's, speed's and changeenergy_3's
 THREADS = 4             # past which a pool of threads made the clip no sooner on the machine this was written on
 PROCESSES = max(1, (os.cpu_count() or 2) // 2)

@@ -5,7 +5,7 @@ Experiment: `docs/findings/experiments/2026-11-12-what-a-walk-holds.py`. One run
 the same machine: the bytes are counts and stand; the timings are inflated by an unknown amount and want
 taking again on a machine left alone.
 
-The question was whether a clip of an hour can be walked. `video-tests/purb-settings.json`, 38100 rows at
+The question was whether a clip of an hour can be walked. `video-tests/purb-settings.sieve`, 38100 rows at
 59.94 fps, its clip walked cold as saved and with every bake live, and `worker._Walk.bytes` read against
 `STACK_BYTES`, 512 MB, with what each stepped node holds beside it.
 

@@ -2,7 +2,7 @@
 
 2026-11-14, on v5-cleaning-up-monitor over ce86e5a3 with the working tree's `Emitter.still_out`, by
 `docs/findings/experiments/2026-11-14-what-saying-what-a-thread-is-in-costs.py`. The walk is the Worker's
-window walk of `video-tests/purb-settings.json`, 600 rows from row 0, its bake live, cold on a fresh Graph
+window walk of `video-tests/purb-settings.sieve`, 600 rows from row 0, its bake live, cold on a fresh Graph
 and Decoder each time, a Ledger with its Log and the machine's sampler attached as the player attaches
 them. It is the observation of the fork of `docs/spec/monitor.md`'s A walk is judged while it is under
 way, whether saying what a thread is in costs the walk. Kendrick was using the machine throughout and said

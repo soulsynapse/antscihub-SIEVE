@@ -1,7 +1,7 @@
 # The ledger costs a cold window walk one and a half to four percent of its fast walks, inside a spread twenty times that
 
 2026-11-12, on v5-monitor at 989dce68, by `docs/findings/experiments/2026-11-12-what-the-trace-costs.py`. The
-walk is the Worker's window walk of `video-tests/purb-settings.json`, 600 rows from row 0, its bake live, cold
+walk is the Worker's window walk of `video-tests/purb-settings.sieve`, 600 rows from row 0, its bake live, cold
 on a fresh Graph and Decoder each time, the GUI thread turning its loop as the player's does. Kendrick's
 player was closed for both sets; a set begun with it open is not in the tables.
 

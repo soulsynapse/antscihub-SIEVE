@@ -1,6 +1,6 @@
 """Experiment behind docs/findings/2026-11-12-the-gpu-over-a-walk.md, the observation the GPU's fork in
 docs/spec/monitor.md asks for: what OpenCV here is built with and what the plate's capture says of its own
-acceleration, then this process's share of every GPU engine, sampled while video-tests/purb-settings.json
+acceleration, then this process's share of every GPU engine, sampled while video-tests/purb-settings.sieve
 walks one window with every bake live, offscreen, so nothing paints; and beside it the share of any
 player open on the machine, another process, whose painting is the other half of the fork.
 
@@ -34,7 +34,7 @@ from sieve_player.graph import Graph  # noqa: E402
 from sieve_player.registry import discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 PERIOD = 0.25
 PLAYERS = [p.pid for p in psutil.process_iter(["cmdline"])
            if p.pid != os.getpid() and "sieve_player" in (p.info["cmdline"] or ())]     # python -m sieve_player

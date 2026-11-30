@@ -31,7 +31,7 @@ from sieve_player.plan import plan  # noqa: E402
 from sieve_player.registry import computed, cuts, defaults, discover  # noqa: E402
 from sieve_player.timeline import Strip  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 FILED = [(0, 200), (150, 300), (290, 400), (500, 590)]
 
 

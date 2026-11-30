@@ -19,7 +19,7 @@ the graph's order, under their lock, and let go of a sixteenth of the limit.
   bytes, a window of 600 rows held and a walk going on past it: the longest single `Memo.put` was
   11 ms at 20,000 entries, 64 ms at 100,000 and 190 ms at 300,000, where v5's was 1.6, 2.6 and
   11.6. The display's read of the memo waits on that lock. At 4 GB a 1080p plane is about 2,000
-  entries and a plane of `test.json`'s coarsegrain, 12.5 KB, about 320,000.
+  entries and a plane of `test.sieve`'s coarsegrain, 12.5 KB, about 320,000.
 - A row outside the window ranked by how far it was from the nearest of the display and the walk,
   so the rows midway between the two went first. After a walk of 1,500 rows under a window at row
   0, the window moved to row 750 was computed again whole, 161 runs and 81 decodes for 80 rows,
@@ -59,7 +59,7 @@ entries        v5            before          now
 
 Before and now the 1,200 entries of the window's rows were all held at the end; on v5 none.
 
-`2026-11-17-the-stores-under-a-replay.py`, `test.json` (462x456, motion shown and walked): the
+`2026-11-17-the-stores-under-a-replay.py`, `test.sieve` (462x456, motion shown and walked): the
 display's tool runs and decodes made again while a clip walk of 1,500 rows ran under it, then the
 window's first lap where it was moved to.
 
@@ -79,7 +79,7 @@ memo 4, cache 32, window 300, more than either holds
   moved to row 750, the second lap        601 / 301    80 / 38       0 / 0
 ```
 
-`purb-168-178.json` (1920x1080, threshold shown, blobs walked and drawn), memo and cache 256 MB,
+`purb-168-178.sieve` (1920x1080, threshold shown, blobs walked and drawn), memo and cache 256 MB,
 window 60, a walk of 590: under the walk 152 / 77 on v5 and 0 / 0 before and now; moved to row 295,
 120 / 61 on all three. The memo's bytes as it counts them were its bytes as they are in every
 replay on every tree, the tables of blobs among them.
@@ -92,7 +92,7 @@ v5 2.87 and 2.52, before 2.59 and 2.62, now 2.82 and 2.97. Four runs each of v5 
 in the session were 2.59 to 2.83 and 2.77 to 2.90. Not told apart.
 
 `2026-11-17-what-a-window-ask-costs-the-gui-thread.py`, a player offscreen, `_show_held`: on
-`purb-settings.json` 6.3 ms before and 1.2 now, on the Thermal hysteresis document 7.8 and 1.8,
+`purb-settings.sieve` 6.3 ms before and 1.2 now, on the Thermal hysteresis document 7.8 and 1.8,
 each pair run back to back; `Graph.sync` 1.9 and 2.0, 3.2 and 2.2.
 
 ## Not measured

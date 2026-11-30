@@ -5,7 +5,7 @@ projected to the clip by catalogue.cold, beside a clip walk's measured cost on a
     .venv\\Scripts\\python -X utf8 docs\\findings\\experiments\\2026-11-12-a-cold-window-and-the-clip.py [sim | live | saved] 2>NUL
 
 `sim` is the simulations' graph, whose clip is 64 rows and whose chain ends in a node run whole; `live` is
-video-tests/purb-settings.json with every bake live and `saved` the document as it is saved. A window's
+video-tests/purb-settings.sieve with every bake live and `saved` the document as it is saved. A window's
 figure is its record's, its nodes' ms and its unprobed over its rows; the projection is given by each
 node's mean and, for a node run whole, by its growth fitted along the window. Last, what the catalogue
 finds in the clip walk.
@@ -34,7 +34,7 @@ from sieve_player.ledger import Ledger  # noqa: E402
 from sieve_player.registry import discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 PLACES = (0.0, 0.2, 0.4, 0.6, 0.8)
 
 

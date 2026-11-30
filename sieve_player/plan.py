@@ -1,7 +1,7 @@
 """The plan: what the runtime will compute, read off the document and the tools alone.
 
 `plan()` is pure in the document, the tools, the video key and what `cut_file` and `cut_result` answer, with no decoder,
-thread, memo or disk of its own in sight, so a test or `python -m sieve_player doc.json --plan` reads it as a table. The
+thread, memo or disk of its own in sight, so a test or `python -m sieve_player doc.sieve --plan` reads it as a table. The
 Graph calls it at every sync and holds the result under its lock; nothing here is touched after it is built.
 """
 import hashlib

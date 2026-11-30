@@ -37,7 +37,7 @@ from sieve_player.graph import Cancelled, Graph  # noqa: E402
 from sieve_player.registry import defaults, discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 GEOMETRY = os.path.join(ROOT, "video-tests", "00000_168-178.shapes.geometry.json")
 PERIODS = [(100, 160), (140, 200)]
 BACKGROUND = [(20, 120), (300, 460)]

@@ -4,7 +4,7 @@
 `docs/spec/monitor.md` asks for, under The window says what is wrong first. Experiment:
 `docs/findings/experiments/2026-11-12-the-gpu-over-a-walk.py`.
 
-`video-tests/purb-settings.json` as it stood that evening, both of its bake nodes set live so that every
+`video-tests/purb-settings.sieve` as it stood that evening, both of its bake nodes set live so that every
 tool ran, walked over its first 6000 rows offscreen, so nothing painted. The process's share of every GPU
 engine was read off `\GPU Engine(*)\Utilization Percentage` about four times a second, raw, by engine type.
 

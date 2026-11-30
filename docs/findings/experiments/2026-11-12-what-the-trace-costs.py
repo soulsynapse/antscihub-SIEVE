@@ -1,5 +1,5 @@
 """Experiment behind docs/findings/2026-11-12-what-the-trace-costs.md: the window walk of
-video-tests/purb-settings.json, its bake live, cold on a fresh Graph and Decoder each time, under each consumer
+video-tests/purb-settings.sieve, its bake live, cold on a fresh Graph and Decoder each time, under each consumer
 of the stream named, every walk's time printed.
 
     .venv\\Scripts\\python -X utf8 docs\\findings\\experiments\\2026-11-12-what-the-trace-costs.py <how>[,<how>...] [walks] [rows] 2>NUL
@@ -38,7 +38,7 @@ from sieve_player.registry import discover  # noqa: E402
 from sieve_player.trace import Dump  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 HOWS = sys.argv[1].split(",")
 WALKS = int(sys.argv[2]) if len(sys.argv) > 2 else 6
 ROWS = int(sys.argv[3]) if len(sys.argv) > 3 else 600

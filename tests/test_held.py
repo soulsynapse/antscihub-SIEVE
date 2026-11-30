@@ -1,7 +1,7 @@
 """What a later session reads back of the held file and what it refuses, that a write's cost is
 the runs the file has not had, which run a range is served from and which goes at the limit, and
 which nodes are said stale by the code their held results were made under, what a replace refused
-leaves of the file, and what a player's save leaves in the checkpoint and its Let Go leaves held,
+leaves of the file, what two writers of one folder leave of each other's, and what a player's save leaves in the results and its Let Go leaves held,
 under `period` and under a tool that cuts by no part of a result."""
 import os
 import pickle
@@ -101,6 +101,33 @@ def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_r
     assert not back.has(kept)
     back.write([*kept, d])
     assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30]     # made whole of its own runs, never added at an offset into the other's
+
+
+def test_two_writers_of_a_documents_results_each_keep_what_the_other_filed_and_write_only_their_own_regions_file(tmp_path):
+    def run(start, of, key="k"):
+        return held.Run(start, 2, {"count": {"signal": np.arange(2.0), "key": key}}, 16, None, None, of)
+
+    def left():
+        return sorted((r.home, r.start, r.results["count"]["key"]) for r in held.Folder(path).load())
+
+    path = held.path_for(str(tmp_path / "doc.sieve"))
+    one, other = held.Folder(path), held.Folder(path)
+    a, b, c = run(0, "east"), run(10, "east"), run(0, "west")
+    assert one.write([a]) == ([], []) and one.has([a])
+    theirs, _ = other.write([b, c])                         # of one region, and of another: a file each
+    assert [(r.home, r.start) for r in theirs] == [("east", 0)] and sorted(os.listdir(path)) == [f"east{held.EXT}", f"west{held.EXT}"]
+    west = os.stat(os.path.join(path, f"west{held.EXT}")).st_mtime_ns
+    assert not one.has([a])
+    d = run(20, "east")
+    came, _ = one.write([a, d])
+    assert [(r.home, r.start) for r in came] == [("east", 10)]
+    assert left() == [("east", 0, "k"), ("east", 10, "k"), ("east", 20, "k"), ("west", 0, "k")]
+    assert os.stat(os.path.join(path, f"west{held.EXT}")).st_mtime_ns == west      # a region it held no run of is not its to write
+    other.write([b, c, *theirs, run(0, "east", "edited")])  # a run under another key lies beside the one of its rows
+    one.write([a, d])                                       # the run of row 10 it took and lets go is gone, not taken for the other's again
+    assert left() == [("east", 0, "edited"), ("east", 0, "k"), ("east", 20, "k"), ("west", 0, "k")]
+    one.clear()
+    assert left() == [] and not os.path.exists(os.path.join(path, f"east{held.EXT}.lock"))
 
 
 def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge_has_a_colour_for_no_other():
@@ -246,7 +273,7 @@ def test_a_gate_inside_a_cut_in_time_is_answered_by_the_windows_walk_of_that_cut
 
 
 @pytest.mark.parametrize("cuts_with", ("period", "padded"))
-def test_a_save_and_a_bare_walk_leave_the_checkpoint_every_run_it_had_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
+def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
     import cv2
     from PySide6.QtWidgets import QApplication
 
@@ -303,7 +330,7 @@ def test_a_save_and_a_bare_walk_leave_the_checkpoint_every_run_it_had_and_let_go
         win.doc.node("below").params["method"] = method
         win._params_changed("below")
         assert win.save_document()
-        return len(held.File(held.path_for(path)).load())
+        return len(held.Folder(held.path_for(path)).load())
 
     turned()
     win._toggle_clip()
@@ -318,9 +345,9 @@ def test_a_save_and_a_bare_walk_leave_the_checkpoint_every_run_it_had_and_let_go
         patched.setattr(replacing, "WAITS", ())
         patched.setattr(os, "replace", refused)
         win.let_go()
-    assert not len(win.runs) and not len(win.window_runs) and len(held.File(held.path_for(path)).load()) == 7
+    assert not len(win.runs) and not len(win.window_runs) and len(held.Folder(held.path_for(path)).load()) == 7
     win._write_held(wait=True)                              # the write of no runs that was refused is made again with the next
-    assert held.File(held.path_for(path)).load() == []
+    assert held.Folder(held.path_for(path)).load() == []
     turned()
     left = win.graph.snapshot().entries["period"]         # cut by no run that is gone: by the window's walk where the tool cuts by a part, and else not at all
     assert (left.cuts and all(c.provisional for c in left.cuts)) if cuts_with == "period" else (left.cuts == () and "waits" in left.standing)
@@ -331,10 +358,10 @@ def test_a_save_and_a_bare_walk_leave_the_checkpoint_every_run_it_had_and_let_go
         from sieve_player import bare
         monkeypatch.setattr(sys, "path", list(sys.path))
         counts = []
-        for method in ("mean", "max"):
+        for method in ("mean", "max", "max"):
             saved = D.load(path, [gray, reduce, period])
             saved.node("below").params["method"] = method
             D.save(saved, path)
             assert bare.main(path) == 0
-            counts.append(len(held.File(held.path_for(path)).load()))
-        assert counts == [7, 13]        # the second walk's runs beside the first's, the gate's run of both written once
+            counts.append(len(held.Folder(held.path_for(path)).load()))
+        assert counts == [7, 13, 13]    # the second walk's runs beside the first's, the gate's run of both written once, and a walk made again leaves no run twice

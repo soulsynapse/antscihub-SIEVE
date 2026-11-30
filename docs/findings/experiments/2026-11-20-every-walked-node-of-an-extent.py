@@ -30,7 +30,7 @@ from sieve_player.heldwalks import held_chain, held_periods, period_run  # noqa:
 from sieve_player.registry import defaults, discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 PERIODS = [("a", 40, 200), ("b", 180, 330), ("c", 400, 550)]
 TURNS = 20_000
 

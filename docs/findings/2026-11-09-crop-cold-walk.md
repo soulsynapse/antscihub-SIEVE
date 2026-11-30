@@ -4,7 +4,7 @@
 Graph and Worker offscreen through `docs/findings/experiments/2026-11-09-crop-cold-walk.py`, beside
 the uncropped figures of docs/findings/2026-11-08-bake-window-fit.md, whose uncropped walks are rerun
 here on the same tree so the comparison is one commit's. The crossings document,
-`video-tests/purb-168-178.json` on `00000_168-178.mp4`, 1920×1080 at 59.94 fps, 590 rows, the window
+`video-tests/purb-168-178.sieve` on `00000_168-178.mp4`, 1920×1080 at 59.94 fps, 590 rows, the window
 the whole clip: video → rescale 0.5 → threshold → blobs, with track, size, count and travel as the
 series chain, the chain's prefix stepping. The cropped runs splice video → region → blobs-to-mask →
 crop.roi and video → crop → rescale, the region reading `00000_168-178.nest.geometry.json`, a file

@@ -1,6 +1,6 @@
 """What a player holds of a real document of a period inside a period after a clip walk and two
 edits, against what a player opened on the edited document holds after a clip walk alone. The
-document is a copy of video-tests/GoPro clip single nested.json, never the file; the worker's turns
+document is a copy of video-tests/GoPro clip single nested.sieve, never the file; the worker's turns
 are taken on this thread and no window is shown.
 
 Run: .venv/Scripts/python.exe -X utf8 <this file> [document]. Exit 1 where a result both hold
@@ -37,7 +37,7 @@ Worker.start = lambda self, *a: None
 window.PlayerWindow.ask_unsaved = lambda self: "discard"
 app = QApplication([])
 TOOLS = [e for e in discover("tools") if e.ok]
-SOURCE = Path(sys.argv[1] if len(sys.argv) > 1 else TREE / "video-tests" / "GoPro clip single nested.json")
+SOURCE = Path(sys.argv[1] if len(sys.argv) > 1 else TREE / "video-tests" / "GoPro clip single nested.sieve")
 
 
 def edits(doc):

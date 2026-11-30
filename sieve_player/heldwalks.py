@@ -33,10 +33,11 @@ class Shown(NamedTuple):
 
 def held_chain(p, nodes, made=None):
     """`nodes` of the Plan `p` as held.Runs is told a chain, a node `p` lacks left out; `made` as
-    held.Chain's."""
+    held.Chain's, and its home that of the cuts the first node's input is of."""
     entries = {nid: p.entries[nid] for nid in nodes if nid in p.entries}
+    read = next((p.entries.get(e.src, e) for e in entries.values()), None)
     return held.Chain({nid: e.key for nid, e in entries.items()}, frozenset(nid for nid, e in entries.items() if e.steps),
-                      {nid: e.reach for nid, e in entries.items()}, made)
+                      {nid: e.reach for nid, e in entries.items()}, made, held.home(read.cuts[0]) if read is not None and read.cuts else None)
 
 
 def as_given(p, part):

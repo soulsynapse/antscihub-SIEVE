@@ -5,9 +5,9 @@ stream ended short, `{"period", "of"}`, then one of `{"results": path}`, `{"held
 `{"refused": why}` or `{"failed": [row, node, text]}`; the last two exit 1 and say it on stderr.
 Of a job, which the window writes, the file pickles (the clip's results, their first row, fps,
 [(a cut's results, its first row, the cut as heldwalks.period_run takes it), ...]). Of a saved
-document of one video its runs go into the document's checkpoint, held.File's, beside the runs
-there, each of those going only where held.Runs.hold has one that came stand in for it; a walk
-that held no run leaves the file as it was. The walk is walk._Walk's, driven on this thread.
+document of one video its runs go into the document's results, held.Folder's, each as it is
+held and beside the runs there, so a walk that dies leaves what it finished; a walk that held no
+run leaves the folder as it was. The walk is walk._Walk's, driven on this thread.
 """
 import json
 import os
@@ -92,11 +92,24 @@ def main(path, *roots):
         e = g.entry(nid)
         return wire.result_bytes(None if e is None else e.produces, result)
     runs = held.Runs(1 << 62, size_of)    # every run stays: the file is written of them all
-    holds = []                            # what each run was held with, for the checkpoint's own runs to take in turn
+    folder = held.Folder(held.path_for(doc.path)) if headless else None
+    filed = []                            # the runs this walk has filed, and with them those another process filed meanwhile
 
     def hold(*args, **more):
-        if runs.hold(*args, **more):
-            holds.append((args, more))
+        """Holds a run and, of a document, files it at once; False where the file did not land."""
+        was = set(runs)
+        if not runs.hold(*args, **more) or folder is None:
+            return True
+        new = [run for run in runs if run not in was]
+        again = {held.place(run) for run in new}
+        kept = [*(run for run in filed if held.place(run) not in again), *new]    # a run another walk filed of these rows, cut and keys is this one walked again
+        try:
+            came, _ = folder.write(kept)
+        except OSError as e:
+            say(failed=[0, "", f"{folder.path} was not written: {e}"])
+            return False
+        filed[:] = [*kept, *came]
+        return True
 
     def cut_result(nid, key, within):
         by = cut_by(tools.get(doc.node(nid).tool))
@@ -139,7 +152,8 @@ def main(path, *roots):
     results, start, fps = ready.last or ({}, 0, g.fps)
     has = {nid: r for nid, r in results.items() if isinstance(r, dict) and "signal" in r}
     rows = max((len(r["signal"]) for r in has.values()), default=0)
-    hold(0, rows, {nid: r for nid, r in has.items() if len(r["signal"]) == rows}, held_chain(p, p.chain))
+    if not hold(0, rows, {nid: r for nid, r in has.items() if len(r["signal"]) == rows}, held_chain(p, p.chain)):
+        return 1
     periods, tried = [], set()
     leg = _Walk(g, name="clip", every=1 << 62, progress=_Told(), ready=_Told(), refused=refused, failed=failed, keeps=True)
     try:
@@ -165,28 +179,17 @@ def main(path, *roots):
                 got, first, _ = leg.ready.last
                 periods.append((got, first, of))
                 run = period_run(p, got, first, of)
-                if run is not None:
-                    hold(run.start, run.rows, run.results, run.chain, run.cut, walked=run.walked)
+                if run is not None and not hold(run.start, run.rows, run.results, run.chain, run.cut, walked=run.walked):
+                    return 1
                 say(period=len(tried), of=len(tried) + len(due) - n - 1)
     except Exception as e:
         say(failed=[leg.start + leg.i, getattr(e, "sieve_node", ""), f"{type(e).__name__}: {e}"])
         return 1
     if headless:
-        if not holds:
-            say(refused="the walk held no run, and the checkpoint is as it was")
+        if not filed:
+            say(refused="the walk held no run, and the results are as they were")
             return 1
-        out = held.path_for(doc.path)
-        try:
-            file = held.File(out)
-            kept = held.Runs(1 << 62, size_of)
-            kept.take(file.load())
-            for args, more in holds:
-                kept.hold(*args, **more)
-            file.write(list(kept))
-        except OSError as e:
-            say(failed=[0, "", f"{out} was not written: {e}"])
-            return 1
-        say(held=out)
+        say(held=folder.path)
         return 0
     with open(j["out"], "wb") as f:
         pickle.dump((results, start, fps, periods), f, protocol=pickle.HIGHEST_PROTOCOL)

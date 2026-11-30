@@ -39,7 +39,7 @@ grew by some 3.7 MB an hour until an event came. After, whichever queues folds p
 
 ## What the monitor costs with the history full
 
-The monitor's window, offscreen at 1200 by 780, on `video-tests/purb-settings.json`, 14 nodes, over
+The monitor's window, offscreen at 1200 by 780, on `video-tests/purb-settings.sieve`, 14 nodes, over
 window walks of 60 rows each begun 30 past the last; a poll's mean ms as the stream has it, six or
 seven polls a row of the table.
 

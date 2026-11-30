@@ -1,5 +1,5 @@
 """Experiment behind docs/findings/2026-11-12-what-a-walk-holds.md: what a clip walk of
-video-tests/purb-settings.json holds against worker.STACK_BYTES, by node and a row, and what the series
+video-tests/purb-settings.sieve holds against worker.STACK_BYTES, by node and a row, and what the series
 tools that cannot step cost run whole over the walk's own tracks, fitted and summed over an hour's emits.
 
     .venv\\Scripts\\python -X utf8 docs\\findings\\experiments\\2026-11-12-what-a-walk-holds.py [saved | live] 2>NUL

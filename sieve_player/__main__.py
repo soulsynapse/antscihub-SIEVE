@@ -1,4 +1,4 @@
-"""`python -m sieve_player [document.json [root ...]]`: open a saved document against the tools the
+"""`python -m sieve_player [document.sieve [root ...]]`: open a saved document against the tools the
 registry finds under the roots (default: tools/). With no document, the one recent.FILE notes
 newest. With `--plan`, print the plan instead: each node, its kind, its key, its role in the walk,
 whether the walk steps it, and its standing, and exit."""

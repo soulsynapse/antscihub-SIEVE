@@ -1,7 +1,7 @@
 # Track diagnostics on the purb document: where the linker's ids break, read from the linker itself
 
 2026-11-01, on v5-blob-detection over 896113f7, by docs/findings/experiments/2026-11-01-track-diagnostics.py
-on video-tests/purb-settings.json, rows 2000 to 2599 of video-tests/00000.MTS, ten seconds at 59.94
+on video-tests/purb-settings.sieve, rows 2000 to 2599 of video-tests/00000.MTS, ten seconds at 59.94
 fps, luma at 0.5 (960×540). The document's settings: threshold 72 inverted, blobs 90 to 6731 px with
 split on and core 65, track at its defaults (max_step 4, lost_rows 30, min_rows 3, min_p 0.1). No
 ground truth; everything below is what the greedy pass can see about its own choices, which cannot
@@ -75,7 +75,7 @@ kind with the id and position, is how to scrub to the rows worth labelling.
 
 Kendrick picked the segment as the one with everything: flicker at the cluster's edge, loose ants
 overlapping, swaps and teleports in the open. It is cut to video-tests/00000_168-178.mp4 (ffmpeg,
--ss 168 -t 10, libx264 crf 12, 590 rows) with video-tests/purb-168-178.json the purb document
+-ss 168 -t 10, libx264 crf 12, 590 rows) with video-tests/purb-168-178.sieve the purb document
 pointed at it, both outside git with the footage. Same settings, rows 0 to 589. The cluster is the
 one region over max_area every row, so here "inside" is that region's own box that row, padded 8 px,
 rather than a fixed rectangle.

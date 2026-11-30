@@ -4,7 +4,7 @@
 what a period whose edge moved costs when `track` is stepped again from its first row over the
 walked node's rows held, against computing those rows. The measurement is
 `docs/findings/experiments/2026-11-20-relinking-against-the-frames.py`, one run on a machine not
-left alone, over `video-tests/purb-168-178.json`: 590 rows, 18.8 blobs a row.
+left alone, over `video-tests/purb-168-178.sieve`: 590 rows, 18.8 blobs a row.
 
 | | ms a row | over 00000.MTS's 38100 rows |
 | --- | --- | --- |

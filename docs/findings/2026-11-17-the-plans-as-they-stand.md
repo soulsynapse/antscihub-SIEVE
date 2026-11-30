@@ -9,14 +9,14 @@ The first part is `python -m sieve_player <document> --plan`'s own print, a docu
 plan with no window, under the store as it stood: the video the document's selector picks, and
 each path input's loader laid on its node as `window.py`'s `_pick_paths` lays it, done by the
 one-off and not by the window. A served node's key there is its file's, and every key below it
-differs from the first part's. Not here: `blobs-to-mask` and `crop` of `testing-crop.json`, tools
+differs from the first part's. Not here: `blobs-to-mask` and `crop` of `testing-crop.sieve`, tools
 since retired, which the document does not resolve.
 
 Printed at `41a6ea7c`.
 
 ## What `--plan` prints
 
-### `video-tests/GoPro clip single v5.json`
+### `video-tests/GoPro clip single v5.sieve`
 
 ```
 video         video    de3c51a901468086                
@@ -27,7 +27,7 @@ coarsegrain   frame    15c876374dfc0295
 csv           series   a52c9e12de05d6c6  chain  whole  
 ```
 
-### `video-tests/GoPro clip single.json`
+### `video-tests/GoPro clip single.sieve`
 
 ```
 video         video    de3c51a901468086                
@@ -38,7 +38,7 @@ coarsegrain   frame    15c876374dfc0295
 csv           series   a52c9e12de05d6c6  chain  whole  
 ```
 
-### `video-tests/GoPro clip.json`
+### `video-tests/GoPro clip.sieve`
 
 ```
 video         video    b617bf2f4c5c5647                
@@ -51,7 +51,7 @@ region        frame    b4b6b9d72fd228d7
 csv           series   f0c85eeba2da7fb3  chain  whole  
 ```
 
-### `video-tests/bg-subtract-compare.json`
+### `video-tests/bg-subtract-compare.sieve`
 
 ```
 video        video    70c1bbf090ed6864                
@@ -61,7 +61,7 @@ threshold    frame    0d54ae398f4de7d6
 blobs        frame    3e541d8a3446da0b  walked        
 ```
 
-### `video-tests/purb-168-178.json`
+### `video-tests/purb-168-178.sieve`
 
 ```
 video      video    39206ed636727c5f                
@@ -74,7 +74,7 @@ count      series   140890e131bfcc4b  head   step
 rescale    frame    0f8a4be2a918f4a4                
 ```
 
-### `video-tests/purb-settings.json`
+### `video-tests/purb-settings.sieve`
 
 ```
 video      video    e5de46d659c2aadd                
@@ -90,7 +90,7 @@ threshold  frame    a802619b12e0e695
 detect     frame    7849487c50f20b53  walked        
 ```
 
-### `video-tests/test.json`
+### `video-tests/test.sieve`
 
 ```
 video        video    b834d8820d8f7eb9                
@@ -100,7 +100,7 @@ smooth       series   ca845b3135bfac48  chain  whole
 coarsegrain  frame    aa368e7659fd6684                
 ```
 
-### `video-tests/testing-crop.json`
+### `video-tests/testing-crop.sieve`
 
 ```
 video          video    b834d8820d8f7eb9                
@@ -113,7 +113,7 @@ crop           ?        6f7bcd5536f97c68
 file           selector 0569b3f9082b2b5a                
 ```
 
-### `video-tests/Thermal hysteresis 4 days/Thermal-hysteresis-oct-2026__ant3b01__2026-10-25_02-56-36_60fps.json`
+### `video-tests/Thermal hysteresis 4 days/Thermal-hysteresis-oct-2026__ant3b01__2026-10-25_02-56-36_60fps.sieve`
 
 ```
 video      video    107f5d06e3ff804a                
@@ -132,7 +132,7 @@ top-hat    frame    7999034069863210
 
 ## The keys in the player, of each document a node of which serves a file
 
-### `video-tests/GoPro clip.json`
+### `video-tests/GoPro clip.sieve`
 
 | node | key | serves |
 | --- | --- | --- |
@@ -145,7 +145,7 @@ top-hat    frame    7999034069863210
 | region | 84d81af8b10d0799 | square-6-b725e0bf7a6b4b38.mp4, print 64009a1933e916c0 |
 | csv | 1da89084db37879e |  |
 
-### `video-tests/purb-settings.json`
+### `video-tests/purb-settings.sieve`
 
 | node | key | serves |
 | --- | --- | --- |
@@ -161,7 +161,7 @@ top-hat    frame    7999034069863210
 | threshold | 5128ce6a15c46bda |  |
 | detect | cf3bfd1c9ebe4c24 |  |
 
-### `video-tests/Thermal hysteresis 4 days/Thermal-hysteresis-oct-2026__ant3b01__2026-10-25_02-56-36_60fps.json`
+### `video-tests/Thermal hysteresis 4 days/Thermal-hysteresis-oct-2026__ant3b01__2026-10-25_02-56-36_60fps.sieve`
 
 | node | key | serves |
 | --- | --- | --- |

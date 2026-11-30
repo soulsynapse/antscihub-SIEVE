@@ -1,5 +1,5 @@
 """The Fork under The poll judges a walk once, in docs/spec/stream-seams.md: the monitor's window, offscreen,
-on one Graph and Ledger of video-tests/purb-settings.json, its bake live, over window walks that each
+on one Graph and Ledger of video-tests/purb-settings.sieve, its bake live, over window walks that each
 begin half a window past the last, so every walk is half cold. The monitor's poll is a "slot" named
 "monitor" in the stream; printed for each eight walks are the walks in the history as they end, the
 polls, a poll's mean and longest ms and the polls' share of the wall.
@@ -30,7 +30,7 @@ from sieve_player.pace import Pace  # noqa: E402
 from sieve_player.registry import discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 WALKS = int(sys.argv[1]) if len(sys.argv) > 1 else 96
 ROWS = int(sys.argv[2]) if len(sys.argv) > 2 else 120
 GROUP = 8

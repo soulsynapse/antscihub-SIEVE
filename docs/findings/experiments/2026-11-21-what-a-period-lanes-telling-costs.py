@@ -1,6 +1,6 @@
 """What one telling of a period lane's progress costs by the periods it has queued: worker._Legs.emit
 asks worker._walking of every leg left, and _walking looks for the leg's cut among the timed Walk's
-cuts by equality. Over video-tests/GoPro-stress-test-periods-in-period-analysis.json and its held
+cuts by equality. Over video-tests/GoPro-stress-test-periods-in-period-analysis.sieve and its held
 file as they lay, one `period` gated by an unsmoothed `reduce` with `motion`, `reduce` and `smooth`
 below it. No walk runs and no window opens; the plan is asked with the held runs behind it.
 
@@ -27,7 +27,7 @@ from sieve_player.registry import cut_by, discover
 from sieve_player.walk import clip_legs
 from sieve_player.worker import _walks
 
-DOC = os.path.join(ROOT, "video-tests", "GoPro-stress-test-periods-in-period-analysis.json")
+DOC = os.path.join(ROOT, "video-tests", "GoPro-stress-test-periods-in-period-analysis.sieve")
 decmod.QUIET = True
 tools = {e.name: e.module for e in discover(os.path.join(ROOT, "tools")) if e.ok}
 doc = D.load(DOC, tools)

@@ -4,7 +4,7 @@ threshold and blobs does to the records and the tracks on a document's settings.
     .venv\Scripts\python -X utf8 docs\findings\experiments\2026-11-02-morphology.py [document] [start] [rows]
 
 Reads the video, threshold, blobs and track params from the document (default
-video-tests/purb-settings.json), decodes the rows once, thresholds them, and for each morphology
+video-tests/purb-settings.sieve), decodes the rows once, thresholds them, and for each morphology
 variant runs blobs.find and track.link as the GUI would. Per variant: the op's cost, the mask's
 regions a row split by the area bounds, the loose records (outside the cluster box the diagnostics
 finding drew) with their area against min_area, and the loose ids' gaps, a gap being rows an id went
@@ -24,7 +24,7 @@ sys.path.insert(0, ROOT)
 from sieve_player import Decoder  # noqa: E402
 from tools import blobs, morphology, track  # noqa: E402
 
-DOC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 START = int(sys.argv[2]) if len(sys.argv) > 2 else 2000
 ROWS = int(sys.argv[3]) if len(sys.argv) > 3 else 600
 CLUSTER = (330, 160, 520, 300)   # x0, y0, x1, y1 at scale 0.5, from 2026-11-01-track-diagnostics.md

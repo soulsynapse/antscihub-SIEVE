@@ -5,7 +5,7 @@ through The catalogue's parts, by `docs/findings/experiments/2026-11-12-what-the
 the observation of the Fork under The poll judges a walk once, and the same run again after what the Fork
 then has built.
 
-The monitor's window was opened offscreen on one Graph and Ledger of `video-tests/purb-settings.json`, 14
+The monitor's window was opened offscreen on one Graph and Ledger of `video-tests/purb-settings.sieve`, 14
 nodes, its bake live, and the Worker walked 128 windows of 300 rows, each begun 150 rows past the last, so
 every walk is half cold and the history fills at the sixty-fourth. The poll is the window's own, every
 250 ms, and is in the stream as a "slot" named "monitor": the ledger's view taken, the log's read of it, and

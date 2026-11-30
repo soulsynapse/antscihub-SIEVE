@@ -4,7 +4,7 @@ says about the ids it hands out, on a document's settings, with no ground truth.
     .venv\\Scripts\\python -X utf8 docs\\findings\\experiments\\2026-11-01-track-diagnostics.py [document] [start] [rows] [events.csv]
 
 Reads the video, threshold, blobs and track params from the document (default
-video-tests/purb-settings.json), decodes the rows once, runs the blobs tool as the GUI would, then
+video-tests/purb-settings.sieve), decodes the rows once, runs the blobs tool as the GUI would, then
 links with a copy of tools/track.link that logs each event with its row, id and position: contested
 assignments, reacquisitions with the gap and the distance jumped, absorptions, births beside a blob
 of the row before (the split half of a merge) and elsewhere, deaths. The copy's ids are asserted
@@ -27,7 +27,7 @@ sys.path.insert(0, ROOT)
 from sieve_player import Decoder  # noqa: E402
 from tools import blobs, track  # noqa: E402
 
-DOC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 START = int(sys.argv[2]) if len(sys.argv) > 2 else 2000
 ROWS = int(sys.argv[3]) if len(sys.argv) > 3 else 600
 EVENTS = sys.argv[4] if len(sys.argv) > 4 else None

@@ -6,7 +6,7 @@ R16, Intel Core i9-14900KF, BIOS 2.25.0, 64 GiB, Windows 11. The player's Python
 
 ## The walk
 
-`docs/findings/experiments/bare_walk_thrice.py video-tests/purb-168-178.json video-tests/00000.MTS <folder>`:
+`docs/findings/experiments/bare_walk_thrice.py video-tests/purb-168-178.sieve video-tests/00000.MTS <folder>`:
 the crossings clip's document (video, threshold, blobs, then track, travel, size, count) walked
 bare over all 38100 rows of the file it was cut from, each walk its own process.
 

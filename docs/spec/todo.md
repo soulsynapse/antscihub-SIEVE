@@ -18,6 +18,13 @@ This is kendrick's running list of todos.
   gap, two walks joined. What the back end is held to for it is in
   `docs/playground/JOURNAL.md`, "Standing words of his".
 
+- Left out of `docs/spec/walk-tunes-bare-is-trusted.md`: where a tool's file is not the code the
+  player runs, a press walks nothing of that node or below it; and the line a press ends with,
+  rows walked, ran and taken, which a table of what is held of each video and region may stand
+  in for (`docs/plan-toward-vision2.md`).
+- A node on the canvas says its held results are of older code, as its card does
+  (`pane.set_stale`).
+
 ## Node displays
 
 - Since nodes carry all their stuff, we can add visual toggles for stuff

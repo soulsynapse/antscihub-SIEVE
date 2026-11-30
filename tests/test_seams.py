@@ -32,7 +32,7 @@ MAY_IMPORT = {
     "walk": {"budget", "cut", "density", "graph", "registry", "stream", "wire"},         # of the stream, the words a begin says what began it by; no Qt, see below
     "worker": {"decoder", "graph", "stream", "walk"},
     "heldwalks": {"cut", "held", "walk", "wire"},       # the held runs as the walks take them; no Qt, so a one-off drives them without a window
-    "bare": {"budget", "decoder", "document", "graph", "held", "heldwalks", "registry", "walk"},      # the clip walk's own process: no window, no stream's reader, no Qt
+    "bare": {"budget", "decoder", "document", "graph", "held", "heldwalks", "machine", "registry", "walk", "wire"},      # the clip walk's own process: no window, no stream's reader, no Qt
     "density": set(),
     "recent": {"replacing"},
     "theme": set(),
@@ -465,3 +465,12 @@ def test_a_job_holds_what_it_reads_and_emits_and_reaches_nothing_through_the_wor
     assert "PySide6" not in (PKG / "walk.py").read_text(encoding="utf-8")   # bare.py drives a walk in a process that loads no Qt
     walks = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and ast.unparse(n.func) == "_Walk"]
     assert walks and all(len(n.args) <= 1 for n in walks), [ast.unparse(n) for n in walks]
+
+
+def test_the_cuts_in_time_a_walk_of_the_clip_walks_and_their_order_are_said_once():
+    """The Worker's clip lane and bare.py each take them from walk.clip_legs, and neither makes a
+    walk.Leg of its own."""
+    for name in ("worker", "bare"):
+        tree = ast.parse((PKG / f"{name}.py").read_text(encoding="utf-8"))
+        called = {ast.unparse(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+        assert "clip_legs" in called and "Leg" not in called, name

@@ -23,7 +23,7 @@ steps a cut at the larger count pass GROWS times those at the smaller; and a win
 larger count held is not to take GROWS times the steps of one with the smaller, the steps of one
 with none held printed beside them. The monitor's modules are
 left out: the clock turns them, and what they cost a cut is not seen here. O8 to O11 are asked of
-clips of CHECKED cuts; the bare walk is bare.main's, in this process. No checkpoint is written but
+clips of CHECKED cuts; the bare walk is bare.main's, in this process, of a job and of a document saved. No checkpoint is written but
 O11's and O14's, each asked of a document of its own, gray, threshold, detect and size with
 detect's runs counted, and of the cutter's document with gray's counted. O14 changes what the registry says of detect's code, as imported and as on disk,
 and edits no file.
@@ -82,7 +82,8 @@ window.TELL = 0.0                   # every row told: no telling waits on a cloc
 Worker.start = lambda self, *a: None
 window.PlayerWindow.ask_unsaved = lambda self: "discard"
 app = QApplication([])
-TOOLS = [e for e in discover("tools", str(Path(__file__).resolve().parent / "cutters")) if e.ok]
+ROOTS = ("tools", str(Path(__file__).resolve().parent / "cutters"))
+TOOLS = [e for e in discover(*ROOTS) if e.ok]
 CUTTER = os.environ.get("MINIATURE_CUTTER", "period")
 PAD = {"pad1": 1, "pad3": 3, "norun1": 1}.get(CUTTER, 0)
 NESTED = CUTTER == "nested"
@@ -190,6 +191,26 @@ def bare_and_clip():
     by_bare._take_bare(*left) if hasattr(by_bare, "_take_bare") else by_bare._clip_ready(*left)
     want = holds(by_clip)
     return [f"a clip walk holds {len(want)} results and none"] * (not want) + apart(want, holds(by_bare))
+
+
+def bare_document_and_clip():
+    """O8, of a saved document: a player opened on one bare.main walked serves what a clip walk's player holds, without walking."""
+    by_clip = opened("clip-of-a-document")
+    by_clip._toggle_clip()
+    settled(by_clip)
+    want = holds(by_clip)
+    folder = Path(SCRATCH) / "bare-document"
+    folder.mkdir()
+    document(folder / "doc.json", clip(folder / "v.avi", CHECKED))
+    held.File.write = WRITE
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            code = bare.main(str(folder / "doc.json"), *ROOTS)
+    finally:
+        held.File.write = lambda self, *a: []
+    if code:
+        return [f"the bare walk of the document ended with {code}: {said.getvalue().splitlines()[-1]}"]
+    return served_unwalked(want, folder, BY_NAME["gray"])[1]
 
 
 def stored():
@@ -581,7 +602,7 @@ if LARGE:
               f"a param edited {'grew' if once_grew else 'did not grow'} at once and its steps a cut {'grew' if after_grew else 'did not grow'} until walked again")
     if prof:
         pstats.Stats(prof, stream=sys.stdout).strip_dirs().print_callers(os.environ["MINIATURE_WHY"])
-for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", checkpoint_travels),
+for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", checkpoint_travels),
                       ("O14", other_code), ("raises", a_cutter_raises)):
     try:
         said = check()

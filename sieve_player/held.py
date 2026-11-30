@@ -4,7 +4,8 @@ over `rows` rows from `start` inside a cut, what they hold, and each walked node
 stepped over. The file is the stamp and then a record a run, and File pickles a run once however
 often it writes. Runs is the runs held and which of them a range is served from, a node at a time,
 told the chain as a Chain, and a node's values in a cut listed as a Listed; `marked` is the nodes
-whose held results were made under other code than lies on disk. Imports nothing of sieve_player
+whose held results were made under other code than lies on disk, and `made_now` what a Chain is
+told so that a walk is served none of them. Imports nothing of sieve_player
 but cut and replacing; the window says when a run is held and written, and what the chain now is."""
 import os
 import pickle
@@ -103,6 +104,13 @@ def _dump(f, runs):
     return at
 
 
+def _as_left(f):
+    """The (size, mtime) of the open file `f`, its writes flushed: taken of the handle, so no other process's file between."""
+    f.flush()
+    st = os.fstat(f.fileno())
+    return st.st_size, st.st_mtime_ns
+
+
 class File:
     """The checkpoint at `path`. It knows where the record of each run it has read or written
     lies, by the run's identity, so the interpreter's time in a write is the runs the file has not
@@ -112,13 +120,29 @@ class File:
         self.path = path
         self._had = None        # [(run, offset, length)], the records at path in their order; None when what is there is not known to be good
         self._end = 0           # where the last good record ends: what lies past it is a write cut short
+        self._left = None       # the file's (size, mtime) as this File last read or wrote it
+
+    def _stat(self):
+        try:
+            s = os.stat(self.path)
+        except OSError:
+            return None
+        return s.st_size, s.st_mtime_ns
+
+    def _known(self):
+        """The records this File holds of the path, None where another process has written or
+        removed it since, whose offsets would then point into a file this one never read."""
+        if self._had is not None and self._stat() != self._left:
+            self._had = None
+        return self._had
 
     def load(self):
         """The runs at the path, up to the first record that does not read; [] for a file that is
         absent, does not read or begins with no stamp of this form."""
-        self._had, had = None, []
+        self._had, had, self._left = None, [], None
         try:
             with open(self.path, "rb") as f:
+                left = _as_left(f)
                 if not _stamped(pickle.load(f)):
                     return []
                 self._had, self._end = had, f.tell()
@@ -129,11 +153,13 @@ class File:
                     had.append((run, self._end, f.tell() - self._end))
                     self._end = f.tell()
         except Exception:       # the file's end, or a truncated or foreign pickle, which raises whatever its bytes spell
+            if self._had is not None:
+                self._left = left
             return [run for run, _, _ in had]
 
     def has(self, runs):
         """Whether the path is known to hold `runs` and no other run; of no runs, whether nothing is there."""
-        if self._had is None:
+        if self._known() is None:
             return not runs and not os.path.exists(self.path)
         return len(self._had) == len(runs) and {id(run) for run, _, _ in self._had} == {id(run) for run in runs}
 
@@ -146,7 +172,7 @@ class File:
         nothing. OSError when the file cannot be written and MemoryError when a run cannot be
         pickled for want of room, the file then taken as unknown and the next write made of every
         run."""
-        had, self._had = self._had, None
+        had, self._had = self._known(), None
         asked = {id(r) for r in runs}
         kept = [(run, at, n) for run, at, n in had or [] if id(run) in asked]
         has = {id(run) for run, _, _ in kept}
@@ -157,6 +183,7 @@ class File:
                 f.truncate()
                 at = _dump(f, new)
                 end = f.tell()
+                left = _as_left(f)
         else:
             part, kept_at = f"{self.path}.part", []
             try:
@@ -173,22 +200,27 @@ class File:
                                     raise OSError(f"{self.path} ends inside a record it had")
                     at = _dump(f, new)
                     end = f.tell()
+                    left = _as_left(f)
                 replace_retried(part, self.path)      # the old file is closed by here: an open reader refuses the replace on Windows
             finally:
                 if os.path.exists(part):
                     os.remove(part)
             kept = [(run, *where) for (run, _, _), where in zip(kept, kept_at)]
         self._had, self._end = kept + [(run, *where) for run, where in zip(new, at)], end
+        self._left = left
         return [run for run, (_, n) in zip(new, at) if not n]
 
 
 class Chain(NamedTuple):
     """The series chain as the plan now has it: `keys`, node to key in the chain's order; `steps`,
     the nodes of it a walk steps; `reach`, node to (rows before, rows after) a row that its result
-    there reads, None a side without bound, as a node it does not name."""
+    there reads, None a side without bound, as a node it does not name. `made`, with one, is node
+    to the {node: digest} a result of it is to say under "code" to serve, as `made_now` makes it:
+    a node it does not name is served by a result of any code, as every node is with None."""
     keys: dict
     steps: frozenset
     reach: dict = {}
+    made: dict | None = None
 
 
 class Listed(NamedTuple):
@@ -222,6 +254,34 @@ def good(result, key):
     """Whether `result` is a series node's result under `key`; never for a `key` of None, a node
     the plan does not have."""
     return key is not None and isinstance(result, dict) and "signal" in result and result.get("key") == key
+
+
+def said(code, want):
+    """Whether `code`, what a result says under "code" or None, says each digest of `want`."""
+    return want is None or all((code or {}).get(n) == d for n, d in want.items())
+
+
+def made_now(now, runs, above):
+    """What Chain.made and Runs.walked_rows take, for a walk that is to be given nothing made
+    under other code than lies on disk: each node at or below one of `now` to the digests of the
+    nodes of `now` at or above it. `now` and `above` as `marked` takes them; `runs` is node to the
+    digest of the code this process runs of it. A node at or below one whose two digests differ
+    is left out, and with it the whole where there is one such: a walk of it now would be of
+    other code than lies on disk as what is held is. Returns (the dict, the nodes left out)."""
+    over = {}
+
+    def up(n):
+        if n not in over:
+            over[n] = {}
+            got = {n: now[n]} if n in now else {}
+            for u in above.get(n, ()):
+                got.update(up(u))
+            over[n] = got
+        return over[n]
+    for n in above:
+        up(n)
+    out = {n for n, got in over.items() if any(runs.get(u) != d for u, d in got.items())}
+    return {n: got for n, got in over.items() if n not in out}, out
 
 
 class Runs:
@@ -307,6 +367,7 @@ class Runs:
         walk and cut as of those."""
         reach = chain.reach.get(nid, (None, None))
         return (run.start <= s and s + n <= run.start + run.rows and good(run.results.get(nid), chain.keys.get(nid))
+                and (chain.made is None or said(run.results[nid].get("code"), chain.made.get(nid)))
                 and _read((run.start, run.start + run.rows), run.cut, reach, s, n) == _read(walk, cut, reach, s, n))
 
     def _serving(self, s, n, chain, walk, cut, nodes):
@@ -322,7 +383,8 @@ class Runs:
     def hold(self, start, rows, results, chain, cut=None, worth=None, walked=None, cut_by=None, serves_nothing=None):
         """Holds `results` as a run over `rows` rows from `start` inside a cut of rows `cut` when every
         chain node has `rows` rows in it under a key, unless a run held serves every node it has over
-        its rows under the same key and its walk and cut, and holds the walked rows if it has them.
+        its rows under the same key and its walk and cut, says the code they say, and holds the
+        walked rows if it has them: a run of other code goes for the one that came.
         Returns the rows, (first, row past the last), of each run that went or came, none where the
         runs held did not change. `walked` is a (node, key, its rows, the bytes they hold) for
         each walked node, or None. A run it so serves goes unless it holds walked rows it does not, and while the runs
@@ -351,7 +413,9 @@ class Runs:
         new = Run(start, rows, kept, sum(self.size_of(nid, r) for nid, r in kept.items()) + sum(w[3] for w in walked or ()),
                   cut, None if walked is None else tuple(tuple(w[:3]) for w in walked))
         near = self._near(start, start + rows)      # a run that serves the new one, or that it serves, holds a row of it
-        if any(stands_in(run, new) and (new.walked is None or run.walked is not None) for run in near):
+        def of_its_code(run):
+            return all(isinstance(r := run.results.get(nid), dict) and r.get("code") == kept[nid].get("code") for nid in nodes)
+        if any(stands_in(run, new) and of_its_code(run) and (new.walked is None or run.walked is not None) for run in near):
             return False
         gone = [run for run in near if stands_in(new, run) and not (run.walked is not None and new.walked is None)]
         before, served = self.all, len(gone)
@@ -396,17 +460,18 @@ class Runs:
         `walk` can step the rest from as it would its own; {} with none."""
         return self._serving(s, n, chain, walk, cut, [nid for nid in chain.keys if nid in chain.steps])
 
-    def walked_rows(self, nid, key, reach, s, n, walk, cut=None):
+    def walked_rows(self, nid, key, reach, s, n, walk, cut=None, made=None):
         """The walked node `nid`'s rows under `key` over `n` rows from `s` to a walk over `walk`
         inside a cut of rows `cut`, as `serves` serves a series node's, a row at a time from the run
         that began earliest whose row read the same of its walk and cut, `reach` the node's:
         (a bool array of which of the `n` rows are served, an object array of them), as
-        walk._Walk.handed takes them."""
+        walk._Walk.handed takes them. `made`, with one, is the {node: digest} the run's results are
+        to say between them under "code", the rows saying none of their own."""
         out, have = np.empty(n, object), np.zeros(n, bool)
         want = _reads(walk, cut, reach, s, s + n)
         for run in self._earliest((s, s + n)):
             rows = next((w[2] for w in run.walked or () if w[:2] == (nid, key)), None)
-            if rows is None:
+            if rows is None or not said({k: d for r in run.results.values() for k, d in (r.get("code") or {}).items()}, made):
                 continue
             a, b = max(s, run.start), min(s + n, run.start + run.rows)
             if a >= b:

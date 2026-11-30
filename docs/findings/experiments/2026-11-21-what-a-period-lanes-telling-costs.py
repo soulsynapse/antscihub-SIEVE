@@ -24,7 +24,8 @@ from sieve_player.decoder import Decoder
 from sieve_player.graph import Graph
 from sieve_player.heldwalks import gate_result
 from sieve_player.registry import cut_by, discover
-from sieve_player.worker import _clip_legs, _walks
+from sieve_player.walk import clip_legs
+from sieve_player.worker import _walks
 
 DOC = os.path.join(ROOT, "video-tests", "GoPro-stress-test-periods-in-period-analysis.json")
 decmod.QUIET = True
@@ -45,7 +46,7 @@ def cut_result(nid, key, within):
 g = Graph(doc, dec, tools, cut_result=cut_result)
 p = g.snapshot()
 print("timed", [(w.heads, w.chain, len(w.cuts)) for w in p.timed] or "none: no run of the gate is held over the clip whole")
-legs = _clip_legs(p)
+legs = clip_legs(p)
 
 
 def emit_cost(plan, legs):

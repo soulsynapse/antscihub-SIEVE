@@ -52,7 +52,7 @@ def test_a_held_file_reads_back_by_the_form_of_its_records_alone_and_is_let_go_b
     assert not held.File(path).has([]) and held.File(str(tmp_path / "absent")).has([])      # a file not read holds no runs only where none is there
 
 
-def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_refused_leaves_the_file_as_it_was(tmp_path, monkeypatch):
+def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_refused_or_another_writer_leaves_no_file_broken(tmp_path, monkeypatch):
     file = held.File(str(tmp_path / "doc.json.series"))
     tables = np.empty(3, object)
     tables[:] = [np.zeros(n, [("id", "<i4")]) for n in (2, 0, 1)]
@@ -78,7 +78,9 @@ def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_r
     with open(file.path, "r+b") as f:
         f.truncate(whole - 4)                               # a write cut short in its last record
     kept = back.load()
-    back.write([*kept, d])
+    kept[0][2]["track"]["unpicklable"] = lambda: None       # what it loaded it knows, and does not pickle again
+    assert back.write([*kept, d]) == []
+    del kept[0][2]["track"]["unpicklable"]
     assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30] and os.path.getsize(file.path) == whole     # written over what was cut short, not behind it
     was, tries = Path(file.path).read_bytes(), []
 
@@ -95,6 +97,10 @@ def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_r
     assert not back.has([*kept, d])                         # nor what it had: the file is taken as unknown
     back.write(kept)
     assert [s for s, *_ in held.File(file.path).load()] == [0, 20]
+    held.File(file.path).write([run(50)])                   # another process's File writes the path over
+    assert not back.has(kept)
+    back.write([*kept, d])
+    assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30]     # made whole of its own runs, never added at an offset into the other's
 
 
 def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge_has_a_colour_for_no_other():
@@ -203,6 +209,29 @@ def test_a_node_is_marked_by_the_code_its_held_result_was_made_under_and_so_is_e
     assert marked({}, keys={"track": "left", "count": "left"}) == set()                 # held under keys the chain has left
 
 
+def test_a_walk_told_the_code_on_disk_is_served_no_result_of_other_code_and_its_own_takes_that_ones_place():
+    above = {"video": [], "blobs": ["video"], "track": ["blobs"], "count": ["track"]}
+    now = {"blobs": "b", "track": "t2", "count": "c"}
+    old, new = {"blobs": "b", "track": "t"}, {"blobs": "b", "track": "t2"}
+    result = lambda key, code: {"signal": np.zeros(4), "key": key, "code": code}
+    walked = (("blobs", "kb", np.arange(4), 0),)
+    runs = held.Runs(1 << 20, lambda nid, r: 0)
+    plain = held.Chain({"track": "kt", "count": "kc"}, frozenset({"track", "count"}))
+    assert runs.hold(0, 4, {"track": result("kt", old), "count": result("kc", {**old, "count": "c"})}, plain, walked=walked)
+    made, left = held.made_now(now, now, above)
+    assert left == set() and made["count"] == now and made["track"] == new and made["video"] == {}
+    told = plain._replace(made=made)
+    assert sorted(runs.part(0, 4, plain, (0, 4))) == ["count", "track"] and runs.over(0, 4, plain, (0, 4)) is not None
+    assert runs.part(0, 4, told, (0, 4)) == {} and runs.over(0, 4, told, (0, 4)) is None      # track is of other code, and count was made of it
+    assert runs.walked_rows("blobs", "kb", (0, 0), 0, 4, (0, 4), made=made["blobs"])[0].all()   # blobs' rows are of the code on disk
+    assert not runs.walked_rows("blobs", "kb", (0, 0), 0, 4, (0, 4), made={"blobs": "b2"})[0].any()
+    made, left = held.made_now(now, {**now, "track": "t"}, above)                              # this process runs track as it was: a walk now would be of other code too
+    assert left == {"track", "count"} and sorted(runs.part(0, 4, plain._replace(made=made), (0, 4))) == ["count", "track"]
+    again = {"track": result("kt", new), "count": result("kc", {**new, "count": "c"})}
+    assert runs.hold(0, 4, again, plain, walked=walked) and len(runs) == 1                      # held though a run of the same keys covers it, which goes
+    assert runs.over(0, 4, told, (0, 4)) is not None and not runs.hold(0, 4, again, plain, walked=walked)
+
+
 def test_a_gate_inside_a_cut_in_time_is_answered_by_the_windows_walk_of_that_cut_alone():
     from sieve_player.heldwalks import Shown, window_gate_result
     root = cut.Record("f")
@@ -217,7 +246,7 @@ def test_a_gate_inside_a_cut_in_time_is_answered_by_the_windows_walk_of_that_cut
 
 
 @pytest.mark.parametrize("cuts_with", ("period", "padded"))
-def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
+def test_a_save_and_a_bare_walk_leave_the_checkpoint_every_run_it_had_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
     import cv2
     from PySide6.QtWidgets import QApplication
 
@@ -280,7 +309,7 @@ def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_g
     win._toggle_clip()
     turned()
     assert sorted(r.cut for r in win.runs if r.cut) == cuts and len(win.runs) == 7 and len(win.window_runs) == 1
-    assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 1, 7)     # a run left out while it served nothing is written once it serves again
+    assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 7, 7)     # a run under a key its node has left is written still: the setting moved back is served after a reopen
 
     def refused(part, path):
         raise PermissionError(13, "Access is denied")
@@ -296,3 +325,16 @@ def test_a_save_leaves_the_checkpoint_the_runs_that_serve_the_document_and_let_g
     left = win.graph.snapshot().entries["period"]         # cut by no run that is gone: by the window's walk where the tool cuts by a part, and else not at all
     assert (left.cuts and all(c.provisional for c in left.cuts)) if cuts_with == "period" else (left.cuts == () and "waits" in left.standing)
     win.close()
+    if cuts_with == "period":       # bare finds its tools by their folder, and `padded` is of none
+        import sys
+
+        from sieve_player import bare
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        counts = []
+        for method in ("mean", "max"):
+            saved = D.load(path, [gray, reduce, period])
+            saved.node("below").params["method"] = method
+            D.save(saved, path)
+            assert bare.main(path) == 0
+            counts.append(len(held.File(held.path_for(path)).load()))
+        assert counts == [7, 13]        # the second walk's runs beside the first's, the gate's run of both written once

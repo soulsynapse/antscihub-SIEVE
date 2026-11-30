@@ -24,6 +24,8 @@ from .stream import Emitter
 from .wire import ROWS, is_table, nbytes, own_bytes
 
 NEAR = 8    # rows about the row a walk under way is at that the stores let go of last of all: what a tool reading beside its row reads
+IN_A_SLAB = (16 << 10, 9 << 17)     # the bytes of an array the memo holds in a slab: from the first the C runtime keeps a freed block as a hole every later malloc of a larger one passes over, and from the second it places each block apart
+SLAB = 8 << 20                      # the most a slab is, and a sixteenth of the memo's limit under that; a memo whose slab would be a block the C runtime places among the others has none
 
 
 def inband(v, band):
@@ -102,8 +104,8 @@ def _same(v, a):
 def to_hold(v, handed, pinned):
     """What the memo holds for a run's result `v`, `handed` being [(array, Ref)] of the stores'
     arrays the run read: the Ref where `v` is one of them, whole, and is not to be pinned; a copy
-    where it is one to be pinned, shares memory with one, or is part of a larger array; else `v`.
-    An array is handed back read-only."""
+    where it is one to be pinned, shares memory with one, or is part of a larger array; else `v`,
+    which the memo copies where it holds it in a slab. An array is handed back read-only."""
     if not isinstance(v, np.ndarray):
         return v
     ref = next((r for a, r in handed if _same(v, a)), None)
@@ -119,6 +121,14 @@ def to_hold(v, handed, pinned):
     return v
 
 
+class _Slab:
+    """One array the memo's views lie in, end to end: `at` is where the next begins, `live` the
+    bytes of the views the memo still holds, `keys` theirs and `dead` the bytes of those it let go."""
+
+    def __init__(self, size):
+        self.buf, self.size, self.at, self.live, self.dead, self.keys = np.empty(size, np.uint8), size, 0, 0, 0, set()
+
+
 class Memo:
     """LRU bounded by bytes, each entry's as it was put with. Image-shaped entries (ndim >= 2) are
     evicted before small ones. An entry put with an owner is pinned: never evicted, counted toward
@@ -128,7 +138,16 @@ class Memo:
     With `order` set it keeps some image-shaped entries back: `order()` is asked once the memo is
     past its limit, under the memo's lock, for a function of a key, None for an entry that goes as
     any does and a rank for one kept back, and they go as decoder.letting_go says, those kept back
-    only when no other is left and then until CLEAR of the limit is clear."""
+    only when no other is left and then until CLEAR of the limit is clear.
+
+    An image-shaped array of IN_A_SLAB bytes and no more than an eighth of a slab, not pinned and
+    of no object, is held as a read-only copy lying in a slab of the memo's own, so that what a run
+    frees between two arrays the memo keeps leaves the process heap no hole. A slab goes when the
+    memo holds no view into it. Where the views let go lie in slabs that stay, past `slack()`
+    bytes of them, the views left in the emptiest slab are copied on into a slab kept for such and
+    it goes, so the slabs it holds, `slab_bytes()`, stay within the limit, a quarter of it and four
+    slabs whatever order the entries leave in; one it let go lies in memory while a caller keeps a
+    view into it. Entries leaving in the order they came copy nothing."""
 
     def __init__(self, limit_bytes):
         self.limit = limit_bytes
@@ -139,6 +158,76 @@ class Memo:
         self._lock = threading.Lock()
         self.hits = self.misses = self.evictions = 0
         self.on_evict = None
+        self._slabs, self._slab_of = [], {}     # the slabs views are held in; key -> its slab
+        self._open = [None, None]               # the slab an entry put is written into, and the one a view copied on is: apart, or what stays would lie among what goes again
+        self._dead = 0                          # the bytes of views let go that lie in slabs still held
+
+    def _slab_size(self):
+        size = min(SLAB, self.limit // 16)
+        return size if size >= IN_A_SLAB[1] else 0
+
+    def slack(self):
+        """The bytes of views let go that the slabs may hold before one is emptied."""
+        return max(2 * self._slab_size(), self.limit // 16)
+
+    def _fits_a_slab(self, v):
+        size = self._slab_size()
+        return IN_A_SLAB[0] <= v.nbytes < min(IN_A_SLAB[1], size // 8 + 1) and not v.dtype.hasobject
+
+    def slab_bytes(self):
+        """What the memo's slabs take of memory, each whole."""
+        with self._lock:
+            return sum(s.size for s in self._slabs)
+
+    def in_a_slab(self, v):
+        """Whether `v` is a view the memo holds into one of its slabs."""
+        with self._lock:
+            return any(np.may_share_memory(v, s.buf) for s in self._slabs)
+
+    def _into_a_slab(self, k, v, on=False):
+        """A read-only copy of `v` as `k`'s in the open slab, the one for views copied on where `on`,
+        a new one where it does not fit."""
+        s = self._open[on]
+        if s is None or s.at + v.nbytes > s.size:
+            self._open[on] = None
+            if s is not None and not s.keys:
+                self._slabs.remove(s)
+                self._dead -= s.dead
+            s = self._open[on] = _Slab(max(self._slab_size(), -(-v.nbytes // 64) * 64))     # a limit lowered since v was put may leave no slab its size
+            self._slabs.append(s)
+        view = np.frombuffer(s.buf, v.dtype, v.size, s.at).reshape(v.shape)
+        np.copyto(view, v)
+        view.setflags(write=False)
+        s.at += -(-v.nbytes // 64) * 64
+        s.live += v.nbytes
+        s.keys.add(k)
+        self._slab_of[k] = s
+        return view
+
+    def _out_of_its_slab(self, k, v):
+        s = self._slab_of.pop(k, None)
+        if s is None:
+            return
+        s.live -= v.nbytes
+        s.dead += v.nbytes
+        self._dead += v.nbytes
+        s.keys.discard(k)
+        if not s.keys and s not in self._open:
+            self._slabs.remove(s)
+            self._dead -= s.dead
+
+    def _empty_slabs(self):
+        """While the slabs hold more than slack() bytes of views let go, the views left in the one
+        holding least of those that let any go, the open ones apart, are copied on and it goes; not
+        one whose views fill seven eighths of it, which would free less than the copy takes."""
+        while self._dead > self.slack():
+            s = min((s for s in self._slabs if s.dead and s not in self._open), key=lambda s: s.live, default=None)
+            if s is None or s.live * 8 > s.size * 7:
+                return
+            for k in list(s.keys):
+                v = self._big[k]
+                self._out_of_its_slab(k, v)
+                self._big[k] = self._into_a_slab(k, v, on=True)
 
     def get(self, k, count=True):
         """The entry under `k`, or None; a hit or a miss is counted unless `count` is False, for a
@@ -171,7 +260,10 @@ class Memo:
             self._small.clear()
             self._pinned.clear()
             self._sizes.clear()
-            self.bytes = 0
+            self._slabs.clear()
+            self._slab_of.clear()
+            self._open = [None, None]
+            self.bytes = self._dead = 0
 
     def unpin(self, keep):
         gone = []
@@ -195,6 +287,9 @@ class Memo:
             if owner is not None:
                 self._pinned[k] = (owner, v)
             elif isinstance(v, np.ndarray) and v.ndim >= 2:
+                size = own_bytes(v) if size is None else size
+                if self._fits_a_slab(v):
+                    v = self._into_a_slab(k, v)
                 self._big[k] = v
             else:
                 self._small[k] = v
@@ -203,6 +298,7 @@ class Memo:
             if self.bytes > self.limit and self.order is not None:
                 for ok in letting_go(self._big, self.order(), lambda: self.bytes > self.limit,
                                      lambda: self.bytes > self.limit - self.limit // CLEAR):
+                    self._out_of_its_slab(ok, self._big[ok])
                     del self._big[ok]
                     n = self._sizes.pop(ok)
                     self.bytes -= n
@@ -212,11 +308,14 @@ class Memo:
                 src = self._big or self._small
                 if not src:
                     break
-                ok, _ = src.popitem(last=False)
+                ok, was = src.popitem(last=False)
+                self._out_of_its_slab(ok, was)
                 n = self._sizes.pop(ok)
                 self.bytes -= n
                 self.evictions += 1
                 gone.append((ok, n))
+            if gone:
+                self._empty_slabs()
         if self.on_evict is not None:
             for ok, n in gone:
                 self.on_evict(ok, n)
@@ -449,7 +548,8 @@ class Graph:
         video node's param sets. A count lowered since is the caller's to sync again for."""
         output = video_output(self.doc)
         self.decoder.output = output        # a change empties its cache; a read in flight under the old plan is cancelled
-        self._base = base_key(self.decoder.footage_print, output)
+        claimed = getattr(self.decoder, "claimed", None)     # a stand-in for a decoder may claim nothing
+        self._base = base_key(self.decoder.footage_print, output, None if claimed is None or self.decoder.count >= claimed else self.decoder.count)
         self._failing = {}
         p = plan(self.doc, self.tools, self._base, self.cut_file, self.cut_result, footage=self.decoder.footage_print, count=self.decoder.count, cuts_made=self._cuts_made,
                  held_as_of=self.held_as_of and self.held_as_of())

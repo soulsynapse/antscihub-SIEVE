@@ -3,7 +3,7 @@ player to ask: O1, an edited player holds what a fresh one of the edited documen
 one more cut in time costs does not grow with how many there are, a clip walk's, a window moved's
 and a param edited's; O8, a
 bare walk and a clip walk hold the same; O9, nothing walked for the window is held, written to
-the checkpoint or to the store, and a clip walk holds the same whatever the window walked first;
+the results or to the store, and a clip walk holds the same whatever the window walked first;
 O10, the window shows a line of every series node the document has over its rows, a clip walk
 made or not, best effort where a period runs on past the window and no clip walk was made, and
 under a cutter that does not say CUT_BY_A_PART no line below it before a clip walk, its node saying it waits; O11, a full run made and the document
@@ -25,7 +25,7 @@ steps a cut at the larger count pass GROWS times those at the smaller; and a win
 larger count held is not to take GROWS times the steps of one with the smaller, the steps of one
 with none held printed beside them. The monitor's modules are
 left out: the clock turns them, and what they cost a cut is not seen here. O8 to O11 are asked of
-clips of CHECKED cuts; the bare walk is bare.main's, in this process, of a job and of a document saved. No checkpoint is written but
+clips of CHECKED cuts; the bare walk is bare.main's, in this process, of a job and of a document saved. No results are written but
 O11's and O14's, each asked of a document of its own, gray, threshold, detect and size with
 detect's runs counted, and of the cutter's document with gray's counted. O14 changes what the registry says of detect's code, as imported and as on disk,
 and edits no file.
@@ -48,6 +48,7 @@ import json
 import os
 import pickle
 import pstats
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -218,7 +219,7 @@ def bare_document_and_clip():
 def two_writers():
     """O15: a player and a bare walk of one document, each walking while the other holds runs, leave on disk every run of both."""
     def filed(path):
-        return {(nid, r.get("key"), run.cut, run.start) for run in held.File(held.path_for(path)).load() for nid, r in run.results.items()}
+        return {(nid, r.get("key"), run.cut, run.start) for run in held.Folder(held.path_for(path)).load() for nid, r in run.results.items()}
     held.File.write = WRITE
     try:
         win = opened("two-writers")
@@ -260,7 +261,7 @@ def stored():
 
 def window_first():
     """O9: a window walked at three places and the document saved holds nothing, writes no run to
-    the checkpoint and no file to the store, a clip walk then holds what a clip walk alone holds,
+    the results and no file to the store, a clip walk then holds what a clip walk alone holds,
     and with it walked there and an edit below the period, what a clip walk of the edited document holds."""
     had = stored()
     held.File.write = WRITE
@@ -274,8 +275,8 @@ def window_first():
     finally:
         held.File.write = lambda self, *a: []
     said = [f"{len(list(win.runs))} runs held of a window's walks alone"] * bool(list(win.runs))
-    written = held.File(held.path_for(win.doc.path)).load()
-    said += [f"the checkpoint holds {len(written)} runs of a window's walks alone"] * bool(written)
+    written = held.Folder(held.path_for(win.doc.path)).load()
+    said += [f"the results hold {len(written)} runs of a window's walks alone"] * bool(written)
     said += [f"the store holds {f} of a window's walks alone" for f in sorted(stored() - had)]
     win._toggle_clip()
     settled(win)
@@ -363,11 +364,13 @@ def tables_home(name):
 
 
 def copied(home, name):
-    """The document, clip and checkpoint of `home` copied to a folder `name` of nothing else."""
+    """The document, clip and results of `home` copied to a folder `name` of nothing else."""
     away = Path(SCRATCH) / name
     away.mkdir()
-    for f in ("doc.json", "v.avi", Path(held.path_for("doc.json")).name):
+    for f in ("doc.json", "v.avi"):
         (away / f).write_bytes((home / f).read_bytes())
+    results = Path(held.path_for("doc.json")).name
+    shutil.copytree(home / results, away / results)
     return away
 
 
@@ -380,7 +383,7 @@ def player(folder):
 
 
 def saved_full_run(name):
-    """A folder `name` whose document had a clip walk and was saved, its checkpoint written, and
+    """A folder `name` whose document had a clip walk and was saved, its results written, and
     what its player held; the caller sets held.File.write to WRITE first."""
     home = tables_home(name)
     first = player(home)
@@ -394,7 +397,7 @@ def saved_full_run(name):
 def served_unwalked(want, folder, tool=None):
     """A player of the document in `folder`, opened and turned with `tool`, detect with none,
     counted, and what of `want` it does not serve, or the rows the tool ran at for a walk: at any
-    but the playhead's, which the display draws and no checkpoint holds."""
+    but the playhead's, which the display draws and no results hold."""
     tool = tool or DETECT
     ran, run = [], tool.run
     tool.run = lambda frames, row, params: (ran.append(row), run(frames, row, params))[1]
@@ -411,7 +414,7 @@ def served_unwalked(want, folder, tool=None):
 
 def saved_cut_run(name):
     """A folder `name` of the cutter's own document, a clip walk made and the document saved with
-    its checkpoint, and what its player held; the caller sets held.File.write to WRITE first."""
+    its results, and what its player held; the caller sets held.File.write to WRITE first."""
     first = opened(name)
     first._toggle_clip()
     settled(first)
@@ -419,8 +422,8 @@ def saved_cut_run(name):
     return Path(SCRATCH) / name, holds(first)
 
 
-def checkpoint_travels():
-    """O11: a full run made and the document saved, the document and its checkpoint copied
+def results_travel():
+    """O11: a full run made and the document saved, the document and its results copied
     elsewhere and opened: every run the first player held is served without walking, of a document
     of tables and of the cutter's own."""
     held.File.write = WRITE
@@ -642,7 +645,7 @@ if LARGE:
               f"a param edited {'grew' if once_grew else 'did not grow'} at once and its steps a cut {'grew' if after_grew else 'did not grow'} until walked again")
     if prof:
         pstats.Stats(prof, stream=sys.stdout).strip_dirs().print_callers(os.environ["MINIATURE_WHY"])
-for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", checkpoint_travels),
+for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", results_travel),
                       ("O14", other_code), ("O15", two_writers), ("raises", a_cutter_raises)):
     try:
         said = check()

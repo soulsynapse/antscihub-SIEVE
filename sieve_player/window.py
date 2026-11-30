@@ -80,12 +80,16 @@ DOCUMENT_SUFFIX = "json"
 DOCUMENT_FILTER = f"SIEVE document (*.{DOCUMENT_SUFFIX});;All (*)"
 
 
-def _save_held(file, runs, failed):
-    """held.File.write on the writer's thread, where a failure can only be said on stderr;
-    `failed` is set when the file did not land."""
+def _save_held(file, runs, failed, came):
+    """held.Folder.write on the writer's thread, where a failure can only be said on stderr;
+    `failed` is set when a file did not land, and `came` called with the runs another process
+    had filed, where there are any."""
     try:
-        for start, rows, *_ in file.write(runs):
+        more, refused = file.write(runs)
+        for start, rows, *_ in refused:
             print(f"SIEVE {time.strftime('%H:%M:%S')}: the run of {rows} rows from {start} does not pickle and is not in {file.path}", file=sys.stderr)
+        if more:
+            came(more)
     except Exception as e:
         failed.set()
         print(f"SIEVE {time.strftime('%H:%M:%S')}: could not write {file.path}: {type(e).__name__}: {e}", file=sys.stderr)
@@ -465,6 +469,7 @@ class Column(QWidget):
 
 class PlayerWindow(QMainWindow):
     framesCounted = Signal(str, int)    # a video's frame times are read: its path and their rows, never fewer than its stream's frames
+    resultsCame = Signal(object, str)   # runs another process filed in the document's results, read on the writer's thread, and the folder they are of
 
     def __init__(self, source, title="SIEVE", tools=(), log=None, noted=None):
         """`source` is a list of tools, which become the document, or the path of a saved document.
@@ -511,9 +516,12 @@ class PlayerWindow(QMainWindow):
         self._clip_ended = False                  # the clip walk told of its last row and its results have not yet come
         self._clip_rests = False                  # the clip walk last told of every row of its range done: the clip's last, or the one it was stopped at
         self._given = False                       # the window walk was given held results for some of the chain and steps the rest
-        self._unwritten = False                   # a run was held since the checkpoint was written
-        self._file = None                         # the held.File the runs were read from or last written to; the writer's thread's while that lives
-        self._writer = None                       # the thread writing the checkpoint, or the last that did
+        self._unwritten = False                   # a run was held since the results were written, or their folder changed under another process
+        self._file = None                         # the held.Folder the runs were read from or last written to; the writer's thread's while that lives
+        self._writer = None                       # the thread writing the results, or the last that did
+        self._results_watch = QFileSystemWatcher(self)    # the results' folder: another process's write there is read at the next write
+        self._results_watch.directoryChanged.connect(self._results_changed)
+        self.resultsCame.connect(self._runs_came)
         self._write_failed = threading.Event()    # the last writer's file did not land: the next write carries its runs
         self._taken = {}      # (node id, path input) -> (the file last handed to its loader, its mtime)
         self._watch = QFileSystemWatcher(self)
@@ -1186,8 +1194,9 @@ class PlayerWindow(QMainWindow):
         self.timeline.setEnabled(True)
         self.worker.start()
         self.sync()
-        self._file = held.File(held.path_for(self.doc.path)) if self.doc.path else None
+        self._file = held.Folder(held.path_for(self.doc.path)) if self.doc.path else None
         self._take_runs(self._file.load() if self._file is not None else [])
+        self._watch_results()
         self._recut()
         selected, window = recent.view_of(recent.views_beside(self.noted), self.doc.path) if self.noted and self.doc.path else (None, None)
         s, n = window or (0, min(self.count, round(10 * self.fps)))
@@ -1229,6 +1238,7 @@ class PlayerWindow(QMainWindow):
         self._write_held(wait=True)
         self._take_runs([])
         self._unwritten, self._file = False, None
+        self._watch_results()
         self._write_failed.clear()
         self._spared = self._given = self._of_clip = False
         self.worker.stop()
@@ -1547,7 +1557,7 @@ class PlayerWindow(QMainWindow):
         self._write_failed.clear()
         if self._file is not None and os.path.exists(self._file.path):
             try:
-                self._file.write([])
+                self._file.clear()
             except OSError as e:
                 self._unwritten = True
                 self._hold.start()
@@ -1800,7 +1810,7 @@ class PlayerWindow(QMainWindow):
         return {nid: r for nid, r in has.items() if len(r["signal"]) == rows}, rows
 
     def _write_held(self, wait=False):
-        """A clip walk's results that stand are held as a run, and the runs held since the checkpoint
+        """A clip walk's results that stand are held as a run, and the runs held since the results
         was written go into it when the document has been saved, every run held, on a thread of their own, which
         pickles only the runs the file has not had; `wait` returns once the file has landed. A
         write that did not land is made again with the next, the one at the video's close included."""
@@ -1821,11 +1831,41 @@ class PlayerWindow(QMainWindow):
         if path and self._unwritten:
             self._unwritten = False
             if self._file is None or self._file.path != path:
-                self._file = held.File(path)       # the document saved under another name: nothing there is known to be this one's
-            self._writer = threading.Thread(target=_save_held, args=(self._file, list(self.runs), self._write_failed), name="held")
+                self._file = held.Folder(path)     # the document saved under another name: nothing there is known to be this one's
+            came = lambda runs, of=path: self.resultsCame.emit(runs, of)
+            self._writer = threading.Thread(target=_save_held, args=(self._file, list(self.runs), self._write_failed, came), name="held")
             self._writer.start()
             if wait:
                 self._writer.join()
+            self._watch_results()
+
+    def _watch_results(self):
+        """The results' folder is watched while there is one, and no other."""
+        want = [self._file.path] if self._file is not None and os.path.isdir(self._file.path) else []
+        had = self._results_watch.directories()
+        if had != want:
+            if had:
+                self._results_watch.removePaths(had)
+            if want:
+                self._results_watch.addPaths(want)
+
+    def _results_changed(self, path):
+        """A file came, went or was written in the results' folder, by this player or another
+        process: the next write reads what another filed, and writes nothing where none did."""
+        if self._file is not None and path == self._file.path and self.graph is not None:
+            self._unwritten = True
+            self._hold.start()
+
+    def _runs_came(self, runs, of):
+        """Runs another process filed in the folder `of` are held beside the player's, taken as the
+        file had them and weighed against no budget until the next run is held; the cuts are
+        made again where one of them cuts a node."""
+        if self._file is None or self._file.path != of or self.graph is None:
+            return
+        self.runs.take([*self.runs, *runs])
+        self._of_cuts = (None, None, {})
+        self._show_held()
+        self._recut()
 
     def _hold_run(self, start, rows, results, chain=None, cut=None, of_clip=False, walked=None):
         """Holds `results` as a run where held.Runs.hold does, under `chain`, the window's with none,

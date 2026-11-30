@@ -1,7 +1,7 @@
 """What a later session reads back of the held file and what it refuses, that a write's cost is
 the runs the file has not had, which run a range is served from and which goes at the limit, and
 which nodes are said stale by the code their held results were made under, what a replace refused
-leaves of the file, and what a player's save leaves in the checkpoint and its Let Go leaves held,
+leaves of the file, and what a player's save leaves in the results and its Let Go leaves held,
 under `period` and under a tool that cuts by no part of a result."""
 import os
 import pickle
@@ -246,7 +246,7 @@ def test_a_gate_inside_a_cut_in_time_is_answered_by_the_windows_walk_of_that_cut
 
 
 @pytest.mark.parametrize("cuts_with", ("period", "padded"))
-def test_a_save_and_a_bare_walk_leave_the_checkpoint_every_run_it_had_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
+def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
     import cv2
     from PySide6.QtWidgets import QApplication
 
@@ -303,7 +303,7 @@ def test_a_save_and_a_bare_walk_leave_the_checkpoint_every_run_it_had_and_let_go
         win.doc.node("below").params["method"] = method
         win._params_changed("below")
         assert win.save_document()
-        return len(held.File(held.path_for(path)).load())
+        return len(held.Folder(held.path_for(path)).load())
 
     turned()
     win._toggle_clip()
@@ -318,9 +318,9 @@ def test_a_save_and_a_bare_walk_leave_the_checkpoint_every_run_it_had_and_let_go
         patched.setattr(replacing, "WAITS", ())
         patched.setattr(os, "replace", refused)
         win.let_go()
-    assert not len(win.runs) and not len(win.window_runs) and len(held.File(held.path_for(path)).load()) == 7
+    assert not len(win.runs) and not len(win.window_runs) and len(held.Folder(held.path_for(path)).load()) == 7
     win._write_held(wait=True)                              # the write of no runs that was refused is made again with the next
-    assert held.File(held.path_for(path)).load() == []
+    assert held.Folder(held.path_for(path)).load() == []
     turned()
     left = win.graph.snapshot().entries["period"]         # cut by no run that is gone: by the window's walk where the tool cuts by a part, and else not at all
     assert (left.cuts and all(c.provisional for c in left.cuts)) if cuts_with == "period" else (left.cuts == () and "waits" in left.standing)
@@ -336,5 +336,5 @@ def test_a_save_and_a_bare_walk_leave_the_checkpoint_every_run_it_had_and_let_go
             saved.node("below").params["method"] = method
             D.save(saved, path)
             assert bare.main(path) == 0
-            counts.append(len(held.File(held.path_for(path)).load()))
+            counts.append(len(held.Folder(held.path_for(path)).load()))
         assert counts == [7, 13]        # the second walk's runs beside the first's, the gate's run of both written once

@@ -19,8 +19,7 @@ from .plan import base_key, plan
 class Each(NamedTuple):
     """One of a configured set: the video's path, None for a document of none, and
     ((node, param, value), ...) for each param a tool is configured for several values of.
-    `cannot` is why the document is not walked under the video, where a file a node's path
-    input is to be loaded from was not."""
+    `cannot` is why the document is not walked under the video, "" where it is."""
     video: str | None
     chosen: tuple = ()
     cannot: str = ""
@@ -74,17 +73,14 @@ def stated(doc, tools, filed=None):
 
 
 def videos(doc, tools):
-    """Every video the document is of: each path its video's selector matches, or its one video."""
+    """Every video the document is of: each path its video's selector matches, or its one video.
+    Raises what the selector's `matches` does."""
     sel = doc.selector()
     tool = None if sel is None else tools.get(sel.tool)
     matches = registry.matches_of(tool)
     if matches is None:
         return [doc.video_path()]
-    try:
-        found = matches(doc.folder(), registry.computed(tool, sel.params))
-    except Exception:       # a tool's rule is user code: one that raises matches nothing
-        return []
-    return [os.path.normpath(p) for p in found]
+    return [os.path.normpath(p) for p in matches(doc.folder(), registry.computed(tool, sel.params))]
 
 
 def of_video(doc, tools, video):
@@ -100,22 +96,27 @@ def of_video(doc, tools, video):
 def the_set(doc, tools):
     """The configured set, an Each a video and a value of each param a tool says several of
     under that video, in the videos' order and then the values'. A tool that says none of a
-    param leaves it as it is, and a video the document is not walked under is one Each saying why."""
+    param leaves it as it is, and a video the document is not walked under is one Each saying why:
+    a file not loaded, or what a tool's `configured` raised, so no video is walked under the one
+    value the document has where its tool could not say them all. Where the selector's `matches`
+    raised, the set is the document's own video as one Each saying so."""
+    try:
+        found = videos(doc, tools)
+    except Exception as e:      # a tool's rule is user code
+        return [Each(doc.video_path(), (), f"{doc.selector().id} matches raised {type(e).__name__}: {e}")]
     out = []
-    for video in videos(doc, tools):
+    for video in found:
         d, cannot = of_video(doc, tools, video)
-        if cannot:
-            out.append(Each(video, (), cannot))
-            continue
         several = []
-        for n in d.nodes:
+        for n in () if cannot else d.nodes:
             said = registry.configured_of(tools.get(n.tool))
             try:
                 values = {} if said is None else said(registry.computed(tools[n.tool], n.params))
-            except Exception:
-                values = {}
+            except Exception as e:
+                cannot = f"{n.id} configured raised {type(e).__name__}: {e}"
+                break
             several += [[(n.id, param, v) for v in vs] for param, vs in values.items() if vs]
-        out += [Each(video, chosen) for chosen in itertools.product(*several)]
+        out += [Each(video, (), cannot)] if cannot else [Each(video, chosen) for chosen in itertools.product(*several)]
     return out
 
 

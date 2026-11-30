@@ -22,11 +22,17 @@ import numpy as np
 from .cut import read, reading
 from .replacing import replace_retried
 
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
+    import fcntl
+
 DIR = ".results"
 EXT = ".results"
 UNFILED = "unfiled"     # the file of a run that says no home
 LOCK_WAIT = 0.02        # seconds between tries at a file's lock
-LOCK_STALE = 30.0       # a lock older than this was left by a process that died, and is taken
+LOCK_DENIED = 50        # tries at a lock's file that may be refused before the refusal is raised: Windows refuses one while a file of its name is being removed
 VERSION = 12
 SAMPLE = 256    # the most rows per_row pickles
 COPY = 1 << 20  # the most bytes of a kept record in memory as the file is made again
@@ -41,8 +47,10 @@ def path_for(document):
 def home(record):
     """Which file of a document's folder a run walked of the cut.Record `record` is of: a digest of
     the footage, the pixels the cut keeps of it and the file that serves them, and of no row, so
-    every cut in time of one region is of one home and a region drawn or cut otherwise is of another."""
-    said = (record.footage, record.extent.rect, record.file and record.file[1])
+    every cut in time of one region is of one home and a region drawn or cut otherwise is of another.
+    A rect is of one home whatever kind of integer says it."""
+    rect = record.extent.rect
+    said = (record.footage, rect and tuple(int(v) for v in rect), record.file and record.file[1])
     return hashlib.sha1(repr(said).encode()).hexdigest()[:16]
 
 
@@ -178,29 +186,61 @@ def _run(body):
 
 @contextmanager
 def _locked(path):
-    """Holds the lock of the file at `path`, a file beside it that one process at a time makes,
-    for the body: waited for while another holds it, and taken from one that has held it past
-    LOCK_STALE. OSError where it cannot be made."""
-    lock = f"{path}.lock"
+    """Holds the lock of the file at `path` for the body, by `_try_lock` on a file beside it:
+    waited for while another holds it, however long, and never taken from one. OSError where the
+    lock's file cannot be made."""
+    lock, denied = f"{path}.lock", 0
     while True:
         try:
-            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            fd = _try_lock(lock)
+        except PermissionError:
+            denied += 1
+            if denied > LOCK_DENIED:
+                raise
+            fd = None
+        if fd is not None:
             break
-        except FileExistsError:
-            try:
-                if time.time() - os.stat(lock).st_mtime > LOCK_STALE:
-                    os.remove(lock)
-                    continue
-            except OSError:
-                continue        # let go meanwhile
-            time.sleep(LOCK_WAIT)
+        time.sleep(LOCK_WAIT)
     try:
         yield
     finally:
+        _unlock(lock, fd)
+
+
+def _try_lock(lock):
+    """The descriptor of the file at `lock`, made where there is none, with the system's lock on
+    it, or None while another descriptor has that, this process's or another's. The system lets
+    the lock go as its descriptor closes, so one a process died holding is held by no one. OSError
+    where the file cannot be made or the system refuses to lock it."""
+    fd = os.open(lock, os.O_CREAT | os.O_RDWR)
+    try:
+        if msvcrt is not None:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.fstat(fd).st_ino == os.stat(lock).st_ino:     # else its last holder removed the file locked here, and another may lock the one now at the path
+            return fd
+    except (BlockingIOError, PermissionError, FileNotFoundError):
+        pass
+    except BaseException:
+        os.close(fd)
+        raise
+    os.close(fd)
+    return None
+
+
+def _unlock(lock, fd):
+    """Lets go of what `_try_lock` returned as `fd`, and removes the file where no other waits on it."""
+    def remove():
         try:
             os.remove(lock)
         except OSError:
             pass
+    if msvcrt is None:
+        remove()        # while held: removed after, it could be the file another has since locked
+    os.close(fd)
+    if msvcrt is not None:
+        remove()        # Windows removes no file a descriptor is open on, so a waiter's is left to it
 
 
 class File:

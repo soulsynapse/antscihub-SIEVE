@@ -523,6 +523,7 @@ class PlayerWindow(QMainWindow):
         self._set_list = None                     # the dialog listing the configured set, once asked for
         self._all_row = None                      # the row of the list that process is walking
         self._all, self._all_of, self._all_last = None, "", ""     # the process walking the whole set, which of it that process last said it walks, and what it last said was refused or failed
+        self._all_told = {}                       # one of the set, named as _all_of names it, to why the last walk of all did not walk it
         self.decoder = self.graph = self.stream = self.worker = None
         self.ledger = self.lateness = self.machine = None     # the open video's stream kept over time, and the GUI thread's and the machine's samplers into it
         self.pace = None                          # the open video's walks as the header's figure reads them
@@ -695,7 +696,7 @@ class PlayerWindow(QMainWindow):
         names, if any, is opened."""
         self._unload()
         self.doc = doc
-        self._shown, self._own, self._own_video = None, {}, None
+        self._shown, self._own, self._own_video, self._all_told = None, {}, None, {}
         self._taken, self._driven = {}, {}     # the loaders' memory is the document's: its files are read anew
         doc.resolve(self.tools)
         self.canvas.set_document(doc)
@@ -944,9 +945,8 @@ class PlayerWindow(QMainWindow):
         env.insert("PYTHONPATH", os.pathsep.join(filter(None, [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), env.value("PYTHONPATH")])))
         p.setProcessEnvironment(env)
         p.readyReadStandardOutput.connect(self._walk_all_said)
-        p.finished.connect(lambda code, _: self._all is p and (self._walk_all_said(), self._end_walk_all(
-            "all of it is held" if code == 0 else f"ended with {code}: {self._all_last or 'no word of why'}")))
-        self._all, self._all_of, self._all_last = p, "", ""
+        p.finished.connect(lambda code, _: self._walk_all_ended(p, code))
+        self._all, self._all_of, self._all_last, self._all_told = p, "", "", {}
         self._show_walk_all("starting", "Stop")
         p.start(sys.executable, ["-X", "utf8", "-m", "sieve_player.bare", self.doc.path, *roots])
 
@@ -969,6 +969,8 @@ class PlayerWindow(QMainWindow):
             of = said.get("walking") or said.get("skipped")
             if of is not None:
                 self._all_of = " ".join([os.path.basename(str(of.get("video"))), *(str(v) for k, v in of.items() if k != "video")])
+                if "skipped" in said:
+                    self._all_told[self._all_of] = str(said.get("why"))
                 self._show_walk_all(f"{self._all_of}: " + ("not walked" if "skipped" in said else "walking"))
                 if self._set_list is not None:
                     self._fill_the_set()
@@ -985,7 +987,26 @@ class PlayerWindow(QMainWindow):
                 self._show_walk_all(f"{self._all_of}: a period, {said['period']} of {said['of']}")
                 self._bar_walking(said["period"], said["of"])
             elif "refused" in said or "failed" in said:
-                self._all_last = str(said.get("refused") or said["failed"][-1])
+                self._all_last = self._all_told[self._all_of] = str(said.get("refused") or said["failed"][-1])
+                if self._set_list is not None:
+                    self._fill_the_set()
+
+    def _walk_all_ended(self, p, code):
+        """The process `p` walking the set ended with `code`: its last lines are read, and where
+        it ended saying nothing of why, a process that died, the one of the set it was at is told
+        the last line it left on stderr."""
+        if self._all is not p:
+            return
+        self._walk_all_said()
+        left = bytes(p.readAllStandardError()).decode("utf-8", "replace").strip().splitlines()
+        status = "all of it is held"
+        if code and not (code == 1 and left and left[-1].startswith("bare: ")):     # bare.say's own last word, of one it went on from
+            why = f"its process ended with {code}: {left[-1] if left else 'no word of why'}"
+            self._all_told[self._all_of] = why
+            status = f"{self._all_of or 'the walk'}: {why}"
+        elif code:
+            status = f"{len(self._all_told)} of the set not walked, each row saying why" if self._all_of else f"not walked: {self._all_last}"
+        self._end_walk_all(status)
 
     def _bar_walking(self, done, of):
         """The bar of the row being walked shows `done` of `of`: of the frames of a file being
@@ -1015,11 +1036,12 @@ class PlayerWindow(QMainWindow):
         """(the Stated list, the row shown, the texts of each row) as the dialog lists them."""
         stated, shown = self.the_set_stated()
         folder = self.doc.folder()
+        told = [self._all_told.get(" ".join([os.path.basename(str(s.each.video)), *(str(v) for *_, v in s.each.chosen)])) for s in stated]
         rows = [(("\u25b8 " if i == shown else "") + (document.as_written(s.each.video, folder) if s.each.video else "no video"),
                  ", ".join(f"{nid} {value}" if param == "choice" else f"{nid} {param}: {value}" for nid, param, value in s.each.chosen),
                  "" if s.cannot else "none" if not s.held else "all" if s.held == s.of else f"{s.held} of {s.of}",
                  "",
-                 f"cannot: {s.cannot}" if s.cannot else s.note or ("nothing to walk" if s.held == s.of else "can run"))
+                 f"cannot: {s.cannot}" if s.cannot else f"not walked: {told[i]}" if told[i] else s.note or ("nothing to walk" if s.held == s.of else "can run"))
                 for i, s in enumerate(stated)]
         return stated, shown, rows
 
@@ -1041,7 +1063,7 @@ class PlayerWindow(QMainWindow):
             if i == shown:
                 item.setText(1, f"{texts[1] or 'as the document has it'}  \u00b7  shown")
             item.setForeground(2, theme.GATE if texts[2] == "all" else theme.qgray(theme.INK_2 if texts[2] == "none" else theme.INK))
-            item.setForeground(4, theme.LEVEL if s.cannot else theme.qgray(theme.INK_2))
+            item.setForeground(4, theme.LEVEL if texts[4].startswith(("cannot: ", "not walked: ")) else theme.qgray(theme.INK_2))
             d.tree.addTopLevelItem(item)
             cell = QWidget(d.tree)
             bar = QProgressBar(cell)
@@ -2032,7 +2054,7 @@ class PlayerWindow(QMainWindow):
         elif self._cutting is not None:
             return
         elif not after_cut and (jobs := self._cut_files_to_write()):
-            self._cutting = (threading.Thread(target=_write_cut_files, args=(jobs, self.cutFilesTold.emit, self.cutFilesEnded.emit), name="cut"), self.graph)
+            self._cutting = (threading.Thread(target=_write_cut_files, args=(jobs, self.cutFilesTold.emit, self.cutFilesEnded.emit), name="cut", daemon=True), self.graph)      # a daemon: a player closed while it cuts ends, and tools/_cutfile.py stops the ffmpeg it left
             self.header.note.setText("clip: cutting the files it is to serve")
             self._cutting[0].start()
             return

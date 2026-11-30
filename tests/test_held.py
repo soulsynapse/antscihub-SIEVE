@@ -118,7 +118,15 @@ def test_two_writers_of_a_documents_results_add_and_take_out_by_name_and_neither
     assert left() == [("east", 0, "edited"), ("east", 0, "k"), ("east", 20, "k"), ("west", 0, "k")]
     assert told(one.news()) == [("east", 0), ("west", 0)]   # the edited one, and a home it had not read
     one.clear()
-    assert left() == [] and not os.path.exists(os.path.join(path, f"east{held.EXT}.lock")) and other.news() == []
+    lock = os.path.join(path, f"east{held.EXT}.lock")
+    assert left() == [] and not os.path.exists(lock) and other.news() == []
+    mine = held._try_lock(lock)
+    os.utime(lock, (0, 0))
+    assert mine is not None and held._try_lock(lock) is None        # a writer still writing keeps its lock however long ago it took it
+    held._unlock(lock, mine)
+    assert not os.path.exists(lock)
+    rect = lambda said: SimpleNamespace(footage="print", extent=cut.Extent(None, said), file=None)
+    assert held.home(rect((0, 10, 0, 10))) == held.home(rect(tuple(np.array([0, 10, 0, 10]))))     # one region, one file, whatever said its rect
 
 
 def test_a_run_is_reached_by_a_key_and_cut_the_document_has_that_no_later_run_holds_over_its_rows_and_the_oldest_unreached_go_for_a_size():
@@ -136,7 +144,7 @@ def test_a_run_is_reached_by_a_key_and_cut_the_document_has_that_no_later_run_ho
     assert [k.when for k in configured.over(kept, 0)] == [1.0, 4.0]
 
 
-def test_the_configured_set_is_each_video_under_every_region_of_the_file_its_own_name_finds_and_one_with_no_file_says_why(tmp_path):
+def test_the_configured_set_is_each_video_under_every_region_of_the_file_its_own_name_finds_and_one_it_is_not_walked_under_says_why(tmp_path, monkeypatch):
     import json
 
     from sieve_player import document as D
@@ -164,6 +172,15 @@ def test_the_configured_set_is_each_video_under_every_region_of_the_file_its_own
     assert "shapes matched nothing" in the_set[3].cannot and doc.node("region").params["shapes"] == []
     under = configured.under(doc, tools, the_set[1])
     assert under.node("region").params["choice"] == "right" and len(under.node("region").params["shapes"]) == 2
+
+    def raising(*said):
+        raise ValueError("no rule")
+    with monkeypatch.context() as patched:
+        patched.setattr(region, "configured", raising)      # the regions are not known: no video is walked under the document's one
+        assert [(os.path.basename(e.video), e.chosen, "configured raised ValueError: no rule" in e.cannot) for e in configured.the_set(doc, tools)][:2] == [
+            ("a.avi", (), True), ("b.avi", (), True)]
+    monkeypatch.setattr(file, "matches", raising)
+    assert [(e.chosen, e.cannot) for e in configured.the_set(doc, tools)] == [((), "videos matches raised ValueError: no rule")]
 
 
 def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge_has_a_colour_for_no_other():

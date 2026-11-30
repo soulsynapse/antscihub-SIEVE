@@ -51,7 +51,7 @@ def main(path, *roots):
     file was left, 1 where the walk was refused or failed, a file at `path` that does not read
     among them, and a document one of whose set was not walked. Stdout is one JSON object a
     line: of a document of several, `{"walking": {"video", "<node> <param>": value}}` before each
-    and `{"skipped": the same, "why"}` for one a node's file was not loaded for;
+    and `{"skipped": the same, "why"}` for one configured.the_set says it cannot be walked under;
     `{"cutting": [node, done, total]}` while a file a node is to serve is written, `{"done",
     "total", "rate"}`, `{"count"}` where the stream ended short, `{"clip": "held"}` for a clip
     not walked, `{"period", "of"}` with `"held": true` for one not walked, then `{"refused":
@@ -93,12 +93,13 @@ def main(path, *roots):
         if each.cannot:
             say(skipped=of, why=each.cannot)
             worst = 1
-        elif not each.video or not os.path.isfile(each.video):
+            continue
+        if len(the_set) > 1:
+            say(walking=of)
+        if not each.video or not os.path.isfile(each.video):
             say(refused=f"the document's video is not a file: {each.video}")
             worst = 1
         else:
-            if len(the_set) > 1:
-                say(walking=of)
             code = _walk(configured.under(doc, tools, each), tools, each.video, folder, None)
             worst, walked = worst | code, walked + (not code)
     if walked:
@@ -108,10 +109,14 @@ def main(path, *roots):
 
 def _walk(doc, tools, video, folder, out):
     """Walks `doc` of `video` as `main` says: of a job into the file `out`, of a document into
-    the held.Folder `folder`. Returns 0, or 1 having said why it was refused or failed."""
+    the held.Folder `folder`. Returns 0, or 1 having said why it was refused or failed, whatever
+    raised: the rest of a set is the caller's to walk."""
     opened = []
     try:
         return _walked(doc, tools, video, folder, out, opened)
+    except Exception as e:      # a file no decoder opens, a tool's rule
+        say(failed=[0, getattr(e, "sieve_node", ""), f"{type(e).__name__}: {e}"])
+        return 1
     finally:
         for o in opened:
             o.close()
@@ -128,7 +133,7 @@ def _walked(doc, tools, video, folder, out, opened):
     def size_of(nid, result):
         e = g.entry(nid)
         return wire.result_bytes(None if e is None else e.produces, result)
-    runs = held.Runs(1 << 62, size_of)    # every run stays: the file is written of them all
+    runs = held.Runs(1 << 62, size_of)    # every run stays: a cut walked later is cut by one and served by another
     filed = []                            # the runs this walk has added to the results
 
     def hold(*args, **more):
@@ -283,4 +288,7 @@ def _walked(doc, tools, video, folder, out, opened):
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit("usage: python -m sieve_player.bare <job or document> [tools folder ...]")
+    from .machine import children_end_with_this_process
+
+    children_end_with_this_process()    # a walk stopped by its player leaves no ffmpeg writing a file it began
     sys.exit(main(*sys.argv[1:]))

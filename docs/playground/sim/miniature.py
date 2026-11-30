@@ -18,6 +18,7 @@ O19, a bare walk that dies part way and is run again walks only what the first l
 walk begun while another is part way walks what that one has not, and neither what the other finished;
 O21, a bare walk of a document of a folder of videos walks every region of each video's own region file;
 O22, a player lists that set with what is held of each, and showing one of it is no edit to the document;
+O25, a bare walk of a study says the video no decoder opens, or what a tool's configured raised, and walks the rest;
 and, of a cutting tool whose cut_extents raises, that its node says what was raised and nothing
 below it is fed.
 
@@ -515,6 +516,35 @@ def a_tool_wired_in_below():
             + [f"{len(lacking)} of the runs held after lack the result held before or the new node's"] * bool(lacking))
 
 
+def a_video_unopened_and_a_rule_that_raises():
+    """O25: a bare walk of a study says the video no decoder opens and walks the rest, and one of a tool whose configured raises says so of each video and walks none of them under one region for all."""
+    path, ruled, lines, say = a_study("unopened"), a_study("ruled"), [], bare.say
+    (Path(path).parent / "a.avi").write_bytes(b"no container")
+    region = {e.name: e.module for e in TOOLS}["region"]
+    was = region.configured
+
+    def raising(params):
+        raise ValueError("no rule")
+    bare.say = lambda **line: lines.append(line)
+    try:
+        try:
+            code, walked = bare_counted(path)
+        except Exception as e:
+            code, walked = f"raised {type(e).__name__}", []
+        of_a = [line for line in lines if "failed" in line and "a.avi" in json.dumps(line)]
+        del lines[:]
+        region.configured = raising
+        again, more = bare_counted(ruled)
+    finally:
+        bare.say, region.configured = say, was
+    told = [line for line in lines if "skipped" in line and "no rule" in line.get("why", "")]
+    return ([f"the walk of a study whose first video no decoder opens ended with {code}, not 1"] * (code != 1)
+            + [f"it walked {len(walked)} runs where one region of one video was left to walk"] * (len(walked) != 1)
+            + ["the video no decoder opens was not said with why"] * (not of_a)
+            + [f"the walk under a configured that raises ended with {again} and walked {len(more)} runs"] * (again != 1 or bool(more))
+            + [f"{len(told)} videos were said with what configured raised, not the two it was asked of"] * (len(told) != 2))
+
+
 def the_set_listed_and_shown():
     """O22: a player lists every video and region of the study with what is held of each and why one cannot be walked, and showing another of them serves it without a walk and leaves the document and its file as they were."""
     path = a_study("listed")
@@ -947,7 +977,7 @@ if LARGE:
 for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", results_travel),
                       ("O14", other_code), ("O15", two_writers), ("O16", past_its_bytes), ("O17", tuned_under_a_size), ("O18", moved_by_accident),
                       ("O19", killed_and_run_again), ("O20", started_twice), ("O21", every_video_and_region), ("O22", the_set_listed_and_shown),
-                      ("O23", a_region_added), ("O24", a_tool_wired_in_below),
+                      ("O23", a_region_added), ("O24", a_tool_wired_in_below), ("O25", a_video_unopened_and_a_rule_that_raises),
                       ("raises", a_cutter_raises)):
     try:
         said = check()

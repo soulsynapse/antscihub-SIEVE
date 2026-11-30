@@ -2,7 +2,8 @@
 against the whole, and the hard page faults, read through psutil and, for what psutil does not give
 on Windows, the system's performance counters. `Machine.read()` is one sample in plain values and
 `Watch` hands one a period to a sink that takes it as `Ledger.sample` does. `full_speed` has Windows
-leave this process's threads off its efficiency cores. Nothing of the player is imported.
+leave this process's threads off its efficiency cores, and `children_end_with_this_process` end
+what it started with it. Nothing of the player is imported.
 """
 import os
 import sys
@@ -47,6 +48,22 @@ if sys.platform == "win32":
     class _Throttling(ctypes.Structure):
         _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
 
+    class _BasicLimits(ctypes.Structure):       # JOBOBJECT_BASIC_LIMIT_INFORMATION
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64), ("LimitFlags", wintypes.DWORD),
+                    ("MinimumWorkingSetSize", ctypes.c_size_t), ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD), ("SchedulingClass", wintypes.DWORD)]
+
+    class _ExtendedLimits(ctypes.Structure):    # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [("Basic", _BasicLimits), ("Io", ctypes.c_uint64 * 6), ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                    ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    _k32.CreateJobObjectW.restype = _H
+    _k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    _k32.SetInformationJobObject.argtypes = [_H, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    _k32.AssignProcessToJobObject.argtypes = [_H, _H]
+    _EXTENDED_LIMITS, _KILL_ON_JOB_CLOSE = 9, 0x2000    # JobObjectExtendedLimitInformation, and JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    _job = None     # the job this process and its children are of, its one handle this process's: the system closes it as the process ends
+
 
 def full_speed():
     """Says of this process that Windows is never to throttle its execution speed, which it
@@ -56,6 +73,24 @@ def full_speed():
         return False
     state = _Throttling(1, _EXECUTION_SPEED, 0)
     return bool(_k32.SetProcessInformation(_k32.GetCurrentProcess(), _POWER_THROTTLING, ctypes.byref(state), ctypes.sizeof(state)))
+
+
+def children_end_with_this_process():
+    """Has Windows end every process this one starts from here on when this one ends, however it
+    ends, one killed among them; whether it took. Elsewhere than Windows nothing is done and it is False."""
+    global _job
+    if sys.platform != "win32":
+        return False
+    if _job is None:
+        job = _k32.CreateJobObjectW(None, None)
+        limits = _ExtendedLimits()
+        limits.Basic.LimitFlags = _KILL_ON_JOB_CLOSE
+        if job and _k32.SetInformationJobObject(job, _EXTENDED_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits)) \
+                and _k32.AssignProcessToJobObject(job, _k32.GetCurrentProcess()):
+            _job = job
+        elif job:
+            _k32.CloseHandle(job)
+    return _job is not None
 
 
 def thread_cpu(ident, native):

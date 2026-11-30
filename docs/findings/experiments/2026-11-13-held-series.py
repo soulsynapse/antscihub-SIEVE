@@ -1,4 +1,4 @@
-"""The Checks of docs/spec/held-results.md, offscreen: a copy of video-tests/purb-168-178.json in a
+"""The Checks of docs/spec/held-results.md, offscreen: a copy of video-tests/purb-168-178.sieve in a
 temporary folder, its window moved about and its clip walked in one PlayerWindow, and both read back
 in a second.
 
@@ -15,7 +15,7 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, ROOT)
-DOC = os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 PATIENCE = 40.0     # s any one wait may take
 A, B, ROWS = 100, 300, 120
 

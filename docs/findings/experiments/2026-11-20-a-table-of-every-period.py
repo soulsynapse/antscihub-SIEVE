@@ -35,7 +35,7 @@ from sieve_player.window import PlayerWindow  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 from tools import _csvfile  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 
 
 TURNS = 1_000_000

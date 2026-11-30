@@ -7,7 +7,7 @@ goes in `docs/spec/monitor.md` ask for. Experiment:
 Five windows, each over rows nothing held, at 0, 20, 40, 60 and 80% of the clip, each projected to the
 clip by `catalogue.cold`: every node the plan reaches at its ms a row under the walk's own demand, its folds
 and seeks left out, a static node at nothing, and the walk's unprobed ms a row. Then the clip walked cold on
-a fresh graph and read off its record. `video-tests/purb-settings.json` as it stood that evening, 38100
+a fresh graph and read off its record. `video-tests/purb-settings.sieve` as it stood that evening, 38100
 rows, windows of 600, the chain emitting every 30; and the simulations' graph, 64 rows, windows of 12.
 
 The first run was made while Kendrick ran a bake and a walk in a player on the same machine; the second,

@@ -1,7 +1,7 @@
 # Morphology between threshold and blobs on the purb document: opening cuts an ant at its waist, closing mends nothing the tracks lack
 
 2026-11-02, on v5-blob-detection over a2a6afc9 with the working tree that added tools/morphology.py,
-by docs/findings/experiments/2026-11-02-morphology.py on video-tests/purb-settings.json, rows 2000 to
+by docs/findings/experiments/2026-11-02-morphology.py on video-tests/purb-settings.sieve, rows 2000 to
 2599 of video-tests/00000.MTS, the same ten seconds as docs/findings/2026-11-01-track-diagnostics.md,
 luma at 0.5 (960×540), threshold 72 inverted, blobs 90 to 6731 px with split on and core 65, track at
 its defaults. Loose means a record or an id outside the cluster box that finding drew, (330, 160) to

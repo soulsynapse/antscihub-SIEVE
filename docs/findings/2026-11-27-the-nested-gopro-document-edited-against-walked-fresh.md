@@ -1,7 +1,7 @@
 # The nested GoPro document, edited, against the same document walked fresh
 
 `experiments/2026-11-27-the-nested-gopro-document-edited-against-walked-fresh.py` opens a copy of
-`video-tests/GoPro clip single nested.json`, 11308 rows of `square-1.mp4`, a `period` cut by
+`video-tests/GoPro clip single nested.sieve`, 11308 rows of `square-1.mp4`, a `period` cut by
 `smooth` and a second `period` inside it cut by `smooth_in`, with no window shown and the
 worker's turns taken on the script's thread. It walks the clip, sets `smooth_below`'s reach to 4,
 sets `smooth_in`'s band to 12 and up, and compares what is held under the keys the nodes then

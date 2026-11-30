@@ -4,7 +4,7 @@ and headings and the rows' spacing read on a document's settings.
     .venv\Scripts\python -X utf8 docs\findings\experiments\2026-11-02-kinematics-and-spacing.py [document] [start] [rows] [picture.png]
 
 Reads the video, threshold, blobs and track params from the document (default
-video-tests/purb-settings.json), decodes the rows once, detects and links as the GUI would, then
+video-tests/purb-settings.sieve), decodes the rows once, detects and links as the GUI would, then
 runs kinematics over the tracks at each span and spacing over the blobs. Loose is outside the
 cluster box the diagnostics finding drew; records inside it are the split's pieces of the pile.
 The heading is set against the moment axis on the moving records, and with a picture path given,
@@ -25,7 +25,7 @@ sys.path.insert(0, ROOT)
 from sieve_player import Decoder  # noqa: E402
 from tools import blobs, kinematics, spacing, track  # noqa: E402
 
-DOC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 START = int(sys.argv[2]) if len(sys.argv) > 2 else 2000
 ROWS = int(sys.argv[3]) if len(sys.argv) > 3 else 600
 PICTURE = sys.argv[4] if len(sys.argv) > 4 else None

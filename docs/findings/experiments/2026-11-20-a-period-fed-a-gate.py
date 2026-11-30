@@ -5,7 +5,7 @@ by row; and the `period`'s standing while no walk of `count` is held.
 
     .venv\\Scripts\\python -X utf8 docs\\findings\\experiments\\2026-11-20-a-period-fed-a-gate.py 2>NUL
 
-The document is video-tests/purb-168-178.json with a `period` added under the video. The band is
+The document is video-tests/purb-168-178.sieve with a `period` added under the video. The band is
 this script's and not Kendrick's: a median makes periods of a count that chatters, which is what
 the check wants and no more.
 """
@@ -25,7 +25,7 @@ from sieve_player.graph import Graph, Series, gated  # noqa: E402
 from sieve_player.plan import plan  # noqa: E402
 from sieve_player.registry import computed, defaults, discover  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 
 
 def runs_kept(gate):

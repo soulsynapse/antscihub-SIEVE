@@ -6,7 +6,7 @@ chain after a crop to a drawn region, against the same window uncropped, read of
 
     .venv\\Scripts\\python -X utf8 docs\\findings\\experiments\\2026-11-09-crop-cold-walk.py [shape|none] [geometry] [document] [rows]
 
-Loads the document (default video-tests/purb-168-178.json) and, unless `none`, splices video ->
+Loads the document (default video-tests/purb-168-178.sieve) and, unless `none`, splices video ->
 region(geometry) -> blobs-to-mask -> crop.roi and video -> crop -> rescale, the region narrowed to
 `shape` (default dish, from video-tests/00000_168-178.nest.geometry.json); the geometry lands on the
 region's params as the window's loader would. Runs the player's own Graph, Worker and Monitor
@@ -39,7 +39,7 @@ from sieve_player.worker import Worker  # noqa: E402
 
 SHAPE = sys.argv[1] if len(sys.argv) > 1 else "dish"
 GEOMETRY = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "video-tests", "00000_168-178.nest.geometry.json")
-DOC = sys.argv[3] if len(sys.argv) > 3 else os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = sys.argv[3] if len(sys.argv) > 3 else os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 ROWS = int(sys.argv[4]) if len(sys.argv) > 4 else None
 
 

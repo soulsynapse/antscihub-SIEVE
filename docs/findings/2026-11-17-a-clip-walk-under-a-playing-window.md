@@ -1,7 +1,7 @@
 # A clip walk under a playing window
 
 2026-11-17, on `v5-what-a-node-declares`. Kendrick saw the monitor's ms a row climb steadily for
-most tools over a clip walk of `B-20250101-021609-1735722969014-7.json`: 3840x2160 footage, video,
+most tools over a clip walk of `B-20250101-021609-1735722969014-7.sieve`: 3840x2160 footage, video,
 region, hsv, inrange, detect, then size, track, travel and two smooths, region shown, a window of
 250 rows, the memo and the decoder's cache at 4 GB each.
 `docs/findings/experiments/2026-11-17-a-clip-walk-under-a-playing-window.py <document> <seconds> <rows a bucket>`

@@ -6,7 +6,7 @@ window once the chain's prefix steps, read off the monitor.
 
     .venv\\Scripts\\python -X utf8 docs\\findings\\experiments\\2026-11-08-stepped-chain.py [document] [rows]
 
-Loads the document (default video-tests/purb-168-178.json) and runs the player's own Graph, Worker
+Loads the document (default video-tests/purb-168-178.sieve) and runs the player's own Graph, Worker
 and Monitor offscreen over a window of `rows`, the player's 10 s unless given: a cold walk and a
 rewalk at the default cadence, rewalks at shorter cadences, then tracks-filter and resolve spliced
 under track and a cold walk and a rewalk with them. Per phase it prints the monitor's summary and a
@@ -31,7 +31,7 @@ from sieve_player.graph import Graph  # noqa: E402
 from sieve_player.registry import discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 ROWS = int(sys.argv[2]) if len(sys.argv) > 2 else None
 EVENTS = []
 

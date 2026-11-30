@@ -76,7 +76,7 @@ class Lateness(QTimer):
             self.sample("late", max(0.0, (now - self._due) * 1000), now)
         self._due = now + self.interval() / 1000
 
-DOCUMENT_SUFFIX = "json"
+DOCUMENT_SUFFIX = "sieve"
 DOCUMENT_FILTER = f"SIEVE document (*.{DOCUMENT_SUFFIX});;All (*)"
 
 

@@ -1,5 +1,5 @@
 """Experiment behind docs/findings/2026-11-14-what-saying-what-a-thread-is-in-costs.md: the window walk of
-video-tests/purb-settings.json, its bake live, cold on a fresh Graph and Decoder each time, with a Ledger, its
+video-tests/purb-settings.sieve, its bake live, cold on a fresh Graph and Decoder each time, with a Ledger, its
 Log and the machine's sampler attached as the player attaches them, under the probe as it stood at ce86e5a3
 and under the tree's, which keeps each thread's open spans where the sampler reads them once a second.
 
@@ -32,7 +32,7 @@ from sieve_player.machine import Watch  # noqa: E402
 from sieve_player.registry import discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 WALKS = int(sys.argv[1]) if len(sys.argv) > 1 else 10
 ROWS = int(sys.argv[2]) if len(sys.argv) > 2 else 600
 WAS = "ce86e5a3"

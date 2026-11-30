@@ -3,7 +3,7 @@
 2026-11-13, on v5-held over 20d1998c with the held-results work in the working tree, on an i9-14900KF,
 by `docs/findings/experiments/2026-11-13-a-served-window-jumped-about.py`, offscreen. Kendrick had a
 bare walk running on the machine throughout, so each figure is against its neighbour of the same run
-and none is the machine's best. The document is a copy of `video-tests/test.json`,
+and none is the machine's best. The document is a copy of `video-tests/test.sieve`,
 `rep3_intermittent_crop.MP4` at 462 by 456 and 59.94 fps, 30579 rows, video shown, coarsegrain, motion,
 reduce and smooth; its held file is Kendrick's own of that afternoon, one run over the whole clip,
 restamped under the tool files as they stood. With that run held every window is served, and with no

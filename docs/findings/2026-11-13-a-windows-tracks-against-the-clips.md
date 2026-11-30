@@ -5,7 +5,7 @@
 document's `merge_ratio` of 0 and then 1.5 and 3. The Fork of Which results are the same result in
 `docs/spec/held-results.md` as it stood at a7ceace5, since rewritten without it, asks how far a window walk's result is from the clip walk's at the same rows.
 
-`video-tests/purb-168-178.json`, 590 rows at 59.94 fps, 18.8 records a row and 22 at most, `track` at
+`video-tests/purb-168-178.sieve`, 590 rows at 59.94 fps, 18.8 records a row and 22 at most, `track` at
 `lost_rows` 30 and `min_rows` 3. The blobs tables are computed once; `track` is stepped from row 0 and
 again from each of 22 window starts, every 25 rows, with `travel` (count, moving 1) and `kinematics`
 (span 1) stepped over each. The worker is not run: a range's walk is the tool stepped from state None at

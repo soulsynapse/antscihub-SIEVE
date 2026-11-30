@@ -25,7 +25,7 @@ CLIP_ROWS = 38100   # 00000.MTS's rows, as the held-runs finding read them
 if __name__ == "__main__":
     decmod.QUIET = True
     tools = {e.name: e.module for e in discover(os.path.join(ROOT, "tools")) if e.ok}
-    doc = D.load(os.path.join(ROOT, "video-tests", "purb-168-178.json"), tools)
+    doc = D.load(os.path.join(ROOT, "video-tests", "purb-168-178.sieve"), tools)
     g = Graph(doc, Decoder(doc.video), tools)
     n = g.count
     t = time.perf_counter()

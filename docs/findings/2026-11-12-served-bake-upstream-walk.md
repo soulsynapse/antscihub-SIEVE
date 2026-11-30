@@ -3,7 +3,7 @@
 2026-11-12, on v5 at cce7cb8e, read off `sieve_player/dev/monitor.py` and the raw event stream, driving the
 player's own Graph and Worker offscreen through
 `docs/findings/experiments/2026-11-12-served-bake-upstream-walk.py`. The document is
-`video-tests/purb-settings.json` on `00000.MTS`, 1920×1080 at 59.94 fps, 38100 rows: video → crop (roi from
+`video-tests/purb-settings.sieve` on `00000.MTS`, 1920×1080 at 59.94 fps, 38100 rows: video → crop (roi from
 region → blobs-to-mask) → rescale 1.0 → bake → threshold → blobs, with track, count, size and travel as the
 chain. The bake is the one in the store under c926119b06011804, gray 274×203, standard quality, the whole
 clip. Window 600 rows, the player's default limits, four runs of each fresh-graph phase and three of the

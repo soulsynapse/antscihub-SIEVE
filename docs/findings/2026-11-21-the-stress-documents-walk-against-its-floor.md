@@ -2,7 +2,7 @@
 
 2026-11-21, on v5-period at `0a719e96`. The measurement is
 `docs/findings/experiments/2026-11-21-the-stress-documents-walk-against-its-floor.py`, one run of
-42 s on a machine not left alone, over `video-tests/GoPro-stress-test-periods.json` as Kendrick
+42 s on a machine not left alone, over `video-tests/GoPro-stress-test-periods.sieve` as Kendrick
 saved it at 13:36 and the crop of `square-6` the store holds for it, 260 by 260, 11308 rows at
 23.98 fps. Timings moved by a third between runs of the same script; the ratios held. Nothing of
 the player was changed.

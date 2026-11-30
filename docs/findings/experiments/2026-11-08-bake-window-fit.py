@@ -6,7 +6,7 @@ rescale live, then baked, read off the monitor.
 
     .venv\\Scripts\\python -X utf8 docs\\findings\\experiments\\2026-11-08-bake-window-fit.py [document] [cache GB] [memo GB] [rows]
 
-Loads the document (default video-tests/purb-168-178.json, whose format-1 scale becomes a rescale
+Loads the document (default video-tests/purb-168-178.sieve, whose format-1 scale becomes a rescale
 node), splices a bake node after rescale, and runs the player's own Graph, Worker and Monitor
 offscreen over a window of `rows`, the player's 10 s unless given: a cold walk and a rewalk live, the bake, then a cold walk
 and a rewalk serving the file. Per phase it prints the monitor's summary, the read kinds, the plate
@@ -33,7 +33,7 @@ from sieve_player.graph import Graph  # noqa: E402
 from sieve_player.registry import discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 CACHE = int(float(sys.argv[2]) * 2**30) if len(sys.argv) > 2 else 4 << 30
 MEMO = int(float(sys.argv[3]) * 2**30) if len(sys.argv) > 3 else 4 << 30
 ROWS = int(sys.argv[4]) if len(sys.argv) > 4 else None

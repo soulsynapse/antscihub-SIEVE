@@ -3,7 +3,7 @@
 2026-11-08, on v5 at 5b96276e, the merge of the bake branch, read off `sieve_player/dev/monitor.py`
 driving the player's own Graph and Worker offscreen through
 `docs/findings/experiments/2026-11-08-bake-window-fit.py`. Two documents. The crossings document,
-`video-tests/purb-168-178.json` on `00000_168-178.mp4`, 1920×1080 at 59.94 fps, 590 rows, whose
+`video-tests/purb-168-178.sieve` on `00000_168-178.mp4`, 1920×1080 at 59.94 fps, 590 rows, whose
 format-1 scale loads as a rescale node: video → rescale 0.5 → threshold → blobs, with track, size,
 count and travel as the series chain; the window is the whole clip, which is also the player's 10 s
 default. And a 5.3K GoPro clip, `GX010047c2_02_17_26.MP4`, 5312×2988 at 23.976 fps, under video →

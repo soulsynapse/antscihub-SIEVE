@@ -1,4 +1,4 @@
-"""Experiment behind docs/findings/2026-11-12-served-bake-upstream-walk.md: video-tests/purb-settings.json over
+"""Experiment behind docs/findings/2026-11-12-served-bake-upstream-walk.md: video-tests/purb-settings.sieve over
 one window, its bake node live and then serving its file, read off the ledger and off the raw event stream.
 
     .venv\Scripts\python -X utf8 docs\findings\experiments\2026-11-12-served-bake-upstream-walk.py [rows] 2>NUL
@@ -33,7 +33,7 @@ from sieve_player.ledger import Ledger  # noqa: E402
 from sieve_player.registry import discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 EVENTS = []
 
 

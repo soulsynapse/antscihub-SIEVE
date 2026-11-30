@@ -32,31 +32,31 @@ again.
 
 ## The keys
 
-`--plan`, `video-tests/GoPro clip single v5.json`
+`--plan`, `video-tests/GoPro clip single v5.sieve`
 
 | node | key before | key now |
 | --- | --- | --- |
 | csv | a52c9e12de05d6c6 | 263befcc5170f5bb |
 
-`--plan`, `video-tests/GoPro clip single.json`
+`--plan`, `video-tests/GoPro clip single.sieve`
 
 | node | key before | key now |
 | --- | --- | --- |
 | csv | a52c9e12de05d6c6 | 263befcc5170f5bb |
 
-`--plan`, `video-tests/GoPro clip.json`
+`--plan`, `video-tests/GoPro clip.sieve`
 
 | node | key before | key now |
 | --- | --- | --- |
 | csv | f0c85eeba2da7fb3 | 6be9227346ddcccc |
 
-`--plan`, `video-tests/bg-subtract-compare.json`
+`--plan`, `video-tests/bg-subtract-compare.sieve`
 
 | node | key before | key now |
 | --- | --- | --- |
 | blobs | 3e541d8a3446da0b | f5160d91330e7753 |
 
-`--plan`, `video-tests/purb-168-178.json`
+`--plan`, `video-tests/purb-168-178.sieve`
 
 | node | key before | key now |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ again.
 | size | 0f5432e9bb6ec977 | fb2d5148352f58ab |
 | count | 140890e131bfcc4b | 2f7228e693aef143 |
 
-`--plan`, `video-tests/purb-settings.json`
+`--plan`, `video-tests/purb-settings.sieve`
 
 | node | key before | key now |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ again.
 | travel | d1da4009c59056f9 | 0c64c0e10b0f3755 |
 | smooth | 45de03c0ff5a3388 | 6e0fc8609fd469b4 |
 
-`--plan`, `video-tests/Thermal hysteresis 4 days/Thermal-hysteresis-oct-2026__ant3b01__2026-10-25_02-56-36_60fps.json`
+`--plan`, `video-tests/Thermal hysteresis 4 days/Thermal-hysteresis-oct-2026__ant3b01__2026-10-25_02-56-36_60fps.sieve`
 
 | node | key before | key now |
 | --- | --- | --- |
@@ -85,13 +85,13 @@ again.
 | smooth | 7d771ecd00df3e76 | 08f3da860f3cd567 |
 | csv | 7189199cef17e53a | df7bdfb581d4968b |
 
-in the player, `video-tests/GoPro clip.json`
+in the player, `video-tests/GoPro clip.sieve`
 
 | node | key before | key now |
 | --- | --- | --- |
 | csv | 1da89084db37879e | 97c0b5c0ce1a23ee |
 
-in the player, `video-tests/purb-settings.json`
+in the player, `video-tests/purb-settings.sieve`
 
 | node | key before | key now |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ in the player, `video-tests/purb-settings.json`
 | travel | 86bcc2c0fbb9eb12 | 0ab486a9340f107c |
 | smooth | c736b69c6adb5636 | 4c83fd5d4e3162d2 |
 
-in the player, `video-tests/Thermal hysteresis 4 days/Thermal-hysteresis-oct-2026__ant3b01__2026-10-25_02-56-36_60fps.json`
+in the player, `video-tests/Thermal hysteresis 4 days/Thermal-hysteresis-oct-2026__ant3b01__2026-10-25_02-56-36_60fps.sieve`
 
 | node | key before | key now |
 | --- | --- | --- |

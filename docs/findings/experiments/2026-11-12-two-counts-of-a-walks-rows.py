@@ -2,7 +2,7 @@
 offscreen: for every window walk that reached its last row, the rows that ran, that a store held and
 that read a bake as the Worker's `walked` signal counts them, which is what the player's control draws,
 beside the ledger's for the walked node, or for the head where nothing is walked. Over the simulations
-and the healthy walks, then over video-tests/purb-settings.json with its bake live and as the document
+and the healthy walks, then over video-tests/purb-settings.sieve with its bake live and as the document
 has it: a cold walk, the same again, one begun half a window on, and one scrubbed while it walks.
 
     .venv\\Scripts\\python -X utf8 docs\\findings\\experiments\\2026-11-12-two-counts-of-a-walks-rows.py 2>NUL
@@ -30,7 +30,7 @@ from sieve_player.ledger import Ledger  # noqa: E402
 from sieve_player.registry import discover  # noqa: E402
 from sieve_player.worker import Worker  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-settings.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-settings.sieve")
 ROWS = 300
 differing = 0
 

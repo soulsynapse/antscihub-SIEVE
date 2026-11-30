@@ -2,7 +2,7 @@
 
 2026-11-02, on v5-blob-detection over 4d3ddce1 with the working tree that gave kinematics its span,
 by docs/findings/experiments/2026-11-02-kinematics-and-spacing.py on
-video-tests/purb-settings.json, rows 2000 to 2599 of video-tests/00000.MTS, the rows and settings
+video-tests/purb-settings.sieve, rows 2000 to 2599 of video-tests/00000.MTS, the rows and settings
 of docs/findings/2026-11-01-track-diagnostics.md, luma at 0.5 (960×540). Loose means outside the
 cluster box that finding drew, (330, 160) to (520, 300); the records inside it are the split's
 pieces of the pile.

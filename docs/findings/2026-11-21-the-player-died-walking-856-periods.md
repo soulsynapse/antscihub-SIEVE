@@ -1,7 +1,7 @@
 # The player died walking 856 periods
 
 2026-11-21, on v5-period at `aa3f7d12`. Kendrick opened
-`video-tests/GoPro-stress-test-periods-in-period-analysis.json` and the player died. What it left
+`video-tests/GoPro-stress-test-periods-in-period-analysis.sieve` and the player died. What it left
 is `stderr.prev.log` under the app folder, read once before a later launch could replace it. The
 measurement is `docs/findings/experiments/2026-11-21-what-a-period-lanes-telling-costs.py`.
 Nothing of the player was changed.
@@ -66,7 +66,7 @@ made again.
 
 ## What was done, on v5-playground-one-store
 
-The same evening `video-tests/GoPro-stress-test-periods.json`, 850 cuts under `motion`, `reduce`
+The same evening `video-tests/GoPro-stress-test-periods.sieve`, 850 cuts under `motion`, `reduce`
 and `smooth`, hung the player again: the watchdog's dump, which no longer kills, has the worker in
 the same `_Legs.emit` and the GUI thread in the unsaved-changes box of a window being closed. The
 measurement is `docs/findings/experiments/2026-11-21-the-gui-thread-while-the-clip-lane-walks-periods.py`,

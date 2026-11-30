@@ -5,8 +5,8 @@ machine. Run as
 `python -X utf8 docs/findings/experiments/2026-11-28-the-clip-walked-as-bare-drives-it-under-a-ledger.py <document> <seconds>`,
 and the second walks as
 `python -X utf8 docs/findings/experiments/2026-11-28-a-walk-beside-the-arrays-an-earlier-walk-left.py <document>`.
-The documents are `video-tests/GoPro clip single v5.json`, light rows, and
-`video-tests/GoPro-stress-test-periods.json`, heavy ones, each over a 260 by 260 crop of 11308
+The documents are `video-tests/GoPro clip single v5.sieve`, light rows, and
+`video-tests/GoPro-stress-test-periods.sieve`, heavy ones, each over a 260 by 260 crop of 11308
 rows; only the clip's own range is walked and no period. A way is one process and, unless it says
 more, one run.
 

@@ -299,7 +299,7 @@ is run with `pytest -m simulation`.
 - [x] With no entry at all, the ledger's recent history, the plan and the document can be written to
   one file that replays into a ledger, so a slowdown of no known class is handed over as it happened.
   Check: a ledger test saves, replays the file, and reads the same buckets and walks back.
-- [x] `video-tests/purb-settings.json`, its bake served on a fresh graph, surfaces work nothing reads,
+- [x] `video-tests/purb-settings.sieve`, its bake served on a fresh graph, surfaces work nothing reads,
   naming crop and rescale, at a cost that agrees with the finding's table; the same document live
   surfaces nothing.
   Check: the finding's experiment, extended to attach a ledger and print the log; it is run by hand, the

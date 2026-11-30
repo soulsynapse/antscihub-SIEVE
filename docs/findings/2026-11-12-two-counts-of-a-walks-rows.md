@@ -8,7 +8,7 @@ For every window walk that reached its last row, two triples of rows that ran, t
 read a bake. The control's is the Worker's `walked` signal as the walk closed, which `pace.Figure` holds and
 the player's header and the monitor's draw. The ledger's is `Node.ran`, `held` and `served` of the walked
 node on the walk's record, which the monitor's table is made from. Twenty-nine walks: the five healthy
-walks and the nine simulations of `dev/simulations.py`, and `video-tests/purb-settings.json` with its bake
+walks and the nine simulations of `dev/simulations.py`, and `video-tests/purb-settings.sieve` with its bake
 live and as the document has it, baked, each over a cold walk of 300 rows, the same again, one begun 150
 rows on and one scrubbed every forty rows to rows outside the window.
 

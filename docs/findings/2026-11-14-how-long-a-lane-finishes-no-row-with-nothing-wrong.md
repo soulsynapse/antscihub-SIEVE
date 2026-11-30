@@ -6,7 +6,7 @@ offscreen, one run. Whether the machine was otherwise in use was not noted. It i
 the time a lane may finish no row asks for in `docs/spec/monitor.md`, and what `catalogue.STALLS` is set
 past.
 
-`video-tests/purb-settings.json`, its bake live, cold on a fresh Graph and Decoder under the Worker: the
+`video-tests/purb-settings.sieve`, its bake live, cold on a fresh Graph and Decoder under the Worker: the
 window's 600 rows, then the clip for what was left of 40 seconds, 13329 of its 38100 rows. A lane's
 stretch is from its last begin or progress, or the worker's last event in another lane or in none, to
 its next begin or progress, by the clock at which each event was handed over: what `View.no_row_since`

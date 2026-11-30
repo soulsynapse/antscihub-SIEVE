@@ -43,7 +43,7 @@ The VERSION 3 column and the first three figures of the other are of the file as
 A player started on VERSION 4 at 17:57 read that file as none and wrote its own over it, so the last
 two rows are of a clip run made by repeating a 600-row run of the later file to 345595 rows.
 
-Not changed by this: a table with an object field, track's contours in `video-tests/purb-168-178.json`,
+Not changed by this: a table with an object field, track's contours in `video-tests/purb-168-178.sieve`,
 is pickled a row at a time, at its first filing and at every open. Every knob position a window's chain
 is run at is held as a run of its own, under its own key, and none goes until the bound; what a long
 session of them costs the window's own loops over `runs` is not measured. The writer's thread emits

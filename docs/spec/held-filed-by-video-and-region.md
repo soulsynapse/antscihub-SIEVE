@@ -1,6 +1,6 @@
 # Held filed by video and region: what is held of each is a file of its own, and no writer loses another's
 
-Read with `sieve_player/held.py`, the checkpoint as it is; with `sieve_player/bare.py` and
+Read with `sieve_player/held.py`, the checkpoint as it was; with `sieve_player/bare.py` and
 `sieve_player/window.py`, its two writers; with `tools/_cutfile.py`, which names a cut file by what
 it holds; and with `docs/plan-toward-vision2.md`, whose second line this is and whose "Settled"
 says what Kendrick ruled of it.
@@ -27,7 +27,7 @@ each: they move with a band, and a thousand files would be made and orphaned at 
 
 Assumes: nothing.
 
-- [ ] `docs/playground/sim/miniature.py` has an oracle that a player and a bare walk of one
+- [x] `docs/playground/sim/miniature.py` has an oracle that a player and a bare walk of one
   document, each walking while the other holds runs, leave every run of both, and it fails on the
   checkpoint as it is.
   Check: the miniature, run before and after.
@@ -36,13 +36,13 @@ Assumes: nothing.
 
 Assumes: The miniature shows it first.
 
-- [ ] What is held of a video and a region is one file in the folder, named by a digest of the
+- [x] What is held of a video and a region is one file in the folder, named by a digest of the
   footage's print, the region's extent and how it is cut, as that region's cut file is; a region
   drawn again is another file.
-- [ ] A run is filed under the innermost region that holds all its results read: the video's own
+- [x] A run is filed under the innermost region that holds all its results read: the video's own
   file where a node is above every region or reads two, a nested region's own where it is inside
   one. A cut in time's run is a record in its region's file.
-- [ ] A player opens on every held file of its document, and what it holds is what it held of the
+- [x] A player opens on every held file of its document, and what it holds is what it held of the
   one checkpoint: the miniature's O8, O11 and O14 hold as they did.
   Check: the miniature; `tests/test_held.py`'s seams, of files in place of the one.
 
@@ -53,9 +53,9 @@ left where it lies. Said to Kendrick before it landed.
 
 Assumes: A held file for each video and region.
 
-- [ ] A writer writes only the held file of what it walked, whole or not at all, its runs held
+- [x] A writer writes only the held file of what it walked, whole or not at all, its runs held
   among the runs the file has as it is written, under a lock held for that write alone.
-- [ ] A player reads a held file again where its size or time moved since it read or wrote it,
+- [x] A player reads a held file again where its size or time moved since it read or wrote it,
   and shows what came.
 - [ ] A bare walk of a document writes a region's held file as each run of it is held, so a walk
   that dies leaves what it finished.

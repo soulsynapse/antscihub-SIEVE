@@ -1,7 +1,7 @@
 # A result of the header's count served under the stream's
 
 `experiments/2026-11-29-a-result-of-the-headers-count-served-under-the-streams.py`, on a copy of
-`video-tests/GoPro-stress-test-periods.json`. Its walked file is a crop whose header says 11328
+`video-tests/GoPro-stress-test-periods.sieve`. Its walked file is a crop whose header says 11328
 rows and whose stream ends at 11308. `python -m sieve_player.bare` walked it first, its decoder
 saying 11328 until the walk reached the end. A Worker then walked the clip under a new Graph twice.
 

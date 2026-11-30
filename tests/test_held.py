@@ -1,7 +1,7 @@
 """What a later session reads back of the held file and what it refuses, that a write's cost is
 the runs the file has not had, which run a range is served from and which goes at the limit, and
 which nodes are said stale by the code their held results were made under, what a replace refused
-leaves of the file, and what a player's save leaves in the results and its Let Go leaves held,
+leaves of the file, what two writers of one folder leave of each other's, and what a player's save leaves in the results and its Let Go leaves held,
 under `period` and under a tool that cuts by no part of a result."""
 import os
 import pickle
@@ -101,6 +101,33 @@ def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_r
     assert not back.has(kept)
     back.write([*kept, d])
     assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30]     # made whole of its own runs, never added at an offset into the other's
+
+
+def test_two_writers_of_a_documents_results_each_keep_what_the_other_filed_and_write_only_their_own_regions_file(tmp_path):
+    def run(start, of, key="k"):
+        return held.Run(start, 2, {"count": {"signal": np.arange(2.0), "key": key}}, 16, None, None, of)
+
+    def left():
+        return sorted((r.home, r.start, r.results["count"]["key"]) for r in held.Folder(path).load())
+
+    path = held.path_for(str(tmp_path / "doc.sieve"))
+    one, other = held.Folder(path), held.Folder(path)
+    a, b, c = run(0, "east"), run(10, "east"), run(0, "west")
+    assert one.write([a]) == ([], []) and one.has([a])
+    theirs, _ = other.write([b, c])                         # of one region, and of another: a file each
+    assert [(r.home, r.start) for r in theirs] == [("east", 0)] and sorted(os.listdir(path)) == [f"east{held.EXT}", f"west{held.EXT}"]
+    west = os.stat(os.path.join(path, f"west{held.EXT}")).st_mtime_ns
+    assert not one.has([a])
+    d = run(20, "east")
+    came, _ = one.write([a, d])
+    assert [(r.home, r.start) for r in came] == [("east", 10)]
+    assert left() == [("east", 0, "k"), ("east", 10, "k"), ("east", 20, "k"), ("west", 0, "k")]
+    assert os.stat(os.path.join(path, f"west{held.EXT}")).st_mtime_ns == west      # a region it held no run of is not its to write
+    other.write([b, c, *theirs, run(0, "east", "edited")])  # a run under another key lies beside the one of its rows
+    one.write([a, d])                                       # the run of row 10 it took and lets go is gone, not taken for the other's again
+    assert left() == [("east", 0, "edited"), ("east", 0, "k"), ("east", 20, "k"), ("west", 0, "k")]
+    one.clear()
+    assert left() == [] and not os.path.exists(os.path.join(path, f"east{held.EXT}.lock"))
 
 
 def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge_has_a_colour_for_no_other():

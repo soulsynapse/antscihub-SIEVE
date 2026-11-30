@@ -5,7 +5,7 @@ window's first row against `track` stepped from the clip's, over the rows both r
 
     .venv\\Scripts\\python -X utf8 docs\\findings\\experiments\\2026-11-13-a-windows-tracks-against-the-clips.py [merge_ratio] 2>NUL
 
-The document is video-tests/purb-168-178.json and its blobs tables are computed once; a walk of a range is
+The document is video-tests/purb-168-178.sieve and its blobs tables are computed once; a walk of a range is
 the tool stepped from state None at the range's first row with i counted from it, as worker._Walk.step
 does it. A row is `relinked` where the window's ids do not map one to one onto the clip's as every row
 before it had them: ids are numbered from the walk's first row, so the numbers always differ and the
@@ -27,7 +27,7 @@ from sieve_player.graph import Graph  # noqa: E402
 from sieve_player.registry import discover  # noqa: E402
 from tools import kinematics, track, travel  # noqa: E402
 
-DOC = os.path.join(ROOT, "video-tests", "purb-168-178.json")
+DOC = os.path.join(ROOT, "video-tests", "purb-168-178.sieve")
 EVERY = 25
 
 

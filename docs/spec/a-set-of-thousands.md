@@ -33,11 +33,13 @@ the set is not known, and the rest of this spec is only as whole as that list.
   listed) under each act: a document opened, a selector's param changed, a watched file
   changed, the list opened, a row chosen, a save, a line from a walk of the set, a bare walk
   begun. It prints, an act, which counts grow with the set and how.
-  Check: the one-off, its lines the same every run; its output in a finding.
+  Check: the one-off, no decoder opened and its lines the same every run; its output in a
+  finding.
 - [ ] The same acts are timed once in the player over the footage of the finding, with
   Kendrick's own document, regions and all, and the finding says of each what Kendrick waited.
   Check: the finding. The acts are Kendrick's to do; a session does not take his screen for them.
 - [ ] The finding says of each pass what it answers and who reads the answer when.
+  Check: the finding, a line a pass the one-off counted.
 
 Fork: a pass over the set the list above does not name. It is added under "The player's thread
 does not grow with the set" as a box, with the count that showed it.
@@ -65,7 +67,11 @@ that draws, each time any one of them could have moved.
 - [ ] Two videos of one name in two folders are two rows, each with its own note.
 - [ ] A video is planned against the lengths its own results say and no other video's.
 - [ ] The list is shown, every folder and video of it, before any video's file is read; what is
-  held of each comes after, of what is in view first, and the window takes input while it comes.
+  held of each comes after, of what is in view first, the player's thread doing no more of it a
+  turn however large the set; until then a folder's bar and count say how many of the videos
+  under it are yet to be read.
+  Check: a seam test, the turns taken on the test's thread and the files read counted: the rows
+  are there with none read, and a turn reads no more for a set ten times the size.
 - [ ] A save only saves: it returns with no plan of the set made on the player's thread and asks
   nothing. What the saved document does not reach is worked out after it, the player's thread
   doing no more of it a turn however large the set, and the player says in a line that stays
@@ -77,7 +83,11 @@ that draws, each time any one of them could have moved.
   results file changed or a cut file landed since takes it away until a pass finishes again.
   Results Kept… reads the same pass. On Kendrick's word of 2026-11-30.
 - [ ] A file's footage print is read from the file once while its size and time stand, in any
-  session.
+  session: what was read is kept in the document's results folder by the file's path, size and
+  time, and the list and a save's pass take it from there. Losing what is kept costs the reading
+  again and nothing else. Where it is kept is a session's choice, Kendrick's to move.
+  Check: a seam test, the files read counted: asked again with the process's own memory of it
+  emptied, none is read; with the file's size changed, it is.
 - [ ] A selector's matches are listed once a change to its rule or its folder, and its card
   takes them with no row a match made on the player's thread.
   Check: a seam test, with what states a video and what lists a selector's matches handed in
@@ -117,6 +127,11 @@ two.
   walk of what is chosen each of its own.
 - [ ] A video chosen by its name and not by a cell is shown at the region last shown, where it
   has one of that name, and else at its first.
+  Check: a seam test of what the runner is asked to walk with a folder, a video and one region
+  chosen: those and no other. A test of the list's model, no window: a cell chosen gives its
+  video and region, and a video chosen by its name after it gives that region where it has one
+  and else its first. The one-off's pictures, its made-up set with a video that cannot be
+  walked and `serve clip` on, for the note and the line about clips.
   Worth a look: the list over the footage of the finding.
 
 ## What a walk of the set costs is known

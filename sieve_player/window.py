@@ -518,6 +518,7 @@ class PlayerWindow(QMainWindow):
         self._shown = None                        # the configured.Each show_each was last handed: what the player shows of the document's set, None for the document's own
         self._own, self._own_video = {}, None     # while one is shown: (node, param) -> (the document's value, the value shown), and the video the document names
         self._set_list = None                     # the dialog listing the configured set, once asked for
+        self._all_row = None                      # the row of the list that process is walking
         self._all, self._all_of, self._all_last = None, "", ""     # the process walking the whole set, which of it that process last said it walks, and what it last said was refused or failed
         self.decoder = self.graph = self.stream = self.worker = None
         self.ledger = self.lateness = self.machine = None     # the open video's stream kept over time, and the GUI thread's and the machine's samplers into it
@@ -878,14 +879,13 @@ class PlayerWindow(QMainWindow):
             d.setWindowTitle("Configured videos and regions")
             d.tree = QTreeWidget(d)
             d.tree.setRootIsDecorated(False)
-            d.tree.setHeaderLabels(["video", "region", "held", "a walk of it"])
+            d.tree.setHeaderLabels(["video", "region", "held", "walked", "a walk of it"])
             own, again, d.walk, d.status = QPushButton("Show the Document's Own"), QPushButton("Read Again"), QPushButton("Walk All"), QLabel()
-            d.tree.setSelectionMode(QTreeWidget.SelectionMode.NoSelection)
-            d.tree.setFocusPolicy(Qt.NoFocus)
+            d.tree.currentItemChanged.connect(lambda item, _: item is not None and self._set_row_chosen(d.tree.indexOfTopLevelItem(item)))
             d.tree.setUniformRowHeights(True)
             d.tree.header().setSectionsMovable(False)
             d.tree.header().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-            d.tree.setToolTip("Double-click a row to show that video and region; the document is not changed")
+            d.tree.setToolTip("The row selected, by a click or the arrow keys, is the video and region shown; the document is not changed")
             d.status.setProperty("role", "readout")
             lay, row = QVBoxLayout(d), QHBoxLayout()
             lay.setContentsMargins(PAD, PAD, PAD, PAD)
@@ -901,10 +901,10 @@ class PlayerWindow(QMainWindow):
             d.tree.itemActivated.connect(lambda item, _: self._set_row_chosen(d.tree.indexOfTopLevelItem(item)))
             own.clicked.connect(lambda: (self.show_each(None), self._fill_the_set()))
             again.clicked.connect(self._fill_the_set)
-            d.resize(860, 360)
-            theme.paint_caption(d)
+            d.resize(960, 360)
         self._fill_the_set()
         self._set_list.show()
+        theme.paint_caption(self._set_list)     # at each showing: a dialog shown again is a new window to the system
         self._set_list.raise_()
 
     # -- the whole set walked: the saved document in bare.py's process ---
@@ -964,17 +964,35 @@ class PlayerWindow(QMainWindow):
                 self._show_walk_all(f"{self._all_of}: " + ("not walked" if "skipped" in said else "walking"))
                 if self._set_list is not None:
                     self._fill_the_set()
+                    self._all_row = None if "skipped" in said else next((i for i, s in enumerate(self._set_list.stated) if not s.cannot and _same(s.each.video, str(of.get("video")))
+                                                                          and all(of.get(f"{nid} {param}") == value for nid, param, value in s.each.chosen)), None)
+                    self._bar_walking(0, 1)
             elif "cutting" in said:
                 self._show_walk_all(f"{self._all_of}: cutting {said['cutting'][0]}'s files, {said['cutting'][1]} of {said['cutting'][2]} frames")
+                self._bar_walking(said["cutting"][1], said["cutting"][2])
             elif "done" in said:
                 self._show_walk_all(f"{self._all_of}: {said['done']} of {said['total']} rows")
+                self._bar_walking(said["done"], said["total"])
             elif "period" in said:
                 self._show_walk_all(f"{self._all_of}: a period, {said['period']} of {said['of']}")
+                self._bar_walking(said["period"], said["of"])
             elif "refused" in said or "failed" in said:
                 self._all_last = str(said.get("refused") or said["failed"][-1])
 
+    def _bar_walking(self, done, of):
+        """The bar of the row being walked shows `done` of `of`: of the frames of a file being
+        cut, then of the clip's rows, then of its periods."""
+        d, i = self._set_list, self._all_row
+        if d is not None and i is not None and i < len(d.bars):
+            bar = d.bars[i]
+            if bar.property("walking") is not True:
+                bar.setProperty("walking", True)
+                bar.style().unpolish(bar)
+                bar.style().polish(bar)
+            bar.setValue(round(1000 * done / of) if of else 0)
+
     def _end_walk_all(self, status=""):
-        p, self._all = self._all, None
+        p, self._all, self._all_row = self._all, None, None
         if p is None:
             return
         if p.state() != QProcess.NotRunning:
@@ -986,12 +1004,13 @@ class PlayerWindow(QMainWindow):
             self._fill_the_set()
 
     def _set_rows(self):
-        """(the Stated list, the row shown, the four texts of each row) as the dialog lists them."""
+        """(the Stated list, the row shown, the texts of each row) as the dialog lists them."""
         stated, shown = self.the_set_stated()
         folder = self.doc.folder()
         rows = [(("\u25b8 " if i == shown else "") + (document.as_written(s.each.video, folder) if s.each.video else "no video"),
                  ", ".join(f"{nid} {value}" if param == "choice" else f"{nid} {param}: {value}" for nid, param, value in s.each.chosen),
                  "" if s.cannot else "none" if not s.held else "all" if s.held == s.of else f"{s.held} of {s.of}",
+                 "",
                  f"cannot: {s.cannot}" if s.cannot else s.note or ("nothing to walk" if s.held == s.of else "can run"))
                 for i, s in enumerate(stated)]
         return stated, shown, rows
@@ -999,25 +1018,45 @@ class PlayerWindow(QMainWindow):
     def _fill_the_set(self):
         d = self._set_list
         d.stated, shown, rows = self._set_rows()
+        d.shown = shown
+        kept = d.tree.indexOfTopLevelItem(d.tree.currentItem())
+        d.tree.blockSignals(True)       # filling is no choice of a row
         d.tree.clear()
+        d.bars = []
         last = None
         for i, (s, texts) in enumerate(zip(d.stated, rows)):
             item = QTreeWidgetItem(list(texts))
             item.setText(0, "" if s.each.video == last else texts[0].removeprefix("\u25b8 "))     # a video's name is said at the first of its rows
             last = s.each.video
-            item.setSizeHint(3, QSize(0, ROW_H + 6))
+            item.setSizeHint(4, QSize(0, ROW_H + 6))
             item.setForeground(1, theme.ACCENT if i == shown else theme.qgray(theme.HEAD))
             if i == shown:
                 item.setText(1, f"{texts[1] or 'as the document has it'}  \u00b7  shown")
             item.setForeground(2, theme.GATE if texts[2] == "all" else theme.qgray(theme.INK_2 if texts[2] == "none" else theme.INK))
-            item.setForeground(3, theme.LEVEL if s.cannot else theme.qgray(theme.INK_2))
+            item.setForeground(4, theme.LEVEL if s.cannot else theme.qgray(theme.INK_2))
             d.tree.addTopLevelItem(item)
+            cell = QWidget(d.tree)
+            bar = QProgressBar(cell)
+            bar.setTextVisible(False)
+            bar.setRange(0, 1000)
+            bar.setValue(round(1000 * s.held / s.of) if s.of else 0)
+            inside = QHBoxLayout(cell)
+            inside.setContentsMargins(8, 0, 8, 0)
+            inside.addWidget(bar)
+            d.tree.setItemWidget(item, 3, cell)
+            bar.setVisible(not s.cannot)     # once it is the tree's: a widget with no parent shown is a window
+            d.bars.append(bar)
         for c in range(3):
             d.tree.resizeColumnToContents(c)
+        d.tree.setColumnWidth(3, 140)
+        at = kept if 0 <= kept < len(rows) and d.stated[kept].cannot else shown
+        if at is not None and 0 <= at < len(rows):
+            d.tree.setCurrentItem(d.tree.topLevelItem(at))
+        d.tree.blockSignals(False)
 
     def _set_row_chosen(self, i):
         s = self._set_list.stated[i]
-        if not s.cannot:
+        if not s.cannot and i != self._set_list.shown:
             self.show_each(s.each)
             self._fill_the_set()
 

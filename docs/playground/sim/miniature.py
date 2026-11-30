@@ -499,7 +499,7 @@ def the_set_listed_and_shown():
     win._unload()
     win.close()
     return ([f"the set is listed as {said}"] * (said != want)
-            + ["the video with no region file is not said with why"] * ("matched nothing" not in rows[3][3])
+            + ["the video with no region file is not said with why"] * ("matched nothing" not in rows[3][-1])
             + [f"the document's own is row {shown}, not the first"] * (shown != 0)
             + [f"b under left shown is {there}"] * (there != ("b.avi", "left", 1))
             + ["what a bare walk filed of the one shown is not served"] * (not served)

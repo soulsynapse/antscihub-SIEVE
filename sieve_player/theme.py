@@ -180,6 +180,9 @@ def sheet() -> str:
     QTreeWidget::item:hover {{ background: {gray(layer(2))}; }}
     QTreeWidget::item:selected {{ background: {gray(layer(3))}; }}
     QHeaderView {{ background: transparent; }}
+    QTreeWidget QProgressBar {{ background: {gray(layer(3))}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }}
+    QTreeWidget QProgressBar::chunk {{ background: {GATE.name()}; border-radius: 3px; }}
+    QTreeWidget QProgressBar[walking="true"]::chunk {{ background: {ACCENT.name()}; }}
     QHeaderView::section {{ background: transparent; color: {gray(INK_2)}; border: none;
                             border-bottom: 1px solid {gray(layer(1) + LINE_LIFT)}; padding: 4px 8px; }}
     QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}

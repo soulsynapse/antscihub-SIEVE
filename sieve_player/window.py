@@ -19,7 +19,7 @@ from contextlib import contextmanager
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QFileSystemWatcher, QProcess, QProcessEnvironment, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QFileSystemWatcher, QProcess, QProcessEnvironment, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSizePolicy,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -876,9 +876,19 @@ class PlayerWindow(QMainWindow):
             d.setWindowTitle("Configured videos and regions")
             d.tree = QTreeWidget(d)
             d.tree.setRootIsDecorated(False)
-            d.tree.setHeaderLabels(["video", "configured as", "held", "a walk"])
+            d.tree.setHeaderLabels(["video", "region", "held", "a walk of it"])
             own, again, d.walk, d.status = QPushButton("Show the Document's Own"), QPushButton("Read Again"), QPushButton("Walk All"), QLabel()
+            d.tree.setSelectionMode(QTreeWidget.SelectionMode.NoSelection)
+            d.tree.setFocusPolicy(Qt.NoFocus)
+            d.tree.setUniformRowHeights(True)
+            d.tree.header().setSectionsMovable(False)
+            d.tree.header().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            d.tree.setToolTip("Double-click a row to show that video and region; the document is not changed")
+            d.status.setProperty("role", "readout")
             lay, row = QVBoxLayout(d), QHBoxLayout()
+            lay.setContentsMargins(PAD, PAD, PAD, PAD)
+            lay.setSpacing(GAP)
+            row.setSpacing(GAP)
             lay.addWidget(d.tree)
             row.addWidget(own)
             row.addWidget(d.status, 1)
@@ -889,7 +899,7 @@ class PlayerWindow(QMainWindow):
             d.tree.itemActivated.connect(lambda item, _: self._set_row_chosen(d.tree.indexOfTopLevelItem(item)))
             own.clicked.connect(lambda: (self.show_each(None), self._fill_the_set()))
             again.clicked.connect(self._fill_the_set)
-            d.resize(760, 360)
+            d.resize(860, 360)
         self._fill_the_set()
         self._set_list.show()
         self._set_list.raise_()
@@ -978,7 +988,7 @@ class PlayerWindow(QMainWindow):
         stated, shown = self.the_set_stated()
         folder = self.doc.folder()
         rows = [(("\u25b8 " if i == shown else "") + (document.as_written(s.each.video, folder) if s.each.video else "no video"),
-                 ", ".join(f"{nid} {param}: {value}" for nid, param, value in s.each.chosen),
+                 ", ".join(f"{nid} {value}" if param == "choice" else f"{nid} {param}: {value}" for nid, param, value in s.each.chosen),
                  "" if s.cannot else "none" if not s.held else "all" if s.held == s.of else f"{s.held} of {s.of}",
                  f"cannot: {s.cannot}" if s.cannot else s.note or ("nothing to walk" if s.held == s.of else "can run"))
                 for i, s in enumerate(stated)]
@@ -986,10 +996,20 @@ class PlayerWindow(QMainWindow):
 
     def _fill_the_set(self):
         d = self._set_list
-        d.stated, _, rows = self._set_rows()
+        d.stated, shown, rows = self._set_rows()
         d.tree.clear()
-        for texts in rows:
-            d.tree.addTopLevelItem(QTreeWidgetItem(list(texts)))
+        last = None
+        for i, (s, texts) in enumerate(zip(d.stated, rows)):
+            item = QTreeWidgetItem(list(texts))
+            item.setText(0, "" if s.each.video == last else texts[0].removeprefix("\u25b8 "))     # a video's name is said at the first of its rows
+            last = s.each.video
+            item.setSizeHint(3, QSize(0, ROW_H + 6))
+            item.setForeground(1, theme.ACCENT if i == shown else theme.qgray(theme.HEAD))
+            if i == shown:
+                item.setText(1, f"{texts[1] or 'as the document has it'}  \u00b7  shown")
+            item.setForeground(2, theme.GATE if texts[2] == "all" else theme.qgray(theme.INK_2 if texts[2] == "none" else theme.INK))
+            item.setForeground(3, theme.LEVEL if s.cannot else theme.qgray(theme.INK_2))
+            d.tree.addTopLevelItem(item)
         for c in range(3):
             d.tree.resizeColumnToContents(c)
 

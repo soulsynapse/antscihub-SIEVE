@@ -173,7 +173,15 @@ def sheet() -> str:
     ctl = GROUND
     return f"""
     QWidget {{ color: {gray(INK)}; }}
-    QMainWindow, QMainWindow > QWidget {{ background: {gray(GROUND)}; }}
+    QMainWindow, QMainWindow > QWidget, QDialog {{ background: {gray(GROUND)}; }}
+    QDialog QPushButton {{ background: {gray(layer(1))}; padding: 0px 12px; min-height: {ROW_H}px; }}
+    QTreeWidget {{ background: {gray(layer(1))}; border: none; border-radius: {RADIUS}px; outline: none; padding: 4px; }}
+    QTreeWidget::item {{ padding: 4px 8px; border: none; }}
+    QTreeWidget::item:hover {{ background: {gray(layer(2))}; }}
+    QTreeWidget::item:selected {{ background: {gray(layer(3))}; }}
+    QHeaderView {{ background: transparent; }}
+    QHeaderView::section {{ background: transparent; color: {gray(INK_2)}; border: none;
+                            border-bottom: 1px solid {gray(layer(1) + LINE_LIFT)}; padding: 4px 8px; }}
     QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}
     QSplitter::handle {{ background: {gray(GROUND)}; }}
     QMenuBar {{ background: {gray(GROUND)}; padding: 2px {PAD}px 0px {PAD}px; }}

@@ -65,9 +65,15 @@ that draws, each time any one of them could have moved.
   none on a row chosen, the named ones on a line from a walk; a one-off for the rest, timed
   over the footage of the finding and written there.
 
-Open: where a save's question comes. Recommended: the save returns, and the box asking before
-the oldest go is shown when what is reached is known, nothing let go before it is answered. A
-session may build on this.
+Open: what a save does of results nothing reaches. Now a save works out, of everything on disk,
+which results no setting of the document reaches any more, and where those pass the size set
+under Results kept it asks, in a box, whether the oldest go. Working that out is a plan of every
+video, so it cannot be done before the save returns. Three forms: the save waits on it behind a
+bar; the save returns and the box comes whenever the answer does, over whatever is being done by
+then; or a save only saves, and the player says in a line that stays, once it knows, how much
+nothing reaches, with the letting go behind a button beside it. Recommended: the third. Kendrick
+on 2026-11-30 found the recommendation as first worded here unanswerable; not built until he
+picks.
 
 Not here: a faster plan. A plan a video is a few milliseconds; the cost is how many are made.
 
@@ -92,14 +98,15 @@ two. What it shows that he has not yet ruled on is under `Open:`.
 - [ ] The window has a title bar's maximize.
   Check: a one-off that hands the list made-up sets, three folders deep and 16 and 40 regions
   a video, and writes its pictures with no window opened.
+- [ ] Beside Walk All is a walk of what is chosen: a folder and all under it, a video, or one
+  region of one video.
+- [ ] A folder's note says how many videos under it cannot be walked, in the colour a video's
+  own "cannot" is in.
   Worth a look: the list over the footage of the finding.
 
-Open: the mock-up's Walk of what is chosen, a folder, a video or one region, beside Walk All.
-A session's addition; not built until Kendrick says.
-Open: arrowing down the videos stays on the region last shown. A session's addition; built
-unless Kendrick says otherwise.
-Open: a folder's note is red wherever one video under it cannot be walked, which over this
-footage is most folders.
+Open: which region is shown when a video is chosen by its name and not by a cell. The mock-up
+shows the region last shown, where the video has one of that name, and else its first; the
+other form is always its first. Built as the mock-up unless Kendrick says otherwise.
 
 ## What a walk of the set costs is known
 
@@ -113,10 +120,15 @@ goes.
   walked, its runs filed; and what the results and the clips took of the disk.
   Check: the finding, from the bare runner's own lines and a one-off beside them.
 
-Fork: what that shows. Where one process a video at a time is the cost, walking the set in
-several is a spec of its own; where the clips written first are, whether a walk of a set serves
-clips is Kendrick's; where neither, the finding names what is. A session takes none of these
-unasked.
+Fork: what that shows. Where the clips written first are the cost, what a walk of a set writes
+is the region tool's to say, by `serve clip` as now and by what its Cut does over many videos,
+on Kendrick's word of 2026-11-30. Where one process a video at a time is, see the `Open:` below.
+Where neither, the finding names what is. A session takes none of these unasked.
+
+Open: where walking the set in several processes lives. Kendrick, 2026-11-30: probably the
+region tool. Against that as read: the runner walks a set whose document has no region node,
+one video after another, so several processes for the walk cannot be the region tool's alone;
+what can be is its clips, several videos' written at once. Which he meant is his to say.
 
 Not here: a walk of the set in several processes; a cut in time over a set; a set over more than
 one selector.

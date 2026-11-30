@@ -20,9 +20,9 @@ import cv2
 import numpy as np
 from PySide6.QtCore import QFileSystemWatcher, QProcess, QProcessEnvironment, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QKeySequence, QPainter, QPixmap, QShortcut
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-from . import bare, budget, dev, document, filemenu, held, recent, store, theme, wire
+from . import bare, budget, configured, dev, document, filemenu, held, recent, store, theme, wire
 from . import decoder as decoder_module
 from .canvas import Canvas
 from .catalogue import Log
@@ -609,6 +609,7 @@ class PlayerWindow(QMainWindow):
         menu.addAction("Save", QKeySequence.Save, self.save_document)
         menu.addAction("Save As…", QKeySequence.SaveAs, self._save_as)
         menu.addSeparator()
+        menu.addAction("Results Kept…", self._ask_kept)
         menu.addAction("Let Go of Held Results…", self._ask_let_go)
         dev.install(self)
         for m in self.menuBar().findChildren(QMenu):
@@ -696,8 +697,64 @@ class PlayerWindow(QMainWindow):
             self._writer.join()
         self._unwritten |= was != self.doc.path
         self._write_held(wait=True)
+        self._keep_under_the_size()
         self._retitle()
         return True
+
+    def kept(self):
+        """A configured.Kept for every run the document's results hold, reached where the document
+        as it stands reaches it under any video and region it is configured for; [] for a
+        document never saved."""
+        if self._file is None:
+            return []
+        filed = configured.Filed(self._file)
+        reached = configured.reached_by(self.doc, self.tools, filed)
+        if self.graph is not None:
+            reached |= configured.walked_under(self.graph.snapshot())      # the open video's stream as its decoder found it
+        return configured.reach(filed, reached)
+
+    def ask_unreached(self, runs, size, limit):
+        """Whether `runs` results of `size` bytes the saved document does not reach are let go to
+        keep those under `limit` bytes, asked by a dialog; kept unless Let Go is chosen."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Results no setting reaches")
+        box.setText(f"The results of {os.path.basename(self.doc.path)} hold {' '.join(held.in_units(size))} more than the "
+                    f"{' '.join(held.in_units(limit))} they keep of what the document as saved does not reach. "
+                    f"Let go of the oldest {runs} result{'s' * (runs != 1)} it does not reach?")
+        go = box.addButton("Let Go", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(box.addButton("Keep", QMessageBox.ButtonRole.RejectRole))
+        box.exec()
+        return box.clickedButton() is go
+
+    def _keep_under_the_size(self):
+        """After a save: where the results keep more of what the document does not reach than
+        document.unreached_bytes, the oldest of it is let go, asked first. What the document
+        reaches is never among it."""
+        limit = document.unreached_bytes(self.doc)
+        gone = configured.over(self.kept(), limit)
+        if not gone or not self.ask_unreached(len(gone), sum(k.bytes for k in gone), limit):
+            return
+        if self._writer is not None:
+            self._writer.join()
+        try:
+            self._file.drop_places([(k.home, k.place) for k in gone])
+        except OSError as e:
+            self.timeline.controls.progress.setText(f"could not write {os.path.basename(self._file.path)}: {e}")
+
+    def _ask_kept(self):
+        """Says what the document's results take, of what it reaches and of what it does not, and
+        asks the size kept of the second, which is the document's and lands with its next save."""
+        if not self.doc.path:
+            QMessageBox.information(self, "Results kept", "The document has no results until it is saved.")
+            return
+        kept = self.kept()
+        said = lambda runs: f"{' '.join(held.in_units(sum(k.bytes for k in runs)))} in {len(runs)} result{'s' * (len(runs) != 1)}"
+        text = (f"{os.path.basename(self.doc.path)} reaches {said([k for k in kept if k.reached])} and does not reach "
+                f"{said([k for k in kept if not k.reached])}.\n\nMB kept of what it does not reach, the oldest let go at a save that asks first:")
+        mb, ok = QInputDialog.getDouble(self, "Results kept", text, document.unreached_bytes(self.doc) / 2**20, 0.0, 2.0**30, 1)
+        if ok and int(mb * 2**20) != document.unreached_bytes(self.doc):
+            self.doc.extra[document.UNREACHED] = int(mb * 2**20)
+            self._retitle()
 
     def _note(self):
         if self.noted:
@@ -1537,6 +1594,9 @@ class PlayerWindow(QMainWindow):
         chain = self._chain() if self.graph is None else self._chain(self._walked_nodes())
         now, above, _ = self._code_now()
         stale = held.marked(self.runs, chain, now, above)
+        if self.canvas.older_code != stale:
+            self.canvas.older_code = set(stale)
+            self.canvas.update()
         for n in self.doc.nodes:
             self.pane.set_stale(n.id, "its held results were made under other code than its tool's, or a tool's above it, as the files lie now; "
                                       "File, Let Go of Held Results walks them again" if n.id in stale else "")

@@ -39,7 +39,8 @@ other values than the same node run. The node's key is then the one a document o
 gives its video node, so everything after it is that document's. With no shape chosen the node
 hands on the whole plate and serves nothing. `key_params` is the plate and the rect `run` cuts, so
 a node that runs is keyed by its cut, as a served one is by its file: a shape that is not the chosen
-one, a shape's name, `quality` and `serve clip` move no key below it. The clip is of the
+one, a shape's name, `quality` and `serve clip` move no key below it. `configured` is every shape's name
+as a `choice`. The clip is of the
 video file and not of what is wired into `in`, so the two differ where a node that serves no file
 sits between the video and this one, and the player serves no clip there. `cut_files` is every clip
 the node would serve under some choice and quality; the card counts the store's clips of this
@@ -203,6 +204,10 @@ def served(params):
 
 def key_params(params):
     return {"plate": params["plate"], "rect": served(params)}
+
+
+def configured(params):
+    return {"choice": [name for name, _ in crops(params)]}
 
 
 def cut_extents(params, result, count):

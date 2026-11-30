@@ -27,6 +27,8 @@ CUT_TOOL, REGION_TOOL = "crop2", "region"   # crop2 the player had once, cutting
 PATH = "path"               # the type the video node's input expects and a selector produces
 INPUT = "in"                # every tool's first input; INPUTS declares more
 LAYOUT_STEP = 100.0         # vertical spacing of a list-built document
+UNREACHED = "unreached bytes"     # a document's key: the bytes its results may keep of runs it does not reach, see unreached_bytes
+UNREACHED_BYTES = 1 << 30   # what a document that says none keeps
 OPEN = (0.0, float("inf"))  # where a series node's handles rest while it has no band; without one nothing is gated
 
 
@@ -419,6 +421,13 @@ def kind_of(doc, tools, nid, _seen=()):
         return "frame"
     up = kind_of(doc, tools, w.src, (*_seen, nid))
     return "frame" if up in ("video", "selector") else up
+
+
+def unreached_bytes(doc):
+    """The bytes the document's results may keep of runs no setting of it reaches: what it says
+    under UNREACHED, and UNREACHED_BYTES where that is no count."""
+    said = doc.extra.get(UNREACHED)
+    return said if isinstance(said, int) and not isinstance(said, bool) and said >= 0 else UNREACHED_BYTES
 
 
 def video_output(doc):

@@ -33,13 +33,14 @@ Not here: a run memory let go that is asked for again is walked again and not re
 
 Assumes: The files are the record.
 
-- [ ] A result is *reached* where the document as last saved, under any video and region of its
-  configured set, has a node under the result's key. A reached result is never let go but by Let
-  Go or by one that stands in for it.
-- [ ] What is not reached is kept under a size the user sets, the oldest let go first at a save,
-  and a save that would let any go says how much and asks first.
-- [ ] The player says the size of what is reached and of what is not.
-- [ ] A node on the canvas says its held results are of older code, as its card does.
+- [x] A result is *reached* where the document as last saved, under any video and region of its
+  configured set, has a node under the result's key and, of a result below a cut in time, makes
+  that cut. A run is reached while it holds a reached result that no run filed after it holds
+  over its rows. A reached run is never let go but by Let Go or by one that stands in for it.
+- [x] What is not reached is kept under a size the user sets, the oldest let go first at a save,
+  and a save that would let any go says how much and asks first. The size is the document's.
+- [x] The player says the size of what is reached and of what is not.
+- [x] A node on the canvas says its held results are of older code, as its card does.
   Check: the miniature, cases 4 and 10 of `VISION2.md` as oracles; a seam for what is reached.
 
 ## Cut files lie with the footage

@@ -1,7 +1,7 @@
 """What a later session reads back of the held file and what it refuses, that a write's cost is
 the runs it adds, which run a range is served from, which goes at the limit and is not said replaced, and
 which nodes are said stale by the code their held results were made under, what a replace refused
-or cut short leaves of the file, what two writers of one folder leave of each other's, and what a player's save leaves in the results and its Let Go leaves held,
+or cut short leaves of the file, what two writers of one folder leave of each other's, which runs a document reaches, and what a player's save leaves in the results and its Let Go leaves held,
 under `period` and under a tool that cuts by no part of a result."""
 import os
 import pickle
@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from sieve_player import cut, held, replacing, theme
+from sieve_player import configured, cut, held, replacing, theme
 
 
 def test_a_held_file_reads_back_by_the_form_of_its_records_alone(tmp_path):
@@ -119,6 +119,21 @@ def test_two_writers_of_a_documents_results_add_and_take_out_by_name_and_neither
     assert told(one.news()) == [("east", 0), ("west", 0)]   # the edited one, and a home it had not read
     one.clear()
     assert left() == [] and not os.path.exists(os.path.join(path, f"east{held.EXT}.lock")) and other.news() == []
+
+
+def test_a_run_is_reached_by_a_key_and_cut_the_document_has_that_no_later_run_holds_over_its_rows_and_the_oldest_unreached_go_for_a_size():
+    class Filed:
+        said = [("east", (0, 20, None, (("a", "ka"), ("b", "kb"))), 100, 1.0),         # its a is held by the run after it, its b under a key left
+                ("east", (0, 20, None, (("a", "ka"), ("b", "kb2"))), 100, 2.0),
+                ("east", (0, 10, (0, 10), (("c", "kc"),)), 30, 3.0),
+                ("east", (10, 10, (10, 20), (("c", "kc"),)), 30, 4.0),                # of a cut the document no longer makes
+                ("west", (0, 20, None, (("a", "ka"),)), 100, 0.5)]                    # another file's: no run of east stands in for it
+    reached = {("ka", None), ("kb2", None), ("kc", (0, 10))}
+    kept = configured.reach(Filed, reached)
+    assert [k.reached for k in kept] == [False, True, True, False, True]
+    assert [k.reached for k in configured.reach(Filed, reached | {("kb", None)})][0]
+    assert [k.when for k in configured.over(kept, 130)] == [] and [k.when for k in configured.over(kept, 129)] == [1.0]
+    assert [k.when for k in configured.over(kept, 0)] == [1.0, 4.0]
 
 
 def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge_has_a_colour_for_no_other():

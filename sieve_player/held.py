@@ -111,15 +111,15 @@ def place(run):
 
 
 def _frame(f, run):
-    """A record of `run` at `f`'s position: its place and then its body, each behind its length,
-    the body's written last so a record cut short says none. False for a run that does not
-    pickle, which leaves no record."""
+    """A record of `run` at `f`'s position: its place with the time now and then its body, each
+    behind its length, the body's written last so a record cut short says none. False for a run
+    that does not pickle, which leaves no record."""
     start, rows, results, size, *more = run
     cut, walked, of = (*more, None, None, None)[:3]
     body = (start, rows, {nid: {k: _flat(v, rows) for k, v in r.items()} for nid, r in results.items()}, size, cut,
             None if walked is None else tuple((*w[:2], _flat(w[2], rows)) for w in walked), of)
     was = f.tell()
-    head = pickle.dumps(place(run), protocol=pickle.HIGHEST_PROTOCOL)
+    head = pickle.dumps((place(run), time.time()), protocol=pickle.HIGHEST_PROTOCOL)
     f.write(_LENGTH.pack(len(head)))
     f.write(head)
     at = f.tell()
@@ -140,9 +140,9 @@ def _frame(f, run):
 
 
 def _scan(f):
-    """([(place, where its record begins, where its body does, the body's length)], where the last
-    whole record ends) of the open file `f`, no body read; None for a file that begins with no
-    stamp of this form."""
+    """([(place, where its record begins, where its body does, the body's length, when it was
+    added)], where the last whole record ends) of the open file `f`, no body read; None for a file
+    that begins with no stamp of this form."""
     try:
         if not _stamped(pickle.load(f)):
             return None
@@ -158,14 +158,14 @@ def _scan(f):
         if end + n + 2 * _LENGTH.size > size:
             break
         try:
-            where = pickle.loads(f.read(n))
+            where, when = pickle.loads(f.read(n))
         except Exception:
             break
         m = _LENGTH.unpack(f.read(_LENGTH.size))[0]
         body = f.tell()
         if not m or body + m > size:
             break
-        out.append((where, end, body, m))
+        out.append((where, end, body, m, when))
         end = body + m
     return out, end
 
@@ -218,32 +218,46 @@ class File:
         got = _scan(f)
         return got and (list({where: (where, *rest) for where, *rest in got[0]}.values()), got[1], len(got[0]))
 
-    def _read(self, only_news):
+    def _read(self, wanted, seen=True):
         try:
             f = open(self.path, "rb")
         except OSError:
             return []
         with f:
             runs = []
-            for where, _, body, n in (self._records(f) or ([],))[0]:
-                if only_news and where in self._seen:
+            for where, _, body, n, _ in (self._records(f) or ([],))[0]:
+                if not wanted(where):
                     continue
                 f.seek(body)
                 try:
                     runs.append(_run(pickle.loads(f.read(n))))
                 except Exception:       # a body that does not read is no run of the file
                     continue
-                self._seen.add(where)
+                if seen:
+                    self._seen.add(where)
             return runs
 
     def load(self):
         """Every run at the path, of two of one place the one added last; [] for a file that is
         absent or begins with no stamp of this form."""
-        return self._read(False)
+        return self._read(lambda where: True)
 
     def news(self):
         """The runs at the path this File has neither handed out, added nor dropped."""
-        return self._read(True)
+        return self._read(lambda where: where not in self._seen)
+
+    def places(self):
+        """(place, the bytes its record takes of the path, when it was added) of each run at the
+        path, no run read."""
+        try:
+            with open(self.path, "rb") as f:
+                return [(where, body + n - was, when) for where, was, body, n, when in (self._records(f) or ([],))[0]]
+        except OSError:
+            return []
+
+    def of_places(self, places):
+        """The runs at the path of `places`, which `news` hands out still."""
+        return self._read(lambda where: where in places, seen=False)
 
     def add(self, runs):
         """Puts `runs` behind the records the path has, each standing in for a run there of its
@@ -305,7 +319,7 @@ class File:
         try:
             with open(part, "wb") as f, open(self.path, "rb") as old:
                 pickle.dump(STAMP, f, protocol=pickle.HIGHEST_PROTOCOL)
-                for where, was, body, n in (self._records(old) or ([],))[0]:
+                for where, was, body, n, _ in (self._records(old) or ([],))[0]:
                     if keeps(where):
                         old.seek(was)
                         n += body - was
@@ -364,9 +378,26 @@ class Folder:
 
     def drop(self, runs):
         """Each of `runs` taken out of its home's file by its place, by File.drop."""
+        self.drop_places([(run.home, place(run)) for run in runs])
+
+    def drop_places(self, named):
+        """Each (home, place) of `named` taken out of that home's file, by File.drop."""
+        by = {}
+        for of, where in named:
+            by.setdefault(of, set()).add(where)
         with self._turn:
-            for of, mine in self._by_home(runs).items():
-                self._file(of).drop({place(run) for run in mine})
+            for of, places in by.items():
+                self._file(of).drop(places)
+
+    def places(self):
+        """(home, place, bytes, when) of every run the folder has, as File.places says them."""
+        with self._turn:
+            return [(of, *said) for of in self.homes() for said in self._file(of).places()]
+
+    def of_places(self, of, places):
+        """The runs of `places` in the file of the home `of`, by File.of_places."""
+        with self._turn:
+            return self._file(of).of_places(places)
 
     def clear(self):
         """Leaves every file of the folder holding no run, another process's runs gone with them."""

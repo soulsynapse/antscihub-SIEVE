@@ -457,6 +457,20 @@ class Readers:
             r.close()
 
 
+def cut_file_said(tool, params, of):
+    """((path, footage print) of the file `tool` says holds its cut under `params` of the footage
+    `of`, a (path, print), what it raised beside FileNotFoundError or None). The first is a str,
+    what was said, where the tool raises FileNotFoundError or the file it names is gone, and None
+    for a tool that raises anything else or answers with none."""
+    try:
+        path = tool.cut_file(*of, computed(tool, params))
+        return (None if path is None else (str(path), footage_print_by_stamp(path))), None
+    except FileNotFoundError as exc:
+        return str(exc), None
+    except Exception as exc:       # a tool's rule is user code; one that fails serves nothing, and the node's standing says so
+        return None, f"cut_file raised: {type(exc).__name__}: {exc}"
+
+
 class Graph:
     def __init__(self, doc, decoder, tools, memo_bytes=4 << 30, stream=None, cut_result=None, held_as_of=None):
         """`stream` is the Emitter it emits through, one of its own when none is handed;
@@ -510,15 +524,10 @@ class Graph:
         node is to serve a file and has none, and `plan` does not run it. None for a tool that
         raises anything else or answers with none, and a file that cannot be read."""
         node = self.doc.node(nid)
-        tool, of = self.tools[node.tool], up or (self.decoder.path, self.decoder.footage_print)
-        try:
-            path = tool.cut_file(*of, computed(tool, node.params))
-            return None if path is None else (str(path), footage_print_by_stamp(path))
-        except FileNotFoundError as exc:
-            return str(exc)
-        except Exception as exc:       # a tool's rule is user code; one that fails serves nothing, and the node's standing says so
-            self._failing[nid] = f"cut_file raised: {type(exc).__name__}: {exc}"
-            return None
+        said, failing = cut_file_said(self.tools[node.tool], node.params, up or (self.decoder.path, self.decoder.footage_print))
+        if failing:
+            self._failing[nid] = failing
+        return said
 
     def _named(self, entries):
         """Every file a node of `entries` whose tool has the cut_files facet names of the footage

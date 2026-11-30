@@ -11,7 +11,9 @@ saved, the two copied elsewhere and opened serve every run held without walking;
 made under a tool's older code is served after the code changes, its node marked as of other code;
 O15, a player and a bare walk of one document, each walking while the other holds runs, leave on
 disk every run of both; O16, a player whose results pass the bytes it may hold leaves on disk
-every run it filed;
+every run it filed; O17, a document edited, walked and saved over and over keeps what it
+reaches and, of what it does not, no more than the size set; O18, a setting moved and a walk begun
+under it lets go of nothing the document as last saved reaches, and a save that would asks first;
 and, of a cutting tool whose cut_extents raises, that its node says what was raised and nothing
 below it is fed.
 
@@ -277,6 +279,73 @@ def past_its_bytes():
         held.Folder.add = lambda self, *a: []
     return (["the player filed nothing before its bytes ran out"] * (not before) + ["the player filed nothing after"] * (not left - before)
             + [f"a run memory let go is gone from the results: {k}" for k in sorted(map(str, before - left))])
+
+
+def saved_asking(win, answer):
+    """`win` saved, a question of letting go of what it does not reach answered `answer`; the bytes each asked of."""
+    asked = []
+    win.ask_unreached = lambda runs, size, limit: asked.append(size) or answer
+    win.save_document()
+    return asked
+
+
+def tuned_under_a_size():
+    """O17: a document edited, walked and saved over and over keeps what it reaches and, of what it does not, no more than the size set."""
+    held.Folder.add = WRITE
+    try:
+        win = opened("tuned")
+        win._toggle_clip()
+        settled(win)
+        win.save_document()
+        once = sum(k.bytes for k in win.kept())
+        win.doc.extra[D.UNREACHED] = limit = once + once // 2       # room for one tuning left behind, and not two
+        said, asked = [], []
+        for n in range(4):
+            win.doc.node("smooth").params["reach"] += 2
+            win._params_changed("smooth")
+            walked_again(win)
+            asked += saved_asking(win, True)
+            kept = win.kept()
+            loose = sum(k.bytes for k in kept if not k.reached)
+            said += [f"after edit {n + 1} the results keep {loose} bytes no setting reaches, over the {limit} set"] * (loose > limit)
+            said += [f"after edit {n + 1} the saved document reaches {sum(k.reached for k in kept)} runs of the {len(win.runs)} it would walk"] * (
+                sum(k.reached for k in kept) < CHECKED * (1 + NESTED) + 1)
+            said += [f"after edit {n + 1} a held run of the document as saved is not in the results: {k}"
+                     for k in sorted(map(str, {held.place(r) for r in win.runs if all(held.good(x, win._key(nid)) for nid, x in r.results.items())} - {k.place for k in kept}))]
+    finally:
+        held.Folder.add = lambda self, *a: []
+    return said + ["no save asked before letting go"] * (not asked) + ["nothing was left unreached"] * (not once)
+
+
+def moved_by_accident():
+    """O18: a setting moved and a walk begun under it lets go of nothing the document as last saved reaches, and a save that would asks first."""
+    def filed(path):
+        return {(of, where) for of, where, *_ in held.Folder(held.path_for(path)).places()}
+    held.Folder.add = WRITE
+    try:
+        win = opened("accident")
+        win._toggle_clip()
+        settled(win)
+        win.save_document()
+        before = filed(win.doc.path)
+        win.doc.node("gate").band = (101.0, 255.0)
+        win._params_changed("gate")
+        walked_again(win)
+        win._write_held(wait=True)
+        walked = filed(win.doc.path)
+        win.doc.extra[D.UNREACHED] = 0
+        asked = saved_asking(win, False)
+        kept_all = filed(win.doc.path)
+        asked_again = saved_asking(win, True)
+        left = win.kept()
+    finally:
+        held.Folder.add = lambda self, *a: []
+    return ([f"a walk under a setting moved let go of what the saved document reached: {k}" for k in sorted(map(str, before - walked))]
+            + ["the walk under the setting moved filed nothing"] * (not walked - before)
+            + ["a save that leaves more unreached than the size set did not ask"] * (not asked or not asked[0])
+            + [f"a save answered no let go of {k}" for k in sorted(map(str, walked - kept_all))]
+            + ["a save answered yes left runs no setting reaches"] * any(not k.reached for k in left)
+            + ["a save answered yes left nothing the document reaches"] * (not left) + ["the second save did not ask"] * (not asked_again))
 
 
 def stored():
@@ -671,7 +740,8 @@ if LARGE:
     if prof:
         pstats.Stats(prof, stream=sys.stdout).strip_dirs().print_callers(os.environ["MINIATURE_WHY"])
 for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", results_travel),
-                      ("O14", other_code), ("O15", two_writers), ("O16", past_its_bytes), ("raises", a_cutter_raises)):
+                      ("O14", other_code), ("O15", two_writers), ("O16", past_its_bytes), ("O17", tuned_under_a_size), ("O18", moved_by_accident),
+                      ("raises", a_cutter_raises)):
     try:
         said = check()
     except Exception as e:

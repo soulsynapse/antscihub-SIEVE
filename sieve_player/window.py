@@ -418,10 +418,13 @@ def catalogue(items):
     return modules, registry.by_name(modules), broken
 
 
+ALL_TIP = "Walks the saved document under every video and region it is configured for, in a process of its own"
+
+
 class Header(QWidget):
     """The row across the top, all at its right: what the clip walk or a refused store has to say, a
-    bare walk's bar, the store, whose press changes it, the walk's figure, the button that walks the
-    clip bare (bare.py) and the clip walk's."""
+    bare walk's bar, the store, whose press changes it, the walk's figure, the clip walk's button,
+    the button that walks the clip bare (bare.py) and the one that walks all of the configured set."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -439,6 +442,9 @@ class Header(QWidget):
         self.bare.setFixedSize(80, ROW_H)
         self.bare.setToolTip("Walks the clip in a process of its own: a bar, its rate and when it ends, "
                              "the series nodes' results at its end, and nothing in the monitor")
+        self.all = QPushButton("Walk all")
+        self.all.setFixedSize(80, ROW_H)
+        self.all.setToolTip(ALL_TIP)
         self.bar = QProgressBar()
         self.bar.setFixedSize(160, ROW_H)
         self.bar.setTextVisible(False)
@@ -448,8 +454,9 @@ class Header(QWidget):
         lay.addWidget(self.bar)
         lay.addWidget(self.store)
         lay.addWidget(self.figure)
-        lay.addWidget(self.bare)
         lay.addWidget(self.walk)
+        lay.addWidget(self.bare)
+        lay.addWidget(self.all)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
     def show_store(self, folder, refused=""):
@@ -598,6 +605,7 @@ class PlayerWindow(QMainWindow):
         self.header.store.clicked.connect(self._choose_store)
         self.header.walk.clicked.connect(lambda: self._toggle_clip())
         self.header.bare.clicked.connect(self._toggle_bare)
+        self.header.all.clicked.connect(lambda: self._toggle_walk_all())
         self.header.figure.clicked.connect(lambda: dev.show(self, "monitor"))
         self.header.setEnabled(False)
 
@@ -921,6 +929,9 @@ class PlayerWindow(QMainWindow):
         p.start(sys.executable, ["-X", "utf8", "-m", "sieve_player.bare", self.doc.path, *roots])
 
     def _show_walk_all(self, status, button=None):
+        self.header.all.setToolTip(status or ALL_TIP)
+        if button is not None:
+            self.header.all.setText("Stop all" if self._all is not None else "Walk all")
         if self._set_list is not None:
             self._set_list.status.setText(status)
             if button is not None:

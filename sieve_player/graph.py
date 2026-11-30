@@ -482,6 +482,7 @@ class Graph:
         self._lately = []                   # the served files' Decoders in the order they were last read, latest first
         self._in_use = set()                # the files the cutting nodes' tools named at the last sync, see cut_files_named
         self._failing, self._failed = {}, {}    # node -> what its tool's cut_file or cut_files raised: at the sync under way, and at the last
+        self._lacking = {}                  # node -> (path, print) of the footage it is to serve a file of and has none, at the last sync
         self.memo = Memo(memo_bytes)
         self._cuts_made = {}                # plan's `cuts_made`, kept from one sync to the next
         self._lock = threading.Lock()
@@ -524,10 +525,18 @@ class Graph:
         node is to serve a file and has none, and `plan` does not run it. None for a tool that
         raises anything else or answers with none, and a file that cannot be read."""
         node = self.doc.node(nid)
-        said, failing = cut_file_said(self.tools[node.tool], node.params, up or (self.decoder.path, self.decoder.footage_print))
+        of = up or (self.decoder.path, self.decoder.footage_print)
+        said, failing = cut_file_said(self.tools[node.tool], node.params, of)
         if failing:
             self._failing[nid] = failing
+        if isinstance(said, str):
+            self._lacking[nid] = of
         return said
+
+    def cut_files_lacking(self):
+        """Node to (path, footage print) of the footage it reads, for each cutting node that was to
+        serve a file at the last sync and had none. The thread that syncs."""
+        return dict(self._lacking)
 
     def _named(self, entries):
         """Every file a node of `entries` whose tool has the cut_files facet names of the footage
@@ -559,7 +568,7 @@ class Graph:
         self.decoder.output = output        # a change empties its cache; a read in flight under the old plan is cancelled
         claimed = getattr(self.decoder, "claimed", None)     # a stand-in for a decoder may claim nothing
         self._base = base_key(self.decoder.footage_print, output, None if claimed is None or self.decoder.count >= claimed else self.decoder.count)
-        self._failing = {}
+        self._failing, self._lacking = {}, {}
         p = plan(self.doc, self.tools, self._base, self.cut_file, self.cut_result, footage=self.decoder.footage_print, count=self.decoder.count, cuts_made=self._cuts_made,
                  held_as_of=self.held_as_of and self.held_as_of())
         self._in_use = self._named(p.entries)

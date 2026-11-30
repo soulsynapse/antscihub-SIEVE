@@ -1,13 +1,10 @@
 """`python -m sieve_player.bare <job or document> [tools folder ...]`: the clip walked in a process
-of its own, with no stream and no interface: the chain's results over the clip, then each cut in
-time's. Stdout is one JSON object a line: `{"done", "total", "rate"}`, `{"count"}` where the
-stream ended short, `{"period", "of"}`, then one of `{"results": path}`, `{"held": path}`,
-`{"refused": why}` or `{"failed": [row, node, text]}`; the last two exit 1 and say it on stderr.
-Of a job, which the window writes, the file pickles (the clip's results, their first row, fps,
-[(a cut's results, its first row, the cut as heldwalks.period_run takes it), ...]). Of a saved
-document of one video its runs go into the document's results, held.Folder's, each as it is
-held and beside the runs there, so a walk that dies leaves what it finished; a walk that held no
-run leaves the folder as it was. The walk is walk._Walk's, driven on this thread.
+of its own by walk._Walk, with no stream and no interface: a file a node is to serve written where
+there is none, the chain's results over the clip, then each cut in time's. Of a job, which the
+window writes, the results are pickled to its file. Of a saved document of one video each run goes
+into the document's results, held.Folder's, as it is held, and what the results hold under the
+plan's keys and the tools' code is not walked, read again before each cut in time. `main` says
+what it writes to stdout and what it leaves.
 """
 import json
 import os
@@ -52,7 +49,13 @@ def main(path, *roots):
     """Walks the job or the saved document at `path`, a document against the tools of `roots`, the
     folder `tools` beside this package with none. Returns the process's exit status: 0 where the
     file was left, 1 where the walk was refused or failed, a file at `path` that does not read
-    among them."""
+    among them. Stdout is one JSON object a line: `{"cutting": [node, done, total]}` while a file
+    a node is to serve is written, `{"done", "total", "rate"}`, `{"count"}` where the stream ended
+    short, `{"clip": "held"}` for a clip not walked, `{"period", "of"}` with `"held": true` for
+    one not walked, then one of `{"results": path}`, `{"held": path}`, `{"refused": why}` or
+    `{"failed": [row, node, text]}`; the last two exit 1 and say it on stderr. A job's file
+    pickles (the clip's results, their first row, fps, [(a cut's results, its first row, the cut
+    as heldwalks.period_run takes it), ...])."""
     try:
         with open(path, encoding="utf-8") as f:
             j = json.load(f)
@@ -71,8 +74,8 @@ def main(path, *roots):
     from .decoder import Decoder, EndOfStream
     from .document import Document
     from .graph import Graph
-    from .heldwalks import gate_result, held_chain, period_run
-    from .registry import cut_by, discover
+    from .heldwalks import code_now, gate_result, held_chain, period_run
+    from .registry import computed, cut_by, discover, write_cut_files_of
     from .walk import _Walk, clip_legs
 
     full_speed()
@@ -117,6 +120,42 @@ def main(path, *roots):
     footage = Decoder(j["video"], cache_bytes=HOLD)
     g = Graph(doc, footage, tools, memo_bytes=HOLD, cut_result=cut_result)
     g.sync()
+    written = set()
+    while lacking := {nid: of for nid, of in g.cut_files_lacking().items() if nid not in written and write_cut_files_of(tools[doc.node(nid).tool])}:
+        for nid, of in lacking.items():     # a file cut of one written here is another turn's
+            written.add(nid)
+            tool = tools[doc.node(nid).tool]
+            try:
+                tool.write_cut_files(*of, computed(tool, doc.node(nid).params), lambda done, total, nid=nid: say(cutting=[nid, done, total]))
+            except Exception as e:
+                say(failed=[0, nid, f"its file was not written: {type(e).__name__}: {e}"])
+                return 1
+        g.sync()
+    made = {}
+
+    def chain_of(p, nodes):
+        """`nodes` of the plan `p` as held.Runs is told a chain that is served nothing made under other code than the tools' now."""
+        if id(p) not in made:
+            now, above, imported = code_now(p.entries)
+            made.clear()
+            made[id(p)] = (p, held.made_now(now, imported, above)[0])
+        return held_chain(p, nodes, made[id(p)][1])
+
+    def read():
+        """Takes into `runs` what the results hold, of the homes the plan walks, that this walk
+        has not read, the plan made again of them; whether any came."""
+        came = False
+        while folder is not None:
+            p = g.snapshot()
+            news = folder.news({held_chain(p, p.chain).home, *(held_chain(p, w.chain).home for w in p.timed)})
+            if not news:
+                break
+            runs.take([*runs, *news])
+            came = True
+            g.sync()
+        return came
+
+    read()
     p = g.snapshot()
     chained = g.fed(p.walk) and bool(p.chain)       # as the Worker: the clip's own range runs a chain or is not walked
     if not chained and not any(c.extent.rows[0] < c.extent.rows[1] for w in p.timed for c in w.cuts):
@@ -131,7 +170,10 @@ def main(path, *roots):
 
     ready, refused, failed = _Told(), _Told(), _Told()
     walk = _Walk(g, name="clip", every=g.count, progress=_Told(told), ready=ready, refused=refused, failed=failed, tell_every=TELL, plan=p)
-    walk.begin(0, g.count if chained else 0)
+    served = int(chained and folder is not None and runs.over(0, g.count, chain_of(p, p.chain), (0, g.count)) is not None)
+    if served:
+        say(clip="held")
+    walk.begin(0, g.count if chained and not served else 0)
     try:
         while walk.i < walk.length:
             walk.turn()
@@ -150,7 +192,7 @@ def main(path, *roots):
     results, start, fps = ready.last or ({}, 0, g.fps)
     has = {nid: r for nid, r in results.items() if isinstance(r, dict) and "signal" in r}
     rows = max((len(r["signal"]) for r in has.values()), default=0)
-    if not hold(0, rows, {nid: r for nid, r in has.items() if len(r["signal"]) == rows}, held_chain(p, p.chain)):
+    if not served and not hold(0, rows, {nid: r for nid, r in has.items() if len(r["signal"]) == rows}, held_chain(p, p.chain)):
         return 1
     periods, tried = [], set()
     leg = _Walk(g, name="clip", every=1 << 62, progress=_Told(), ready=_Told(), refused=refused, failed=failed, keeps=True)
@@ -164,7 +206,13 @@ def main(path, *roots):
             for n, due_leg in enumerate(due):
                 of, c = (due_leg.walked, due_leg.cut), due_leg.cut
                 w = next(w for w in p.timed if p.entries[w.heads[0]].src == of[0] and any(c is x for x in w.cuts))
+                if read():
+                    break       # what another filed may make other cuts: the plan is asked again, this cut still due
                 tried.add(of)
+                if folder is not None and runs.over(c.extent.rows[0], c.extent.rows[1] - c.extent.rows[0], chain_of(p, w.chain), c.extent.rows, c.extent.rows) is not None:
+                    served += 1
+                    say(period=len(tried), of=len(tried) + len(due) - n - 1, held=True)
+                    continue
                 leg.plan, leg.walked, leg.cut, leg.ready.last = p.of(w), *of, None
                 leg.begin(c.extent.rows[0], c.extent.rows[1] - c.extent.rows[0])
                 while leg.i < leg.length:
@@ -184,7 +232,7 @@ def main(path, *roots):
         say(failed=[leg.start + leg.i, getattr(e, "sieve_node", ""), f"{type(e).__name__}: {e}"])
         return 1
     if headless:
-        if not filed:
+        if not filed and not served:
             say(refused="the walk held no run, and the results are as they were")
             return 1
         say(held=folder.path)

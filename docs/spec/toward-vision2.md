@@ -60,10 +60,10 @@ A cut file in the store alone is found there still; none is moved.
 
 Assumes: The files are the record.
 
-- [ ] A runner walks nothing a results file holds under the keys it would make, and reads what
+- [x] A runner walks nothing a results file holds under the keys it would make, and reads what
   another filed before each cut it walks.
-- [ ] A runner makes the cut file a region asks for where there is none, and then walks it.
-- [ ] Walk clip in the player and the bare process are one walk: the miniature's O8 holds of both
+- [x] A runner makes the cut file a region asks for where there is none, and then walks it.
+- [x] Walk clip in the player and the bare process are one walk: the miniature's O8 holds of both
   as it does.
   Check: the miniature, cases 1 and 9 as oracles; the one-off of a bare walk killed part way,
   whose second walk walks only what the first left.

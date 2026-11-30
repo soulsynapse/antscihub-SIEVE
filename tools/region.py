@@ -40,7 +40,7 @@ gives its video node, so everything after it is that document's. With no shape c
 hands on the whole plate and serves nothing. `key_params` is the plate and the rect `run` cuts, so
 a node that runs is keyed by its cut, as a served one is by its file: a shape that is not the chosen
 one, a shape's name, `quality` and `serve clip` move no key below it. `configured` is every shape's name
-as a `choice`. The clip is of the
+as a `choice`, and `write_cut_files` the card's Cut with no card. The clip is of the
 video file and not of what is wired into `in`, so the two differ where a node that serves no file
 sits between the video and this one, and the player serves no clip there. `cut_files` is every clip
 the node would serve under some choice and quality; the card counts the clips of this
@@ -54,6 +54,7 @@ import math
 import os
 import subprocess
 import sys
+import time
 
 import cv2
 import numpy as np
@@ -311,6 +312,25 @@ def cut_files(video, footage, params):
     """Every clip there is for a shape of `params` at any quality."""
     have = landed_for(video, footage)
     return [have[k] for _, rect in crops(params) for quality in QUALITIES if (k := rect_key(footage, rect, quality)) in have]
+
+
+def write_cut_files(video, footage, params, told=None):
+    """Cuts the clip of every shape that has none at the params' quality, as the card's Cut does,
+    and returns once they have landed; nothing with `serve clip` off, and nothing where every
+    clip is there or another Cut of this process is writing it. RuntimeError, saying why, where
+    they did not land."""
+    if not params["serve clip"]:
+        return
+    try:
+        cut = Cut(video, [rect_piece(name, rect) for name, rect in crops(params)], params["quality"])
+    except ValueError:
+        return
+    while (said := cut.poll()) is None:
+        if told is not None:
+            told(*cut.progress()[:2])
+        time.sleep(POLL_MS / 1000)
+    if said:
+        raise RuntimeError(said)
 
 
 def settings(parent=None):

@@ -43,7 +43,7 @@ from .theme import GAP, PAD, ROW_H, readout
 from .timeline import Timeline
 from .trace import Dump
 from .plot import Plot, Stage
-from .heldwalks import Shown, as_given, gate_result, held_chain, held_periods, listed_cuts, period_run, cuts_alike, shown_at, touched_periods, walked_before, window_gate_result, window_periods
+from .heldwalks import Shown, as_given, code_now, gate_result, held_chain, held_periods, listed_cuts, period_run, cuts_alike, shown_at, touched_periods, walked_before, window_gate_result, window_periods
 from .worker import Worker
 
 WHOLE_MS = 150              # how long what is held of the cuts outside the window may wait on a change of any of it
@@ -78,6 +78,19 @@ class Lateness(QTimer):
 
 DOCUMENT_SUFFIX = "sieve"
 DOCUMENT_FILTER = f"SIEVE document (*.{DOCUMENT_SUFFIX});;All (*)"
+
+
+def _write_cut_files(jobs, told, ended):
+    """On a thread of its own: each (node, tool, footage as (path, print), params) of `jobs` has
+    its tool's write_cut_files called, `told(node, done, total)` as it goes, and `ended` is
+    called with "" once all have landed or with why the first did not."""
+    try:
+        for nid, tool, of, params in jobs:
+            tool.write_cut_files(*of, params, lambda done, total, nid=nid: told(nid, done, total))
+    except Exception as e:     # a tool's rule is user code
+        ended(f"{nid}: {type(e).__name__}: {e}")
+    else:
+        ended("")
 
 
 def _save_held(file, adds, drops, clear, homes, failed, came):
@@ -472,6 +485,8 @@ class Column(QWidget):
 
 class PlayerWindow(QMainWindow):
     framesCounted = Signal(str, int)    # a video's frame times are read: its path and their rows, never fewer than its stream's frames
+    cutFilesTold = Signal(str, int, int)    # a node whose file a press of Walk clip is writing, the frames written and the video's
+    cutFilesEnded = Signal(str)             # that writing ended: "" or why a file did not land
     resultsCame = Signal(object, str)   # runs another process filed in the document's results, read on the writer's thread, and the folder they are of
 
     def __init__(self, source, title="SIEVE", tools=(), log=None, noted=None):
@@ -529,6 +544,9 @@ class PlayerWindow(QMainWindow):
         self._results_watch = QFileSystemWatcher(self)    # the results' folder: another process's write there is read at the next write
         self._results_watch.directoryChanged.connect(self._results_changed)
         self.resultsCame.connect(self._runs_came)
+        self._cutting = None                      # (the thread writing the files a press of Walk clip found lacking, the graph it was pressed on)
+        self.cutFilesTold.connect(lambda nid, done, total: self.header.note.setText(f"clip: cutting {nid}'s files, {done} of {total} frames"))
+        self.cutFilesEnded.connect(self._cut_files_ended)
         self._reading_results = False
         self._write_failed = threading.Event()    # the last writer's file did not land: the next write carries its runs
         self._taken = {}      # (node id, path input) -> (the file last handed to its loader, its mtime)
@@ -572,7 +590,7 @@ class PlayerWindow(QMainWindow):
         self.header = Header()
         self.header.show_store(store.folder())
         self.header.store.clicked.connect(self._choose_store)
-        self.header.walk.clicked.connect(self._toggle_clip)
+        self.header.walk.clicked.connect(lambda: self._toggle_clip())
         self.header.bare.clicked.connect(self._toggle_bare)
         self.header.figure.clicked.connect(lambda: dev.show(self, "monitor"))
         self.header.setEnabled(False)
@@ -1581,12 +1599,7 @@ class PlayerWindow(QMainWindow):
     def _code_now(self):
         """(`now`, `above`) as held.marked takes them, by the tools' files as they lie, and node to
         the digest of the code this process runs of it."""
-        entries = {} if self.graph is None else {n.id: e for n in self.doc.nodes if (e := self.graph.entry(n.id)) is not None}
-        ran = {nid: e for nid, e in entries.items() if e.file is None}
-        seen = {}
-        now = {nid: d for nid, e in ran.items() if (d := registry.code_print(e.tool, seen)) is not None}
-        above = {nid: [s for s in e.srcs.values() if s is not None] if nid in ran else [] for nid, e in entries.items()}
-        return now, above, {nid: registry.imported_print(ran[nid].tool) for nid in now}
+        return code_now({} if self.graph is None else {n.id: e for n in self.doc.nodes if (e := self.graph.entry(n.id)) is not None})
 
     def _show_stale(self):
         """Each card says whether its node is of held.marked, by the tools' files as they lie, over every
@@ -1680,7 +1693,32 @@ class PlayerWindow(QMainWindow):
         self._show_takes()
 
     # -- the clip walk ---------------------------------------------------
-    def _toggle_clip(self):
+    def _cut_files_to_write(self):
+        """(node, tool, footage, params) of each cutting node that is to serve a file, has none and
+        whose tool writes them."""
+        lacking = self.graph.cut_files_lacking()
+        return [(nid, tool, of, registry.computed(tool, self.doc.node(nid).params)) for nid, of in lacking.items()
+                if registry.write_cut_files_of(tool := self.tools.get(self.doc.node(nid).tool)) is not None]
+
+    def _cut_files_ended(self, why):
+        """The files a press of Walk clip found lacking are written, or were not: the cutting nodes
+        are asked again and the clip walked, a node still lacking its file saying so itself."""
+        if self._cutting is None:
+            return
+        (thread, pressed_on), self._cutting = self._cutting, None
+        thread.join()
+        if self.graph is not pressed_on:       # another video since: its Walk clip was not pressed
+            return
+        self.header.note.setText(f"clip: {why}" if why else "")
+        self.header.show_store(store.folder())
+        self.graph.sync()
+        self._restate()
+        if not why:
+            self._toggle_clip(after_cut=True)
+
+    def _toggle_clip(self, after_cut=False):
+        """Walk clip, pressed: a walk under way is stopped; else the clip is walked, after the
+        files its cutting nodes are to serve and lack are written, `after_cut` once they were."""
         if self.worker is None:
             return
         if self._clip_asked:
@@ -1688,6 +1726,13 @@ class PlayerWindow(QMainWindow):
             self._clip_asked, self._made, self._newer = False, None, False
             self._show_held()
             self.header.clear_note()
+        elif self._cutting is not None:
+            return
+        elif not after_cut and (jobs := self._cut_files_to_write()):
+            self._cutting = (threading.Thread(target=_write_cut_files, args=(jobs, self.cutFilesTold.emit, self.cutFilesEnded.emit), name="cut"), self.graph)
+            self.header.note.setText("clip: cutting the files it is to serve")
+            self._cutting[0].start()
+            return
         else:
             self._clip_asked = True
             now, above, runs = self._code_now()

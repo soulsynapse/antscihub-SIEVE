@@ -282,7 +282,7 @@ def test_a_gate_inside_a_cut_in_time_is_answered_by_the_windows_walk_of_that_cut
 
 
 @pytest.mark.parametrize("cuts_with", ("period", "padded"))
-def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
+def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_a_bare_walk_walks_none_held_and_let_go_leaves_none_held(tmp_path, monkeypatch, cuts_with):
     import cv2
     from PySide6.QtWidgets import QApplication
 
@@ -366,11 +366,12 @@ def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_and_let_go_
 
         from sieve_player import bare
         monkeypatch.setattr(sys, "path", list(sys.path))
-        counts = []
+        counts, walked, add = [], [], held.Folder.add
+        monkeypatch.setattr(held.Folder, "add", lambda self, runs: (walked.extend(runs), add(self, runs))[1])
         for method in ("mean", "max", "max"):
             saved = D.load(path, [gray, reduce, period])
             saved.node("below").params["method"] = method
             D.save(saved, path)
             assert bare.main(path) == 0
-            counts.append(len(held.Folder(held.path_for(path)).load()))
-        assert counts == [7, 13, 13]    # the second walk's runs beside the first's, the gate's run of both written once, and a walk made again leaves no run twice
+            counts.append((len(held.Folder(held.path_for(path)).load()), len(walked)))
+        assert counts == [(7, 7), (13, 13), (13, 13)]    # the second walk's runs beside the first's, the gate's run of both walked once, and a walk made again walks nothing

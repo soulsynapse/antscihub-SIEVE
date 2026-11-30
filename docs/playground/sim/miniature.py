@@ -14,6 +14,8 @@ disk every run of both; O16, a player whose results pass the bytes it may hold l
 every run it filed; O17, a document edited, walked and saved over and over keeps what it
 reaches and, of what it does not, no more than the size set; O18, a setting moved and a walk begun
 under it lets go of nothing the document as last saved reaches, and a save that would asks first;
+O19, a bare walk that dies part way and is run again walks only what the first left; O20, a bare
+walk begun while another is part way walks what that one has not, and neither what the other finished;
 and, of a cutting tool whose cut_extents raises, that its node says what was raised and nothing
 below it is fed.
 
@@ -346,6 +348,79 @@ def moved_by_accident():
             + [f"a save answered no let go of {k}" for k in sorted(map(str, walked - kept_all))]
             + ["a save answered yes left runs no setting reaches"] * any(not k.reached for k in left)
             + ["a save answered yes left nothing the document reaches"] * (not left) + ["the second save did not ask"] * (not asked_again))
+
+
+def bare_counted(path, add=None, at_period=None):
+    """bare.main of the document at `path`: (its exit status, the runs it added to the results).
+    `add` stands for the results' add, handed the true one; `at_period(n)` is called as the walk
+    says its n'th period."""
+    added, say, was = [], bare.say, held.Folder.add
+
+    def adds(self, runs):
+        got = WRITE(self, runs) if add is None else add(lambda: WRITE(self, runs))
+        added.extend(runs)
+        return got
+
+    def said(**line):
+        say(**line)
+        if at_period is not None and "period" in line:
+            at_period(line["period"])
+    held.Folder.add, bare.say = adds, said
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return bare.main(path, *ROOTS), added
+    finally:
+        held.Folder.add, bare.say = was, say
+
+
+def a_document_of(name):
+    folder = Path(SCRATCH) / name
+    folder.mkdir()
+    return document(folder / "doc.json", clip(folder / "v.avi", CHECKED))
+
+
+def places_filed(path):
+    return sorted(map(str, (where for _, where, *_ in held.Folder(held.path_for(path)).places())))
+
+
+def killed_and_run_again():
+    """O19: a bare walk that dies part way and is run again walks only what the first left, and a third walks nothing."""
+    path, n, dies = a_document_of("killed"), [0], CHECKED // 2
+
+    def dying(write):
+        n[0] += 1
+        if n[0] > dies:
+            raise OSError(28, "the walk dies here")
+        return write()
+    first, _ = bare_counted(path, dying)
+    left = places_filed(path)
+    second, again = bare_counted(path)
+    whole = places_filed(path)
+    third, more = bare_counted(path)
+    return ([f"the first walk ended with {first} having filed {len(left)} runs, not {dies}"] * (first != 1 or len(left) != dies)
+            + [f"the second walk ended with {second}"] * bool(second)
+            + [f"the second walk walked {len(again)} runs where the first left {len(whole) - len(left)} unwalked of {len(whole)}"] * (len(again) != len(whole) - len(left))
+            + [f"a third walk ended with {third} and walked {len(more)} runs of a document wholly held"] * bool(third or more))
+
+
+def started_twice():
+    """O20: a bare walk begun while another is part way walks what that one has not, and the first then walks nothing the second finished."""
+    path, inner, begun = a_document_of("twice"), [], []
+
+    def other(period):
+        if period == CHECKED // 4 and not begun:
+            begun.append(period)
+            inner.append(bare_counted(path))
+    code, mine = bare_counted(path, at_period=other)
+    if not inner:
+        return ["the second walk was never begun"]
+    theirs = inner[0][1]
+    filed = places_filed(path)
+    twice = sorted({str(held.place(r)) for r in mine} & {str(held.place(r)) for r in theirs})
+    return ([f"the walks ended with {code} and {inner[0][0]}"] * bool(code or inner[0][0])
+            + [f"both walked {k}" for k in twice]
+            + [f"the results hold {len(filed)} runs where the two walked {len(mine) + len(theirs)}"] * (len(filed) != len(mine) + len(theirs))
+            + ["the second walk walked nothing"] * (not theirs))
 
 
 def stored():
@@ -741,6 +816,7 @@ if LARGE:
         pstats.Stats(prof, stream=sys.stdout).strip_dirs().print_callers(os.environ["MINIATURE_WHY"])
 for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", results_travel),
                       ("O14", other_code), ("O15", two_writers), ("O16", past_its_bytes), ("O17", tuned_under_a_size), ("O18", moved_by_accident),
+                      ("O19", killed_and_run_again), ("O20", started_twice),
                       ("raises", a_cutter_raises)):
     try:
         said = check()

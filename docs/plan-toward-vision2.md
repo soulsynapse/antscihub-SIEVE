@@ -26,3 +26,24 @@ order they depend in. Validation is not among them: it is coming, across several
 6. A video is the cut above a region. The file tool's matches are cuts as regions and periods
    are, a run walks each, and the player says of each what is held, what can run and what cannot
    and why. Case 6 and 8, and the story whole, held against ten documents walked one at a time.
+
+## Settled with him, 2026-11-29
+
+- Cut files are of the footage and a region alone, and lie with the footage, the store where
+  that folder cannot be written; results are of a document and lie beside it. A study's folder
+  copied carries both. `docs/spec/cut-files.md` has them in the store, and line 2's branch does
+  not move them: it is a branch of its own.
+- The size covers what no saved document of one study reaches, cut files among it.
+- A result of older code is shown with the mark, on the card and on the node, taken by no run,
+  and replaced when walked again.
+- Walk and bare both stay. They file results one way and walk the same cuts.
+- A video's region file has the video's name and lies beside it. What a video is of, treatment
+  or colony, is a row of a table beside the folder, read by a file tool and carried into what
+  leaves.
+- A result is filed under the innermost cut set by hand that holds all it read: the video's own
+  file for a node above every region or reading two, a nested region's own for one inside it.
+- A period's record is reached only while its cut is one the gate's result now makes.
+- Two writers of one region each merge at the write, under a lock held for the write alone, and a
+  player reads a file again where its size or time moved.
+- The check of a tool asks O1 of it alone on made footage: over a cut against over the whole,
+  twice, under two counts, in a new process.

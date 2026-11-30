@@ -55,25 +55,19 @@ that draws, each time any one of them could have moved.
 - [ ] A video is planned against the lengths its own results say and no other video's.
 - [ ] The list is shown, every folder and video of it, before any video's file is read; what is
   held of each comes after, of what is in view first, and the window takes input while it comes.
-- [ ] A save returns with no plan of the set made on the player's thread. What `toward-vision2`'s
-  "What is kept" says stands: nothing the saved document reaches under any video and region is
-  let go, and nothing is let go unasked.
+- [ ] A save only saves: it returns with no plan of the set made on the player's thread and asks
+  nothing. What the saved document does not reach is worked out after it, off that thread, and
+  the player says in a line that stays how far that has got, a count of the videos, and then how
+  much nothing reaches; where that passes the size set under Results kept, a button beside the
+  line lets the oldest go. What `toward-vision2`'s "What is kept" says stands: nothing the saved
+  document reaches under any video and region is let go, and nothing is let go unasked. On
+  Kendrick's word of 2026-11-30.
 - [ ] A file's footage print is read from the file once while its size and time stand, in any
   session.
 - [ ] A selector's card that lists its matches takes input with thousands of them.
   Check: a seam test, with what states a video handed in and counted on the test's thread:
   none on a row chosen, the named ones on a line from a walk; a one-off for the rest, timed
   over the footage of the finding and written there.
-
-Open: what a save does of results nothing reaches. Now a save works out, of everything on disk,
-which results no setting of the document reaches any more, and where those pass the size set
-under Results kept it asks, in a box, whether the oldest go. Working that out is a plan of every
-video, so it cannot be done before the save returns. Three forms: the save waits on it behind a
-bar; the save returns and the box comes whenever the answer does, over whatever is being done by
-then; or a save only saves, and the player says in a line that stays, once it knows, how much
-nothing reaches, with the letting go behind a button beside it. Recommended: the third. Kendrick
-on 2026-11-30 found the recommendation as first worded here unanswerable; not built until he
-picks.
 
 Not here: a faster plan. A plan a video is a few milliseconds; the cost is how many are made.
 
@@ -105,11 +99,9 @@ two. What it shows that he has not yet ruled on is under `Open:`.
 - [ ] Where a region node has `serve clip` on, the list says, before a walk is begun, that the
   walk writes clips first and of how many of the videos it is about to walk, Walk All's and the
   walk of what is chosen each of its own.
+- [ ] A video chosen by its name and not by a cell is shown at the region last shown, where it
+  has one of that name, and else at its first.
   Worth a look: the list over the footage of the finding.
-
-Open: which region is shown when a video is chosen by its name and not by a cell. The mock-up
-shows the region last shown, where the video has one of that name, and else its first; the
-other form is always its first. Built as the mock-up unless Kendrick says otherwise.
 
 ## What a walk of the set costs is known
 
@@ -129,10 +121,11 @@ written first are the cost, what is left is how the region tool writes many vide
 Where one process a video at a time is, see the `Open:` below.
 Where neither, the finding names what is. A session takes none of these unasked.
 
-Open: where walking the set in several processes lives. Kendrick, 2026-11-30: probably the
-region tool. Against that as read: the runner walks a set whose document has no region node,
-one video after another, so several processes for the walk cannot be the region tool's alone;
-what can be is its clips, several videos' written at once. Which he meant is his to say.
+How many videos are walked or cut at once is nothing the user sets, on Kendrick's word of
+2026-11-30: a tool says what a walk writes, the region tool by `serve clip`, and the runner
+says how many at once, from what the machine has and what it sees of its own rate. That is a
+spec of its own, written once the finding above says what there is to share out; nothing of it
+is built here.
 
-Not here: a walk of the set in several processes; a cut in time over a set; a set over more than
+Not here: the runner that walks several videos at once; a cut in time over a set; a set over more than
 one selector.

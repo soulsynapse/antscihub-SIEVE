@@ -1,8 +1,8 @@
 """A document's results, a folder beside it that opens it on the runs its walks made, good under
 their keys alone. A run is a Run, a walk's results over rows inside a cut and the file of the folder
 it is of. Folder is a File for each home, a video and a region of it, so a writer writes the file
-of what it walked; a File is the stamp and then a record a run, pickles a run once however often it
-writes, and keeps the runs another process wrote meanwhile. Runs is the runs held and which of them
+of what it walked; a File is the stamp and then a record a run, which a writer adds to and takes
+out of by name and never makes what it holds, so no process loses another's. Runs is the runs held and which of them
 a range is served from, a node at a time, told the chain as a Chain, and a node's values in a cut
 listed as a Listed; `marked` is the nodes whose held results were made under other code than lies on
 disk, and `made_now` what a Chain is told so that a walk is served none of them. Imports nothing of
@@ -11,6 +11,8 @@ chain now is."""
 import hashlib
 import os
 import pickle
+import struct
+import threading
 import time
 from contextlib import contextmanager
 from typing import NamedTuple
@@ -25,9 +27,10 @@ EXT = ".results"
 UNFILED = "unfiled"     # the file of a run that says no home
 LOCK_WAIT = 0.02        # seconds between tries at a file's lock
 LOCK_STALE = 30.0       # a lock older than this was left by a process that died, and is taken
-VERSION = 11
+VERSION = 12
 SAMPLE = 256    # the most rows per_row pickles
 COPY = 1 << 20  # the most bytes of a kept record in memory as the file is made again
+_LENGTH = struct.Struct("<Q")     # the bytes of what follows it, before a record's place and before its body
 
 
 def path_for(document):
@@ -102,36 +105,75 @@ def _rows(v):
     return out
 
 
-def _dump(f, runs):
-    """A record for each of `runs` at `f`'s position; where each lies, (offset, length), a run
-    that does not pickle leaving no record and lying at length 0."""
-    at = []
-    for start, rows, results, size, *more in runs:
-        cut, walked, of = (*more, None, None, None)[:3]
-        record = (start, rows, {nid: {k: _flat(v, rows) for k, v in r.items()} for nid, r in results.items()}, size, cut,
-                  None if walked is None else tuple((*w[:2], _flat(w[2], rows)) for w in walked), of)
-        was = f.tell()
-        try:
-            pickle.dump(record, f, protocol=pickle.HIGHEST_PROTOCOL)
-        except (OSError, MemoryError):      # the machine's refusal and not the value's: the run is tried again
-            raise
-        except Exception:       # a value pickle refuses, which raises whatever the value does
-            f.seek(was)
-            f.truncate()
-        at.append((was, f.tell() - was))
-    return at
-
-
-def _as_left(f):
-    """The (size, mtime) of the open file `f`, its writes flushed: taken of the handle, so no other process's file between."""
-    f.flush()
-    st = os.fstat(f.fileno())
-    return st.st_size, st.st_mtime_ns
-
-
 def place(run):
     """What two runs share where one is the other written by another process: its rows, its cut and each node's key."""
     return run.start, run.rows, run.cut, tuple(sorted((nid, str(r.get("key"))) for nid, r in run.results.items()))
+
+
+def _frame(f, run):
+    """A record of `run` at `f`'s position: its place and then its body, each behind its length,
+    the body's written last so a record cut short says none. False for a run that does not
+    pickle, which leaves no record."""
+    start, rows, results, size, *more = run
+    cut, walked, of = (*more, None, None, None)[:3]
+    body = (start, rows, {nid: {k: _flat(v, rows) for k, v in r.items()} for nid, r in results.items()}, size, cut,
+            None if walked is None else tuple((*w[:2], _flat(w[2], rows)) for w in walked), of)
+    was = f.tell()
+    head = pickle.dumps(place(run), protocol=pickle.HIGHEST_PROTOCOL)
+    f.write(_LENGTH.pack(len(head)))
+    f.write(head)
+    at = f.tell()
+    f.write(_LENGTH.pack(0))
+    try:
+        pickle.dump(body, f, protocol=pickle.HIGHEST_PROTOCOL)
+    except (OSError, MemoryError):      # the machine's refusal and not the value's: the run is tried again
+        raise
+    except Exception:       # a value pickle refuses, which raises whatever the value does
+        f.seek(was)
+        f.truncate()
+        return False
+    end = f.tell()
+    f.seek(at)
+    f.write(_LENGTH.pack(end - at - _LENGTH.size))
+    f.seek(end)
+    return True
+
+
+def _scan(f):
+    """([(place, where its record begins, where its body does, the body's length)], where the last
+    whole record ends) of the open file `f`, no body read; None for a file that begins with no
+    stamp of this form."""
+    try:
+        if not _stamped(pickle.load(f)):
+            return None
+    except Exception:       # a truncated or foreign pickle, which raises whatever its bytes spell
+        return None
+    size, out, end = os.fstat(f.fileno()).st_size, [], f.tell()
+    while True:
+        f.seek(end)
+        raw = f.read(_LENGTH.size)
+        if len(raw) < _LENGTH.size:
+            break
+        n = _LENGTH.unpack(raw)[0]
+        if end + n + 2 * _LENGTH.size > size:
+            break
+        try:
+            where = pickle.loads(f.read(n))
+        except Exception:
+            break
+        m = _LENGTH.unpack(f.read(_LENGTH.size))[0]
+        body = f.tell()
+        if not m or body + m > size:
+            break
+        out.append((where, end, body, m))
+        end = body + m
+    return out, end
+
+
+def _run(body):
+    start, rows, results, size, cut, walked, of = body
+    return Run(start, rows, {nid: {k: _rows(v) for k, v in r.items()} for nid, r in results.items()}, size,
+               cut, None if walked is None else tuple((*w[:2], _rows(w[2])) for w in walked), of)
 
 
 @contextmanager
@@ -162,148 +204,140 @@ def _locked(path):
 
 
 class File:
-    """The runs of one home at `path`. It knows where the record of each run it has read or written
-    lies, by the run's identity, so the interpreter's time in a write is the runs the file has not
-    had and never those it has: a run is pickled once. One thread at a time may call it."""
+    """The runs of one home at `path`, a record a run behind the stamp. A writer adds runs to it
+    and takes runs out of it by their place, under the file's lock, and never makes it what a
+    process holds: a run is in it until one is added of its place or it is dropped. One thread at
+    a time may call it."""
 
     def __init__(self, path):
         self.path = path
-        self._places = set()    # _place of each run this File last read or wrote: what another process's file has beside them came from elsewhere
-        self._had = None        # [(run, offset, length)], the records at path in their order; None when what is there is not known to be good
-        self._end = 0           # where the last good record ends: what lies past it is a write cut short
-        self._left = None       # the file's (size, mtime) as this File last read or wrote it
+        self._seen = set()      # the place of each run this File handed out, added or dropped: what the path has beside them is news
 
-    def _stat(self):
+    def _records(self, f):
+        """`_scan`'s records of `f` with the last of each place alone, and where the last whole record ends; None as `_scan`."""
+        got = _scan(f)
+        return got and (list({where: (where, *rest) for where, *rest in got[0]}.values()), got[1], len(got[0]))
+
+    def _read(self, only_news):
         try:
-            s = os.stat(self.path)
+            f = open(self.path, "rb")
         except OSError:
-            return None
-        return s.st_size, s.st_mtime_ns
-
-    def _known(self):
-        """The records this File holds of the path, None where another process has written or
-        removed it since, whose offsets would then point into a file this one never read."""
-        if self._had is not None and self._stat() != self._left:
-            self._had = None
-        return self._had
+            return []
+        with f:
+            runs = []
+            for where, _, body, n in (self._records(f) or ([],))[0]:
+                if only_news and where in self._seen:
+                    continue
+                f.seek(body)
+                try:
+                    runs.append(_run(pickle.loads(f.read(n))))
+                except Exception:       # a body that does not read is no run of the file
+                    continue
+                self._seen.add(where)
+            return runs
 
     def load(self):
-        """The runs at the path, up to the first record that does not read; [] for a file that is
-        absent, does not read or begins with no stamp of this form."""
-        self._had, had, self._left = None, [], None
-        try:
-            with open(self.path, "rb") as f:
-                left = _as_left(f)
-                if not _stamped(pickle.load(f)):
-                    return []
-                self._had, self._end = had, f.tell()
-                while True:
-                    start, rows, results, size, cut, walked, of = pickle.load(f)
-                    run = Run(start, rows, {nid: {k: _rows(v) for k, v in r.items()} for nid, r in results.items()}, size,
-                              cut, None if walked is None else tuple((*w[:2], _rows(w[2])) for w in walked), of)
-                    had.append((run, self._end, f.tell() - self._end))
-                    self._end = f.tell()
-        except Exception:       # the file's end, or a truncated or foreign pickle, which raises whatever its bytes spell
-            if self._had is not None:
-                self._left = left
-            return [run for run, _, _ in had]
+        """Every run at the path, of two of one place the one added last; [] for a file that is
+        absent or begins with no stamp of this form."""
+        return self._read(False)
 
-    def has(self, runs):
-        """Whether the path is known to hold `runs` and no other run; of no runs, whether nothing is there."""
-        if self._known() is None:
-            return not runs and not os.path.exists(self.path)
-        return len(self._had) == len(runs) and {id(run) for run, _, _ in self._had} == {id(run) for run in runs}
+    def news(self):
+        """The runs at the path this File has neither handed out, added nor dropped."""
+        return self._read(True)
 
-    def write_among(self, runs):
-        """`write`, under the file's lock, and where another process wrote the path since this File
-        read or wrote it, of `runs` and behind them every run now there that this File never had
-        and that is no run of `runs` by its rows, cut and keys. Returns (those runs, the caller's
-        to hold; what `write` returns). A run this File had and `runs` lacks is let go, as by `write`."""
+    def add(self, runs):
+        """Puts `runs` behind the records the path has, each standing in for a run there of its
+        place; a file absent or of no stamp of this form is made new. Returns the runs that did
+        not pickle, which are left out. OSError when the file cannot be written and MemoryError
+        when a run cannot be pickled for want of room, the runs before it added."""
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        refused = []
         with _locked(self.path):
-            came = []
-            if self._known() is None and os.path.exists(self.path):
-                mine = self._places | {place(run) for run in runs}
-                came = [run for run in self.load() if place(run) not in mine]
-            refused = self.write([*runs, *came])
-            self._places = {place(run) for run in (*runs, *came)}
-            return came, refused
-
-    def write(self, runs):
-        """Leaves `runs` at the path in their order, those the file has first: the new are added
-        behind the file's when it has no other, and else the file is made again, whole or not at
-        all, the records of the runs kept copied as bytes; of no runs it leaves a file that loads
-        as none. Returns the runs that did not pickle:
-        each is left out of the file and counted as had, so it is tried once and costs the others
-        nothing. OSError when the file cannot be written and MemoryError when a run cannot be
-        pickled for want of room, the file then taken as unknown and the next write made of every
-        run."""
-        had, self._had = self._known(), None
-        asked = {id(r) for r in runs}
-        kept = [(run, at, n) for run, at, n in had or [] if id(run) in asked]
-        has = {id(run) for run, _, _ in kept}
-        new = [r for r in runs if id(r) not in has]
-        if had is not None and len(kept) == len(had):
-            with open(self.path, "r+b") as f:
-                f.seek(self._end)
-                f.truncate()
-                at = _dump(f, new)
-                end = f.tell()
-                left = _as_left(f)
-        else:
-            part, kept_at = f"{self.path}.part", []
             try:
-                with open(part, "wb") as f:
+                f = open(self.path, "r+b")
+            except FileNotFoundError:
+                f = open(self.path, "w+b")
+            with f:
+                got = self._records(f)
+                if got is None:
+                    f.seek(0)
+                    f.truncate()
                     pickle.dump(STAMP, f, protocol=pickle.HIGHEST_PROTOCOL)
-                    if kept:
-                        with open(self.path, "rb") as old:
-                            for _, was, n in kept:
-                                old.seek(was)
-                                kept_at.append((f.tell(), n))
-                                while n and (piece := old.read(min(n, COPY))):
-                                    n -= f.write(piece)
-                                if n:
-                                    raise OSError(f"{self.path} ends inside a record it had")
-                    at = _dump(f, new)
-                    end = f.tell()
-                    left = _as_left(f)
-                replace_retried(part, self.path)      # the old file is closed by here: an open reader refuses the replace on Windows
-            finally:
-                if os.path.exists(part):
-                    os.remove(part)
-            kept = [(run, *where) for (run, _, _), where in zip(kept, kept_at)]
-        self._had, self._end = kept + [(run, *where) for run, where in zip(new, at)], end
-        self._left = left
-        return [run for run, (_, n) in zip(new, at) if not n]
+                    got = ([], f.tell(), 0)
+                live, end, count = got
+                f.seek(end)
+                f.truncate()
+                places = {where for where, *_ in live}
+                for run in runs:
+                    if _frame(f, run):
+                        count += 1
+                        places.add(place(run))
+                    else:
+                        refused.append(run)
+                    self._seen.add(place(run))
+            if count > 2 * len(places):     # more records stood in for than standing: the file is made again of those that stand
+                self._remake(lambda where: True)
+        return refused
+
+    def drop(self, places):
+        """Takes the runs of `places` out of the path, the file made again without them, whole or
+        not at all; nothing where it holds none of them. OSError when it cannot be written."""
+        self._seen |= set(places)
+        if not os.path.exists(self.path):
+            return
+        with _locked(self.path):
+            with open(self.path, "rb") as f:
+                got = self._records(f)
+            if got is None or any(where in places for where, *_ in got[0]):
+                self._remake(lambda where: where not in places)
+
+    def clear(self):
+        """Leaves the path holding no run, where there is a file."""
+        if os.path.exists(self.path):
+            with _locked(self.path):
+                self._remake(lambda where: False)
+        self._seen = set()
+
+    def _remake(self, keeps):
+        """The path made again of the records whose place `keeps` answers for, their bytes copied;
+        the caller holds the lock."""
+        part = f"{self.path}.part"
+        try:
+            with open(part, "wb") as f, open(self.path, "rb") as old:
+                pickle.dump(STAMP, f, protocol=pickle.HIGHEST_PROTOCOL)
+                for where, was, body, n in (self._records(old) or ([],))[0]:
+                    if keeps(where):
+                        old.seek(was)
+                        n += body - was
+                        while n and (piece := old.read(min(n, COPY))):
+                            n -= f.write(piece)
+            replace_retried(part, self.path)      # both are closed by here: an open reader refuses the replace on Windows
+        finally:
+            if os.path.exists(part):
+                os.remove(part)
 
 
 class Folder:
-    """The results of a document, the folder at `path`: a File for each home, named by it. One
-    thread at a time may call it."""
+    """The results of a document, the folder at `path`: a File for each home, named by it. Its
+    calls take one another's turn, so a writer's thread and another may both call it."""
 
     def __init__(self, path):
         self.path = path
         self._files = {}        # home -> its File
+        self._turn = threading.RLock()
 
     def _file(self, of):
         if of not in self._files:
             self._files[of] = File(os.path.join(self.path, f"{of or UNFILED}{EXT}"))
         return self._files[of]
 
-    def load(self):
-        """Every run of every file of the folder, a file's as File.load reads them; [] with no folder."""
+    def homes(self):
+        """The home of each file the folder has, None the one of runs that say none."""
         try:
             names = sorted(n for n in os.listdir(self.path) if n.endswith(EXT))
         except OSError:
             return []
-        runs = []
-        for name in names:
-            of = name[:-len(EXT)]
-            file = self._file(None if of == UNFILED else of)
-            had = file.load()
-            file._places = {place(run) for run in had}
-            runs += had
-        return runs
+        return [None if n[:-len(EXT)] == UNFILED else n[:-len(EXT)] for n in names]
 
     def _by_home(self, runs):
         by = {}
@@ -311,32 +345,36 @@ class Folder:
             by.setdefault(run.home, []).append(run)
         return by
 
-    def has(self, runs):
-        """Whether the folder is known to hold `runs` and no other run."""
-        by = self._by_home(runs)
-        return all(self._file(of).has(by.get(of, [])) for of in {*by, *self._files})
+    def load(self, homes=None):
+        """Every run of the files of `homes`, every file's with none, as File.load reads them."""
+        with self._turn:
+            return [run for of in (self.homes() if homes is None else sorted(homes, key=str)) for run in self._file(of).load()]
 
-    def write(self, runs):
-        """Leaves `runs` in the folder, each in its home's file, a file written only where it is not
-        known to hold just its runs, by File.write_among: so with the runs another process filed
-        there since. Returns (those runs, the caller's to hold; the runs that did not pickle).
-        OSError and MemoryError as File.write's, the files before the one that raised written."""
-        by, came, refused = self._by_home(runs), [], []
-        for of in sorted({*by, *self._files}, key=str):
-            file, mine = self._file(of), by.get(of, [])
-            if not file.has(mine):
-                more, bad = file.write_among(mine)
-                came += more
-                refused += bad
-        return came, refused
+    def news(self, homes=None):
+        """The runs of the files of `homes`, every file's with none, that this Folder has neither
+        handed out, added nor dropped: of a home not read before, all of them, and after that
+        what another process added."""
+        with self._turn:
+            return [run for of in (self.homes() if homes is None else sorted(homes, key=str)) for run in self._file(of).news()]
+
+    def add(self, runs):
+        """Each of `runs` added to its home's file by File.add; the runs that did not pickle."""
+        with self._turn:
+            return [run for of, mine in self._by_home(runs).items() for run in self._file(of).add(mine)]
+
+    def drop(self, runs):
+        """Each of `runs` taken out of its home's file by its place, by File.drop."""
+        with self._turn:
+            for of, mine in self._by_home(runs).items():
+                self._file(of).drop({place(run) for run in mine})
 
     def clear(self):
         """Leaves every file of the folder holding no run, another process's runs gone with them."""
-        self.load()
-        for file in self._files.values():
-            with _locked(file.path):
-                file.write([])
-                file._places = set()
+        with self._turn:
+            for of in self.homes():
+                self._file(of).clear()
+            for file in self._files.values():
+                file._seen = set()
 
 
 class Chain(NamedTuple):
@@ -421,6 +459,7 @@ class Runs:
 
     def __init__(self, limit, size_of):
         self.limit, self.size_of, self.all = limit, size_of, []
+        self.came, self.replaced = [], []       # of the last hold: the run it held, and the runs that went for it as ones it stands in for and not for the limit
         self._made = (None, 0, set())
         self._by_node = (None, 0, {}, {})
         self._index = (None, None, None, 0)     # (`all` as indexed, each run's first row, its row past the last, their bytes together)
@@ -572,10 +611,12 @@ class Runs:
             if out is new:      # refused: the runs it stood in for stay
                 came.clear()
                 del gone[:served]
+                served = 0
                 self.all = [run for run in before if run is not new and not any(run is g for g in gone)]
             else:
                 gone.append(out)
                 self.all = [run for run in self.all if run is not out]
+        self.came, self.replaced = came, gone[:served]
         return [(run.start, run.start + run.rows) for run in (*gone, *came)]
 
     def over(self, s, n, chain, walk, cut=None):

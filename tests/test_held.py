@@ -1,7 +1,7 @@
 """What a later session reads back of the held file and what it refuses, that a write's cost is
-the runs the file has not had, which run a range is served from and which goes at the limit, and
+the runs it adds, which run a range is served from, which goes at the limit and is not said replaced, and
 which nodes are said stale by the code their held results were made under, what a replace refused
-leaves of the file, what two writers of one folder leave of each other's, and what a player's save leaves in the results and its Let Go leaves held,
+or cut short leaves of the file, what two writers of one folder leave of each other's, and what a player's save leaves in the results and its Let Go leaves held,
 under `period` and under a tool that cuts by no part of a result."""
 import os
 import pickle
@@ -14,23 +14,19 @@ import pytest
 from sieve_player import cut, held, replacing, theme
 
 
-def test_a_held_file_reads_back_by_the_form_of_its_records_alone_and_is_let_go_by_a_write_of_no_runs(tmp_path):
-    path = held.path_for(str(tmp_path / "doc.json"))
+def test_a_held_file_reads_back_by_the_form_of_its_records_alone(tmp_path):
+    path = str(tmp_path / "east.results")
     read = lambda: held.File(path).load()
     result = {"signal": np.arange(4, dtype=np.float32), "key": "k", "said": (0, 1, 2, 3), "code": {"count": "d"}}      # a tuple as long as the run is no row of it
-    held.File(path).write([(10, 4, {"count": result}, 16)])
-    (start, rows, results, *_), = read()
-    assert (start, rows) == (10, 4) and held.rows_of(results["count"], rows, 1, 2)["signal"].tolist() == [1.0, 2.0]
-    assert held.rows_of(results["count"], rows, 1, 2)["key"] == "k"
-    assert held.rows_of(results["count"], rows, 1, 2)["said"] == (0, 1, 2, 3)
-    assert held.rows_of(results["count"], rows, 1, 2)["code"] == {"count": "d"}
     tables = np.empty(4, object)
     tables[:] = [np.zeros(i, [("x", "f4")]) for i in range(4)]
-    held.File(path).write([held.Run(10, 4, {"count": result}, 16, (10, 14), (("blobs", "kb", tables), ("motion", "km", np.arange(4.0))))])
+    held.File(path).add([held.Run(10, 4, {"count": result}, 16, (10, 14), (("blobs", "kb", tables), ("motion", "km", np.arange(4.0))), "east")])
     (run,) = read()
-    assert run.cut == (10, 14) and [w[:2] for w in run.walked] == [("blobs", "kb"), ("motion", "km")]
+    assert (run.start, run.rows, run.cut, run.home) == (10, 4, (10, 14), "east")
+    assert held.rows_of(run.results["count"], 4, 1, 2)["signal"].tolist() == [1.0, 2.0]
+    assert held.rows_of(run.results["count"], 4, 1, 2)["said"] == (0, 1, 2, 3) and run.results["count"]["code"] == {"count": "d"}
+    assert [w[:2] for w in run.walked] == [("blobs", "kb"), ("motion", "km")]
     assert [len(t) for t in run.walked[0][2]] == [0, 1, 2, 3] and run.walked[1][2].tolist() == [0.0, 1.0, 2.0, 3.0]
-    held.File(path).write([(10, 4, {"count": result}, 16)])
     with open(path, "rb") as f:
         assert pickle.load(f) == (held.VERSION,)        # nothing of the tools' code: an edited tool leaves the runs serving
         records = f.read()
@@ -40,48 +36,42 @@ def test_a_held_file_reads_back_by_the_form_of_its_records_alone_and_is_let_go_b
             pickle.dump(stamp, f)
             f.write(records)
         return read()
-    assert begun_with((held.VERSION + 1,)) == [] and begun_with(held.VERSION) == []
-    file, had = held.File(path), begun_with((held.VERSION,))
-    file.write(had)
-    assert file.has(had) and not file.has([])
-    file.write([])
-    assert read() == [] and file.has([]) and not file.has(had)      # what a save asks before it leaves the file as it is
+    assert begun_with((held.VERSION + 1,)) == [] and begun_with(held.VERSION) == [] and len(begun_with((held.VERSION,))) == 1
     with open(path, "wb") as f:
         f.write(b"not a pickle")
     assert read() == [] and held.File(str(tmp_path / "absent")).load() == []
-    assert not held.File(path).has([]) and held.File(str(tmp_path / "absent")).has([])      # a file not read holds no runs only where none is there
+    held.File(path).add([run])                              # a file of no stamp of this form is made new
+    assert len(read()) == 1
 
 
-def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_refused_or_another_writer_leaves_no_file_broken(tmp_path, monkeypatch):
-    file = held.File(str(tmp_path / "doc.json.series"))
+def test_a_write_pickles_the_runs_it_adds_alone_and_one_cut_short_or_refused_leaves_no_file_broken(tmp_path, monkeypatch):
+    file = held.File(str(tmp_path / "east.results"))
     tables = np.empty(3, object)
     tables[:] = [np.zeros(n, [("id", "<i4")]) for n in (2, 0, 1)]
-    run = lambda start, **more: (start, 3, {"track": {"signal": np.full(3, start, np.float32), **more}}, 0)
+    run = lambda start, key="k", **more: held.Run(start, 3, {"track": {"signal": np.full(3, start, np.float32), "key": key, **more}}, 0)
+    starts = lambda: [r.start for r in held.File(file.path).load()]
     scalars = np.empty(3, object)
     scalars[:] = [np.array(float(n)) for n in range(3)]     # arrays with no rows to concatenate
     a, b, c, d = run(0, rows=tables, scalars=scalars), run(10), run(20), run(30)
-    file.write([a, b])
+    file.add([a, b])
     for was in (a, b):
-        was[2]["track"]["unpicklable"] = lambda: None       # a second pickling of a run the file has would raise
-    file.write([a, b, c])                                   # added behind
-    file.write([a, c, d])                                   # b let go: the file made again
+        was.results["track"]["unpicklable"] = lambda: None  # a second pickling of a run the file has would raise
+    file.add([c])                                           # added behind
+    file.drop({held.place(b)})                              # the file made again of the others' bytes
     never = run(40, long=np.zeros(1 << 17), fn=lambda: None)      # long enough that pickle writes it before it meets what it refuses
     size = os.path.getsize(file.path)
-    assert file.write([a, c, d, never]) == [never] and os.path.getsize(file.path) == size and file.write([a, c, d, never]) == []     # left out once, the others' records standing
-    back = held.File(file.path)
-    kept = back.load()
-    assert [(s, r["track"]["signal"].tolist()) for s, _, r, *_ in kept] == [(0, [0.0] * 3), (20, [20.0] * 3), (30, [30.0] * 3)]
-    first = kept[0][2]["track"]["rows"]
+    assert file.add([d, never]) == [never] and starts() == [0, 20, 30]
+    kept = held.File(file.path).load()
+    first = kept[0].results["track"]["rows"]
     assert [len(t) for t in first] == [2, 0, 1] and first[0].dtype == tables[0].dtype
-    assert [float(x) for x in kept[0][2]["track"]["scalars"]] == [0.0, 1.0, 2.0]
+    assert [float(x) for x in kept[0].results["track"]["scalars"]] == [0.0, 1.0, 2.0]
     whole = os.path.getsize(file.path)
+    assert whole > size
     with open(file.path, "r+b") as f:
         f.truncate(whole - 4)                               # a write cut short in its last record
-    kept = back.load()
-    kept[0][2]["track"]["unpicklable"] = lambda: None       # what it loaded it knows, and does not pickle again
-    assert back.write([*kept, d]) == []
-    del kept[0][2]["track"]["unpicklable"]
-    assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30] and os.path.getsize(file.path) == whole     # written over what was cut short, not behind it
+    assert starts() == [0, 20]
+    file.add([d])
+    assert starts() == [0, 20, 30] and os.path.getsize(file.path) == whole     # written over what was cut short, not behind it
     was, tries = Path(file.path).read_bytes(), []
 
     def refused(part, path):
@@ -92,42 +82,43 @@ def test_a_run_is_pickled_once_however_the_file_is_written_after_and_a_replace_r
         patched.setattr(replacing, "WAITS", (0, 0))
         patched.setattr(os, "replace", refused)
         with pytest.raises(PermissionError):
-            back.write(kept)                                # d let go: the file made again, its replace refused after every wait
-    assert len(tries) == 3 and Path(file.path).read_bytes() == was and not os.path.exists(f"{file.path}.part") and not back.has(kept)
-    assert not back.has([*kept, d])                         # nor what it had: the file is taken as unknown
-    back.write(kept)
-    assert [s for s, *_ in held.File(file.path).load()] == [0, 20]
-    held.File(file.path).write([run(50)])                   # another process's File writes the path over
-    assert not back.has(kept)
-    back.write([*kept, d])
-    assert [s for s, *_ in held.File(file.path).load()] == [0, 20, 30]     # made whole of its own runs, never added at an offset into the other's
+            file.drop({held.place(d)})                      # the file made again, its replace refused after every wait
+    assert len(tries) == 3 and Path(file.path).read_bytes() == was and not os.path.exists(f"{file.path}.part") and not os.path.exists(f"{file.path}.lock")
+    file.drop({held.place(d)})
+    assert starts() == [0, 20]
+    again = [run(20) for _ in range(3)]                     # of a place the file has: each stands in for the one before
+    for r in again:
+        file.add([r])
+    assert starts() == [0, 20] and held.File(file.path).load()[1].results["track"]["signal"].tolist() == [20.0] * 3
+    assert os.path.getsize(file.path) < whole               # and the file is made again of those that stand, not grown by each
 
 
-def test_two_writers_of_a_documents_results_each_keep_what_the_other_filed_and_write_only_their_own_regions_file(tmp_path):
+def test_two_writers_of_a_documents_results_add_and_take_out_by_name_and_neither_loses_the_others(tmp_path):
     def run(start, of, key="k"):
         return held.Run(start, 2, {"count": {"signal": np.arange(2.0), "key": key}}, 16, None, None, of)
 
     def left():
         return sorted((r.home, r.start, r.results["count"]["key"]) for r in held.Folder(path).load())
 
+    told = lambda runs: [(r.home, r.start) for r in runs]
     path = held.path_for(str(tmp_path / "doc.sieve"))
     one, other = held.Folder(path), held.Folder(path)
-    a, b, c = run(0, "east"), run(10, "east"), run(0, "west")
-    assert one.write([a]) == ([], []) and one.has([a])
-    theirs, _ = other.write([b, c])                         # of one region, and of another: a file each
-    assert [(r.home, r.start) for r in theirs] == [("east", 0)] and sorted(os.listdir(path)) == [f"east{held.EXT}", f"west{held.EXT}"]
+    a, b, c, d = run(0, "east"), run(10, "east"), run(0, "west"), run(20, "east")
+    assert one.add([a]) == [] and one.news() == []
+    assert told(other.news(["east"])) == [("east", 0)]      # a home not read before: all of it
+    other.add([b, c])                                       # of one region, and of another: a file each
+    assert sorted(os.listdir(path)) == [f"east{held.EXT}", f"west{held.EXT}"] and one.homes() == ["east", "west"]
     west = os.stat(os.path.join(path, f"west{held.EXT}")).st_mtime_ns
-    assert not one.has([a])
-    d = run(20, "east")
-    came, _ = one.write([a, d])
-    assert [(r.home, r.start) for r in came] == [("east", 10)]
-    assert left() == [("east", 0, "k"), ("east", 10, "k"), ("east", 20, "k"), ("west", 0, "k")]
+    assert told(one.news(["east"])) == [("east", 10)] and one.news(["east"]) == []      # what another added, once
+    one.add([d])
+    one.drop([b])
+    assert left() == [("east", 0, "k"), ("east", 20, "k"), ("west", 0, "k")]
     assert os.stat(os.path.join(path, f"west{held.EXT}")).st_mtime_ns == west      # a region it held no run of is not its to write
-    other.write([b, c, *theirs, run(0, "east", "edited")])  # a run under another key lies beside the one of its rows
-    one.write([a, d])                                       # the run of row 10 it took and lets go is gone, not taken for the other's again
+    other.add([run(0, "east", "edited")])                   # a run under another key lies beside the one of its rows
     assert left() == [("east", 0, "edited"), ("east", 0, "k"), ("east", 20, "k"), ("west", 0, "k")]
+    assert told(one.news()) == [("east", 0), ("west", 0)]   # the edited one, and a home it had not read
     one.clear()
-    assert left() == [] and not os.path.exists(os.path.join(path, f"east{held.EXT}.lock"))
+    assert left() == [] and not os.path.exists(os.path.join(path, f"east{held.EXT}.lock")) and other.news() == []
 
 
 def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge_has_a_colour_for_no_other():
@@ -135,7 +126,7 @@ def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge
     assert set(theme.HELD) <= set(held.UNITS)
 
 
-def test_a_range_is_served_from_the_run_that_covers_it_under_the_chains_keys_and_the_limit_lets_go_of_left_keys_first():
+def test_a_range_is_served_from_the_run_that_covers_it_and_the_limit_lets_go_of_left_keys_first_and_says_none_of_them_replaced():
     own = {"a": (0, 0), "b": (0, 0)}       # each reads its own row alone, so a run serves whatever walk asks
     now, moved = held.Chain({"a": "ka", "b": "kb"}, frozenset({"a"}), own), held.Chain({"a": "ka", "b": "kb2"}, frozenset({"a"}), own)
     walk = (0, 100)
@@ -145,6 +136,7 @@ def test_a_range_is_served_from_the_run_that_covers_it_under_the_chains_keys_and
     hold = lambda start, rows, chain: runs.hold(start, rows, of(start, rows, chain), chain)
     assert hold(10, 4, now) and not hold(10, 4, now) and not runs.hold(10, 5, of(10, 4, now), now)
     assert hold(0, 20, now) and [run[:2] for run in runs] == [(0, 20)]      # the window's run, covered, went
+    assert [run.start for run in runs.came] == [0] and [run.start for run in runs.replaced] == [10]     # and is said replaced: the results' file lets it go too
     assert runs.over(12, 3, now, walk)["b"]["signal"].tolist() == [12.0, 13.0, 14.0] and runs.over(18, 5, now, walk) is None
     assert runs.over(12, 3, moved, walk) is None and runs.spans(moved) == [] and runs.spans(now) == [(0, 20)]
     part = runs.part(12, 3, moved, walk)
@@ -153,6 +145,7 @@ def test_a_range_is_served_from_the_run_that_covers_it_under_the_chains_keys_and
     assert hold(30, 4, moved) and hold(40, 4, now) and len(runs) == 3
     assert runs.from_first_row("a", "ka")[:2] == (0, 20) and runs.from_first_row("b", "kb2") is None
     assert hold(50, 4, moved) and [run[0] for run in runs] == [0, 40, 50]       # 0 has the most rows of a under its key, what part hands a walk: the oldest other goes
+    assert [run.start for run in runs.came] == [50] and runs.replaced == []     # for the limit, which no file is told: it stays in the results
     assert [(at, signal.tolist()) for signal, at, _ in runs.beside("a", "ka", 41, 2)] == [
         (0, [float(i) for i in range(20)]), (40, [40.0]), (43, [43.0]), (50, [50.0, 51.0, 52.0, 53.0])]
     gone = held.Chain({"a": "ka2", "b": "kb3"}, frozenset({"a"}), own)
@@ -173,6 +166,7 @@ def test_a_range_is_served_from_the_run_that_covers_it_under_the_chains_keys_and
     by_rows = held.Runs(12, lambda nid, r: len(r["signal"]))
     assert by_rows.hold(0, 5, of(0, 5, now), now) and by_rows.hold(10, 1, of(10, 1, now), now)
     assert not by_rows.hold(10, 4, of(10, 4, now), now) and [run[:2] for run in by_rows] == [(0, 5), (10, 1)]      # refused for the limit: the run it stood in for is held still
+    assert by_rows.came == [] and by_rows.replaced == []
     stacked, rows = held.Runs(100, lambda nid, r: 0), (("walked", "kw", np.zeros(4), 0),)
     assert stacked.hold(0, 4, of(0, 4, now), now) and stacked.hold(0, 4, of(0, 4, now), now, walked=rows) and not stacked.hold(0, 4, of(0, 4, now), now)
     assert [run.walked is not None for run in stacked] == [True]      # the run with the walked rows came for the one without, which does not come for it

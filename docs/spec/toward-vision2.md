@@ -17,13 +17,13 @@ region file; with no selector, the one video, and with no region file, the whole
 
 Assumes: nothing.
 
-- [ ] `docs/playground/sim/miniature.py` has an oracle that a player whose results pass its bytes
+- [x] `docs/playground/sim/miniature.py` has an oracle that a player whose results pass its bytes
   leaves on disk every run it filed, and it fails on the tree as it is.
-- [ ] A writer adds a run to a results file and takes one out, by name, and does nothing else to
+- [x] A writer adds a run to a results file and takes one out, by name, and does nothing else to
   it: no write makes a file equal to what a process holds. A run goes from a file where one that
   stands in for it came, where Let Go is pressed, and under "What is kept"; never for a limit on
   memory.
-- [ ] A player reads the files of the videos and regions its plan now walks and no other, and
+- [x] A player reads the files of the videos and regions its plan now walks and no other, and
   reads another's as the plan comes to it.
   Check: the miniature; `tests/test_held.py`'s seams, of adding and taking out.
 

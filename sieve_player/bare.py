@@ -93,22 +93,20 @@ def main(path, *roots):
         return wire.result_bytes(None if e is None else e.produces, result)
     runs = held.Runs(1 << 62, size_of)    # every run stays: the file is written of them all
     folder = held.Folder(held.path_for(doc.path)) if headless else None
-    filed = []                            # the runs this walk has filed, and with them those another process filed meanwhile
+    filed = []                            # the runs this walk has added to the results
 
     def hold(*args, **more):
         """Holds a run and, of a document, files it at once; False where the file did not land."""
-        was = set(runs)
         if not runs.hold(*args, **more) or folder is None:
             return True
-        new = [run for run in runs if run not in was]
-        again = {held.place(run) for run in new}
-        kept = [*(run for run in filed if held.place(run) not in again), *new]    # a run another walk filed of these rows, cut and keys is this one walked again
+        again = {held.place(run) for run in runs.came}
         try:
-            came, _ = folder.write(kept)
+            folder.drop([run for run in runs.replaced if held.place(run) not in again])
+            folder.add(runs.came)
         except OSError as e:
             say(failed=[0, "", f"{folder.path} was not written: {e}"])
             return False
-        filed[:] = [*kept, *came]
+        filed.extend(runs.came)
         return True
 
     def cut_result(nid, key, within):

@@ -10,7 +10,8 @@ under a cutter that does not say CUT_BY_A_PART no line below it before a clip wa
 saved, the two copied elsewhere and opened serve every run held without walking; O14, a held run
 made under a tool's older code is served after the code changes, its node marked as of other code;
 O15, a player and a bare walk of one document, each walking while the other holds runs, leave on
-disk every run of both;
+disk every run of both; O16, a player whose results pass the bytes it may hold leaves on disk
+every run it filed;
 and, of a cutting tool whose cut_extents raises, that its node says what was raised and nothing
 below it is fed.
 
@@ -80,7 +81,7 @@ store.CHOICE = os.path.join(SCRATCH, "store.txt")
 decoder.read_frame_times_ahead = lambda path, then=None: None
 decoder.STORE = None
 decoder.QUIET = True
-WRITE, held.File.write = held.File.write, lambda self, *a: []
+WRITE, held.Folder.add = held.Folder.add, lambda self, *a: []
 window.TELL = 0.0                   # every row told: no telling waits on a clock
 Worker.start = lambda self, *a: None
 window.PlayerWindow.ask_unsaved = lambda self: "discard"
@@ -205,12 +206,12 @@ def bare_document_and_clip():
     folder = Path(SCRATCH) / "bare-document"
     folder.mkdir()
     document(folder / "doc.json", clip(folder / "v.avi", CHECKED))
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     try:
         with contextlib.redirect_stdout(io.StringIO()) as said:
             code = bare.main(str(folder / "doc.json"), *ROOTS)
     finally:
-        held.File.write = lambda self, *a: []
+        held.Folder.add = lambda self, *a: []
     if code:
         return [f"the bare walk of the document ended with {code}: {said.getvalue().splitlines()[-1]}"]
     return served_unwalked(want, folder, BY_NAME["gray"])[1]
@@ -220,7 +221,7 @@ def two_writers():
     """O15: a player and a bare walk of one document, each walking while the other holds runs, leave on disk every run of both."""
     def filed(path):
         return {(nid, r.get("key"), run.cut, run.start) for run in held.Folder(held.path_for(path)).load() for nid, r in run.results.items()}
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     try:
         win = opened("two-writers")
         win._toggle_clip()
@@ -245,7 +246,7 @@ def two_writers():
         win._write_held(wait=True)
         left = filed(path)
     finally:
-        held.File.write = lambda self, *a: []
+        held.Folder.add = lambda self, *a: []
     if code:
         return [f"the bare walk of the document ended with {code}: {said.getvalue().splitlines()[-1]}"]
     return (["the player wrote nothing before the bare walk"] * (not mine) + ["the bare walk held nothing the player had not"] * (not both - mine)
@@ -258,7 +259,7 @@ def past_its_bytes():
     """O16: a player whose results pass the bytes it may hold leaves on disk every run it filed."""
     def filed(path):
         return {(nid, r.get("key"), run.cut, run.start) for run in held.Folder(held.path_for(path)).load() for nid, r in run.results.items()}
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     try:
         win = opened("past-its-bytes")
         win._toggle_clip()
@@ -266,14 +267,14 @@ def past_its_bytes():
         win.save_document()
         win._write_held(wait=True)
         before = filed(win.doc.path)
-        win.runs.limit = 1                              # every run held is past it: the next one held is the one that stays
+        win.runs.limit = sum(run.size for run in win.runs)      # full: each run that comes sends one held out of memory
         win.doc.node("smooth").params["reach"] += 4     # other keys below the cuts, so no run that comes stands in for one filed
         win._params_changed("smooth")
         walked_again(win)
         win._write_held(wait=True)
         left = filed(win.doc.path)
     finally:
-        held.File.write = lambda self, *a: []
+        held.Folder.add = lambda self, *a: []
     return (["the player filed nothing before its bytes ran out"] * (not before) + ["the player filed nothing after"] * (not left - before)
             + [f"a run memory let go is gone from the results: {k}" for k in sorted(map(str, before - left))])
 
@@ -288,7 +289,7 @@ def window_first():
     the results and no file to the store, a clip walk then holds what a clip walk alone holds,
     and with it walked there and an edit below the period, what a clip walk of the edited document holds."""
     had = stored()
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     try:
         win = opened("first")
         for at in (0, 2 * PERIOD + 1, CHECKED * PERIOD // 2):
@@ -297,7 +298,7 @@ def window_first():
         win.save_document()
         win._write_held(wait=True)
     finally:
-        held.File.write = lambda self, *a: []
+        held.Folder.add = lambda self, *a: []
     said = [f"{len(list(win.runs))} runs held of a window's walks alone"] * bool(list(win.runs))
     written = held.Folder(held.path_for(win.doc.path)).load()
     said += [f"the results hold {len(written)} runs of a window's walks alone"] * bool(written)
@@ -408,7 +409,7 @@ def player(folder):
 
 def saved_full_run(name):
     """A folder `name` whose document had a clip walk and was saved, its results written, and
-    what its player held; the caller sets held.File.write to WRITE first."""
+    what its player held; the caller sets held.Folder.add to WRITE first."""
     home = tables_home(name)
     first = player(home)
     turned(first)
@@ -438,7 +439,7 @@ def served_unwalked(want, folder, tool=None):
 
 def saved_cut_run(name):
     """A folder `name` of the cutter's own document, a clip walk made and the document saved with
-    its results, and what its player held; the caller sets held.File.write to WRITE first."""
+    its results, and what its player held; the caller sets held.Folder.add to WRITE first."""
     first = opened(name)
     first._toggle_clip()
     settled(first)
@@ -450,14 +451,14 @@ def results_travel():
     """O11: a full run made and the document saved, the document and its results copied
     elsewhere and opened: every run the first player held is served without walking, of a document
     of tables and of the cutter's own."""
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     try:
         home, want = saved_full_run("travels")
         said = served_unwalked(want, copied(home, "colleague"))[1]
         home, want = saved_cut_run("travels-cut")
         return said + [f"of the cutter's document: {d}" for d in served_unwalked(want, copied(home, "colleague-cut"), BY_NAME["gray"])[1]]
     finally:
-        held.File.write = lambda self, *a: []
+        held.Folder.add = lambda self, *a: []
 
 
 def other_code():
@@ -465,7 +466,7 @@ def other_code():
     its node is marked as of other code, a node below a cut in time as one above: a full run saved, then detect's code said changed, as the
     process imported it and as its file lies, and a player of a copy opened; and the cutter's own
     document saved, reduce's code said changed and a player of a copy opened."""
-    held.File.write = WRITE
+    held.Folder.add = WRITE
     imported, on_disk = registry._IMPORTED[id(DETECT)], registry.code_print
     try:
         home, want = saved_full_run("other-code")
@@ -487,7 +488,7 @@ def other_code():
         cut._show_stale()
         return said + [f"{nid}, of a tool of other code and below a cut in time, is not marked" for nid, tool, _ in BELOW if tool == "reduce" and not marks.get(nid)]
     finally:
-        held.File.write, registry.code_print = (lambda self, *a: []), on_disk
+        held.Folder.add, registry.code_print = (lambda self, *a: []), on_disk
         registry._IMPORTED[id(DETECT)] = imported
 
 

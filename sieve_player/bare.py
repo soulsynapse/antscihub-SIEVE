@@ -52,14 +52,13 @@ def main(path, *roots):
     among them, and a document one of whose set was not walked. Stdout is one JSON object a
     line: of a document of several, `{"walking": {"video", "<node> <param>": value}}` before each
     and `{"skipped": the same, "why"}` for one a node's file was not loaded for;
-    `{"cutting": [node, done, total]}` while a file
-    a node is to serve is written, `{"done", "total", "rate"}`, `{"count"}` where the stream ended
-    short, `{"clip": "held"}` for a clip not walked, `{"period", "of"}` with `"held": true` for
-    one not walked, then `{"refused": why}` or `{"failed": [row, node, text]}`, which exit 1 and
-    are said on stderr too, or of a job `{"results": path}`, and of a document `{"held": path}`
-    last where any of its set was walked. A job's file
-    pickles (the clip's results, their first row, fps, [(a cut's results, its first row, the cut
-    as heldwalks.period_run takes it), ...])."""
+    `{"cutting": [node, done, total]}` while a file a node is to serve is written, `{"done",
+    "total", "rate"}`, `{"count"}` where the stream ended short, `{"clip": "held"}` for a clip
+    not walked, `{"period", "of"}` with `"held": true` for one not walked, then `{"refused":
+    why}` or `{"failed": [row, node, text]}`, which exit 1 and are said on stderr too, or of a
+    job `{"results": path}`, and of a document `{"held": path}` last where any of its set was
+    walked. A job's file pickles (the clip's results, their first row, fps, [(a cut's results,
+    its first row, the cut as heldwalks.period_run takes it), ...])."""
     try:
         with open(path, encoding="utf-8") as f:
             j = json.load(f)

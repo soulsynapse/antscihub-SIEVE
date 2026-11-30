@@ -1839,7 +1839,8 @@ class PlayerWindow(QMainWindow):
 
     def _cut_files_ended(self, why):
         """The files a press of Walk clip found lacking are written, or were not: the cutting nodes
-        are asked again and the clip walked, a node still lacking its file saying so itself."""
+        are asked again and, where every file landed, the clip walked, a node still lacking its
+        file saying so itself."""
         if self._cutting is None:
             return
         (thread, pressed_on), self._cutting = self._cutting, None

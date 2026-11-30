@@ -17,7 +17,7 @@ def geometry(tmp_path, video, shapes):
     (tmp_path / f"{video}-geometry.json").write_text(json.dumps({"plate": [48, 64], "shapes": [{"name": s, "polygon": BOX} for s in shapes]}), encoding="utf-8")
 
 
-def a_set(tmp_path, videos):
+def a_set(tmp_path, videos, serve=False):
     """A saved document of every `<name>.avi` under tmp_path, to any depth, each cut by the regions its own `<name>-geometry.json` names and reduced below them."""
     for video, shapes in videos:
         (tmp_path / f"{video}.avi").parent.mkdir(exist_ok=True)
@@ -29,7 +29,7 @@ def a_set(tmp_path, videos):
     doc.add_node("file", (0.0, 0.0), {"pattern": "*.avi", "recurse": True}, "videos")
     doc.add_node("file", (0.0, 0.0), {"pattern": D.VIDEO_NAME + "-geometry.json", "recurse": True}, "shapes")
     for tool in ("region", "gray", "reduce"):
-        doc.add_node(tool, (0.0, 0.0), {"serve clip": False} if tool == "region" else None, tool)
+        doc.add_node(tool, (0.0, 0.0), {"serve clip": serve} if tool == "region" else None, tool)
     doc.connect(D.VIDEO_TOOL, "region")
     doc.connect("region", "gray")
     doc.connect("gray", "reduce")
@@ -86,12 +86,15 @@ def test_what_is_kept_of_a_set_is_what_from_nothing_says_after_each_thing_that_m
     assert after(lambda: [open(path, "wb").close() for path in of_a_left.reads]) == [("a.avi", "left"), ("a.avi", "right")]     # a run another process filed in the video's results file
     assert after(lambda: (tmp_path / "d.avi").write_bytes(b"d")) == [("d.avi",)]                # the selector matches one more
     assert after(lambda: (tmp_path / "d.avi").unlink()) == [] and len(s.videos) == 3
-    s.moved(s.videos[0])                                                            # as whoever saw a cut file of it land says
+    s.moved(s.videos[0])
     assert settled() == [("a.avi", "left"), ("a.avi", "right")]
+    s = Stating(a_set(tmp_path, (("a", ("left",)),), serve=True), TOOLS, folder)
+    doc = s.doc
+    assert ("a.avi", "left") in settled() and ("a.avi", "left") in after(lambda: None)      # one a walk still writes a cut file of: no file kept tells of it landing
 
 
 def test_a_cell_chosen_is_its_video_and_region_a_video_chosen_by_name_is_at_the_region_last_chosen_or_its_first_and_a_walk_of_what_is_chosen_is_of_it_alone(tmp_path):
-    doc = a_set(tmp_path, (("am/a", ("left", "right")), ("am/b", ("left", "right")), ("pm/c", ("left",)), ("pm/d", ("other",))))
+    doc = a_set(tmp_path, (("am/a", ("left", "right")), ("am/b", ("left", "right")), ("pm/a", ("left",)), ("pm/d", ("other",))))     # two of one name, in two folders
     s = Stating(doc, TOOLS)
     while s.step() is not None:
         pass
@@ -141,4 +144,9 @@ def test_a_cell_chosen_in_the_list_states_no_video_and_lists_the_videos_no_more_
     d.hide()
     win._walked_one()
     assert turned() == []
+    was = win._stating[0]
+    win.doc.node("reduce").params = {**win.doc.node("reduce").params, "method": "max"}
+    d.show()
+    win._look_at_the_set()
+    assert win._stating[0] is not was and turned() == ["a.avi", "a.avi", "b.avi", "b.avi", "c.avi"]       # a param edited: all of it from nothing
     win.close()

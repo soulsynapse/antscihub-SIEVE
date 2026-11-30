@@ -824,10 +824,24 @@ class PlayerWindow(QMainWindow):
                 else f"no setting reaches {size(unreached)} in {len(unreached):,} result{'s' * (len(unreached) != 1)}" if unreached else "")
         self.header.show_unreached(said, f"Let Go of the Oldest {len(gone):,}, {size(gone)}" if gone else "")
 
+    def ask_unreached(self, runs, size):
+        """Whether the oldest `runs` results of `size` bytes that no setting of the saved document
+        reaches are let go, asked by a dialog; kept unless Let Go is chosen."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Results no setting reaches")
+        box.setText(f"Let go of the oldest {runs:,} result{'s' * (runs != 1)}, {' '.join(held.in_units(size))}, that no setting of "
+                    f"{os.path.basename(self.doc.path)} as saved reaches? They are walked again if a setting is put back.")
+        go = box.addButton("Let Go", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(box.addButton("Keep", QMessageBox.ButtonRole.RejectRole))
+        theme.paint_caption(box)
+        box.exec()
+        return box.clickedButton() is go
+
     def _let_go_unreached(self):
         """The header's button: the oldest of what the pass found unreached is let go, down to
-        the size kept. Where the document, the open video or a results file is other than the
-        pass read, or a walk or a cut may be filing, nothing is let go and the pass is made again."""
+        the size kept, asked first. Where the document, the open video or a results file is other
+        than the pass read, or a walk or a cut may be filing, nothing is let go and the pass is
+        made again."""
         r = self._reaching
         _, gone = self._unreached()
         now = (self._text(), self.decoder.path if self.decoder is not None else None)
@@ -835,6 +849,8 @@ class PlayerWindow(QMainWindow):
             self._writer.join()
         if not gone or now != self._reach_of or self._all is not None or self._cutting is not None or self._file is None or not r.stands():
             return self._reach_from_nothing()
+        if not self.ask_unreached(len(gone), sum(k.bytes for k in gone)):
+            return
         try:
             self._file.drop_places([(k.home, k.place) for k in gone])
         except OSError as e:
@@ -1349,6 +1365,9 @@ class PlayerWindow(QMainWindow):
         refused = store.choose(path)
         self.header.show_store(store.folder(), refused)
         if not refused:
+            self._stating = None        # a cut file is looked for in the store: what is said of the set is of another
+            if self._listing() is not None:
+                self._look_at_the_set()
             self.sync()     # the cutting nodes are asked again, of the store chosen
             if self.graph is not None:
                 self.pane.set_cut_files_in_use(self.graph.cut_files_in_use(), again=True)

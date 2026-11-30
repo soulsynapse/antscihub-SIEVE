@@ -384,7 +384,7 @@ class VideosTable(QAbstractTableModel):
             return region if region is None or isinstance(region, Counter) else (self.set.state(region), self.set.frac(region), region == self.set.shown)
         if 0 < column <= len(self.names):
             if role == Qt.DisplayRole:
-                return "—" if region is None and not isinstance(node, Folder) and self.set.eaches(node) is not None else None
+                return "—" if region is None and not isinstance(node, Folder) and self.set.eaches(node) else None
             if role == Qt.TextAlignmentRole:
                 return int(Qt.AlignCenter)
             return theme.qgray(theme.INK_2 - 40) if role == Qt.ForegroundRole else None

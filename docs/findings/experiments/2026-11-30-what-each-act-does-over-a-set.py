@@ -22,7 +22,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 sys.path.insert(0, REPO)
 from PySide6.QtWidgets import QApplication
 
-from sieve_player import bare, configured, decoder, held
+from sieve_player import configured, decoder, held
 from sieve_player import document as D
 from sieve_player.window import PlayerWindow
 from tools import file, gray, reduce, region
@@ -142,6 +142,7 @@ def acts(path):
     act("one video's region file changed, and the list come back to", region_file_changed)
     act("a line from a walk of the set, of one video left", walk_line)
     act("the document saved, and its pass to its end", saved)
+    act("a watched file changed", win._pick_paths)
     act("the selector's rule changed", rule_changed)
     win._written = win._text()
     win.close()
@@ -168,5 +169,4 @@ def main():
 
 
 if __name__ == "__main__":
-    assert bare
     main()

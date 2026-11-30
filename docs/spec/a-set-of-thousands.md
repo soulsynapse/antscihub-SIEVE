@@ -28,7 +28,7 @@ Assumes: nothing.
 The finding has three, found by reading, on one document with no region. What else grows with
 the set is not known, and the rest of this spec is only as whole as that list.
 
-- [ ] A one-off counts, against made-up sets of several sizes, the calls that touch a video
+- [x] A one-off counts, against made-up sets of several sizes, the calls that touch a video
   (a footage print, a plan, a path input loaded, a results file opened, a selector's matches
   listed) under each act: a document opened, a selector's param changed, a watched file
   changed, the list opened, a row chosen, a save, a line from a walk of the set, a bare walk
@@ -38,7 +38,7 @@ the set is not known, and the rest of this spec is only as whole as that list.
 - [ ] The same acts are timed once in the player over the footage of the finding, with
   Kendrick's own document, regions and all, and the finding says of each what Kendrick waited.
   Check: the finding. The acts are Kendrick's to do; a session does not take his screen for them.
-- [ ] The finding says of each pass what it answers and who reads the answer when.
+- [x] The finding says of each pass what it answers and who reads the answer when.
   Check: the finding, a line a pass the one-off counted.
 
 Fork: a pass over the set the list above does not name. It is added under "The player's thread
@@ -51,28 +51,28 @@ Assumes: Every pass over the set is known.
 The window stops answering because each of these is worked out for every video, on the thread
 that draws, each time any one of them could have moved.
 
-- [ ] What is stated of a video and region, and what is said to be reached, is what working it
+- [x] What is stated of a video and region, and what is said to be reached, is what working it
   out from nothing would say, after each of: a param edited, a video's file replaced, a region
   file changed, added or removed, a cut file landed or deleted, a run filed by another process,
   the store chosen anew, the selector's matches changed. It is worked out again only for what
   one of those moved.
   Check: a seam test, each of those in turn against the answer from nothing.
-- [ ] A file a cutting tool wrote is no video of the configured set, whatever a selector's rule
+- [x] A file a cutting tool wrote is no video of the configured set, whatever a selector's rule
   matches.
   Check: a seam test.
-- [ ] A row chosen in the list works out nothing of any other video and lists no selector's
+- [x] A row chosen in the list works out nothing of any other video and lists no selector's
   matches again.
-- [ ] What a walk filed of a video is stated by the time the walk says the next, and of the last
+- [x] What a walk filed of a video is stated by the time the walk says the next, and of the last
   when it ends; no other video is stated again for it, and none while no list is open.
-- [ ] Two videos of one name in two folders are two rows, each with its own note.
-- [ ] A video is planned against the lengths its own results say and no other video's.
-- [ ] The list is shown, every folder and video of it, before any video's file is read; what is
+- [x] Two videos of one name in two folders are two rows, each with its own note.
+- [x] A video is planned against the lengths its own results say and no other video's.
+- [x] The list is shown, every folder and video of it, before any video's file is read; what is
   held of each comes after, of what is in view first, the player's thread doing no more of it a
   turn however large the set; until then a folder's bar and count say how many of the videos
   under it are yet to be read.
   Check: a seam test, the turns taken on the test's thread and the files read counted: the rows
   are there with none read, and a turn reads no more for a set ten times the size.
-- [ ] A save only saves: it returns with no plan of the set made on the player's thread and asks
+- [x] A save only saves: it returns with no plan of the set made on the player's thread and asks
   nothing. What the saved document does not reach is worked out after it, the player's thread
   doing no more of it a turn however large the set, and the player says in a line that stays
   how far that has got, a count of the videos, and then how much nothing reaches; where that
@@ -84,7 +84,7 @@ that draws, each time any one of them could have moved.
   Results Kept… reads the same pass. That pass is worked out from nothing each time, of no
   answer kept for the list: what is kept for the list is only ever shown, held in the player's
   memory and gone with it. On Kendrick's word of 2026-11-30.
-- [ ] A file's footage print is read from the file once while its size and time stand, in any
+- [x] A file's footage print is read from the file once while its size and time stand, in any
   session: what was read is kept in the document's results folder by the file's path, size and
   time, and the list and a save's pass take it from there. Losing what is kept costs the reading
   again and nothing else. A print kept of a file whose time is not older than the keeping is not
@@ -108,28 +108,28 @@ Assumes: The player's thread does not grow with the set.
 The mock-up is the form, on Kendrick's word of 2026-11-30: folders and a table over the other
 two.
 
-- [ ] The folders under the selector's own are a tree on the left, to any depth, each with a
+- [x] The folders under the selector's own are a tree on the left, to any depth, each with a
   bar of what is held of the regions under it and that as a count.
-- [ ] The table on the right is of the folder chosen: its own folders, then its own videos, a
+- [x] The table on the right is of the folder chosen: its own folders, then its own videos, a
   row each, and a column a region any video under it has. A video's cell is that region of it;
   a folder's cell is that region over every video under it. A row of a folder, entered, is the
   folder chosen.
-- [ ] A cell chosen is the video and region shown, as a row chosen is now.
-- [ ] The region columns share the width the table has, down to a floor, and a column too
+- [x] A cell chosen is the video and region shown, as a row chosen is now.
+- [x] The region columns share the width the table has, down to a floor, and a column too
   narrow for its name says it slanted; with more regions than fit, the table scrolls sideways
   with the name of the folder or video still in view.
-- [ ] A video the document is not walked under is a row saying why, with no cell.
-- [ ] The window has a title bar's maximize.
+- [x] A video the document is not walked under is a row saying why, with no cell.
+- [x] The window has a title bar's maximize.
   Check: a one-off that hands the list made-up sets, three folders deep and 16 and 40 regions
   a video, and writes its pictures with no window opened.
-- [ ] Beside Walk All is a walk of what is chosen: a folder and all under it, a video, or one
+- [x] Beside Walk All is a walk of what is chosen: a folder and all under it, a video, or one
   region of one video.
-- [ ] A folder's note says how many videos under it cannot be walked, in the colour a video's
+- [x] A folder's note says how many videos under it cannot be walked, in the colour a video's
   own "cannot" is in.
-- [ ] Where a region node has `serve clip` on, the list says, before a walk is begun, that the
+- [x] Where a region node has `serve clip` on, the list says, before a walk is begun, that the
   walk writes clips first and of how many of the videos it is about to walk, Walk All's and the
   walk of what is chosen each of its own.
-- [ ] A video chosen by its name and not by a cell is shown at the region last shown, where it
+- [x] A video chosen by its name and not by a cell is shown at the region last shown, where it
   has one of that name, and else at its first.
   Check: a seam test of what the runner is asked to walk with a folder, a video and one region
   chosen: those and no other. A test of the list's model, no window: a cell chosen gives its

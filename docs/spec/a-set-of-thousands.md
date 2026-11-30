@@ -85,7 +85,9 @@ that draws, each time any one of them could have moved.
 - [ ] A file's footage print is read from the file once while its size and time stand, in any
   session: what was read is kept in the document's results folder by the file's path, size and
   time, and the list and a save's pass take it from there. Losing what is kept costs the reading
-  again and nothing else. Where it is kept is a session's choice, Kendrick's to move.
+  again and nothing else. A print kept of a file whose time is not older than the keeping is not
+  trusted, the file being one that may still be written. In the results folder on Kendrick's
+  word of 2026-11-30.
   Check: a seam test, the files read counted: asked again with the process's own memory of it
   emptied, none is read; with the file's size changed, it is.
 - [ ] A selector's matches are listed once a change to its rule or its folder, and its card

@@ -254,6 +254,30 @@ def two_writers():
             + [f"the player's write lost {k}" for k in sorted(map(str, both - left))])
 
 
+def past_its_bytes():
+    """O16: a player whose results pass the bytes it may hold leaves on disk every run it filed."""
+    def filed(path):
+        return {(nid, r.get("key"), run.cut, run.start) for run in held.Folder(held.path_for(path)).load() for nid, r in run.results.items()}
+    held.File.write = WRITE
+    try:
+        win = opened("past-its-bytes")
+        win._toggle_clip()
+        settled(win)
+        win.save_document()
+        win._write_held(wait=True)
+        before = filed(win.doc.path)
+        win.runs.limit = 1                              # every run held is past it: the next one held is the one that stays
+        win.doc.node("smooth").params["reach"] += 4     # other keys below the cuts, so no run that comes stands in for one filed
+        win._params_changed("smooth")
+        walked_again(win)
+        win._write_held(wait=True)
+        left = filed(win.doc.path)
+    finally:
+        held.File.write = lambda self, *a: []
+    return (["the player filed nothing before its bytes ran out"] * (not before) + ["the player filed nothing after"] * (not left - before)
+            + [f"a run memory let go is gone from the results: {k}" for k in sorted(map(str, before - left))])
+
+
 def stored():
     """Every file under the store's folder."""
     return {str(Path(d) / f) for d, _, fs in os.walk(store.folder()) for f in fs}
@@ -646,7 +670,7 @@ if LARGE:
     if prof:
         pstats.Stats(prof, stream=sys.stdout).strip_dirs().print_callers(os.environ["MINIATURE_WHY"])
 for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", results_travel),
-                      ("O14", other_code), ("O15", two_writers), ("raises", a_cutter_raises)):
+                      ("O14", other_code), ("O15", two_writers), ("O16", past_its_bytes), ("raises", a_cutter_raises)):
     try:
         said = check()
     except Exception as e:

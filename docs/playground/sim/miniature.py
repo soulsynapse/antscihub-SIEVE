@@ -9,6 +9,8 @@ made or not, best effort where a period runs on past the window and no clip walk
 under a cutter that does not say CUT_BY_A_PART no line below it before a clip walk, its node saying it waits; O11, a full run made and the document
 saved, the two copied elsewhere and opened serve every run held without walking; O14, a held run
 made under a tool's older code is served after the code changes, its node marked as of other code;
+O15, a player and a bare walk of one document, each walking while the other holds runs, leave on
+disk every run of both;
 and, of a cutting tool whose cut_extents raises, that its node says what was raised and nothing
 below it is fed.
 
@@ -211,6 +213,44 @@ def bare_document_and_clip():
     if code:
         return [f"the bare walk of the document ended with {code}: {said.getvalue().splitlines()[-1]}"]
     return served_unwalked(want, folder, BY_NAME["gray"])[1]
+
+
+def two_writers():
+    """O15: a player and a bare walk of one document, each walking while the other holds runs, leave on disk every run of both."""
+    def filed(path):
+        return {(nid, r.get("key"), run.cut, run.start) for run in held.File(held.path_for(path)).load() for nid, r in run.results.items()}
+    held.File.write = WRITE
+    try:
+        win = opened("two-writers")
+        win._toggle_clip()
+        settled(win)
+        win.save_document()
+        win._write_held(wait=True)
+        path = win.doc.path
+        mine = filed(path)
+        with open(path, encoding="utf-8", newline="") as f:
+            text = f.read()
+        other = D.load(path, win.tools)
+        other.node("smooth").params["reach"] += 2       # what the bare walk walks is the player's document under another setting
+        D.save(other, path)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            code = bare.main(path, *ROOTS)
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        both = filed(path)
+        win.doc.node("smooth").params["reach"] += 4
+        win._params_changed("smooth")
+        walked_again(win)
+        win._write_held(wait=True)
+        left = filed(path)
+    finally:
+        held.File.write = lambda self, *a: []
+    if code:
+        return [f"the bare walk of the document ended with {code}: {said.getvalue().splitlines()[-1]}"]
+    return (["the player wrote nothing before the bare walk"] * (not mine) + ["the bare walk held nothing the player had not"] * (not both - mine)
+            + [f"the bare walk's write lost the player's {k}" for k in sorted(map(str, mine - both))]
+            + ["the player wrote nothing after the bare walk"] * (not left - both)
+            + [f"the player's write lost {k}" for k in sorted(map(str, both - left))])
 
 
 def stored():
@@ -603,7 +643,7 @@ if LARGE:
     if prof:
         pstats.Stats(prof, stream=sys.stdout).strip_dirs().print_callers(os.environ["MINIATURE_WHY"])
 for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", checkpoint_travels),
-                      ("O14", other_code), ("raises", a_cutter_raises)):
+                      ("O14", other_code), ("O15", two_writers), ("raises", a_cutter_raises)):
     try:
         said = check()
     except Exception as e:

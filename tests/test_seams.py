@@ -33,6 +33,7 @@ MAY_IMPORT = {
     "worker": {"decoder", "graph", "stream", "walk"},
     "heldwalks": {"cut", "held", "registry", "walk", "wire"},       # the held runs as the walks take them; no Qt, so a one-off drives them without a window
     "bare": {"budget", "configured", "decoder", "document", "graph", "held", "heldwalks", "machine", "registry", "walk", "wire"},      # the clip walk's own process: no window, no stream's reader, no Qt
+    "check": {"bare", "decoder", "document", "graph", "registry"},      # one tool asked on made footage as the player reads it; no Qt
     "configured": {"decoder", "document", "graph", "held", "plan", "registry"},      # the document planned under each video and region it is of, and what a results folder holds by name; no Qt
     "density": set(),
     "recent": {"replacing"},

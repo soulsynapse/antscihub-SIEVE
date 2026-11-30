@@ -86,7 +86,7 @@ Assumes: One runner; What is kept.
 
 Assumes: nothing.
 
-- [ ] A command asks of one tool, on made footage, that its result over a cut is its result over
+- [x] A command asks of one tool, on made footage, that its result over a cut is its result over
   the whole, twice, under two counts of rows, in a new process, and says which of its declarations
   a difference means.
   Check: the command on every tool under `tools/`, and on a tool made wrong in each way.

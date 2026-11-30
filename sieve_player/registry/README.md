@@ -114,4 +114,5 @@ category beside each tool.
 ```
 python -m sieve_player.registry [root ...]   # report; default root is tools/
 python -m sieve_player.registry --check
+python -m sieve_player.check <tool> [root ...]   # one tool run on made footage and asked whether it keeps what it declares; sieve_player/check.py
 ```

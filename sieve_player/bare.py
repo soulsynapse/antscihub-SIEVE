@@ -72,7 +72,7 @@ def main(path, *roots):
              "roots": [os.path.abspath(r) for r in roots] or [os.path.join(here, "tools")]}
     for root in j["roots"]:
         sys.path.insert(0, os.path.dirname(root))
-    from . import configured, held
+    from . import configured, decoder, held
     from .document import Document
     from .machine import full_speed
     from .registry import discover
@@ -84,6 +84,7 @@ def main(path, *roots):
     if not headless:
         return _walk(doc, tools, j["video"], None, j["out"])
     folder, worst, walked = held.Folder(held.path_for(doc.path)), 0, 0
+    decoder.KEPT = decoder.Prints(held.prints_for(doc.path))
     the_set = configured.the_set(doc, tools)
     if not the_set:
         say(refused="the document's selector matches no video")

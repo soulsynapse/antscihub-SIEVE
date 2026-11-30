@@ -60,7 +60,7 @@ import cv2
 import numpy as np
 
 from sieve_player.wire import NONE
-from tools._cutfile import QUALITIES, Cut, delete, folders_for, footage_of, landed_for, rect_key, rect_piece, unused, whole
+from tools._cutfile import QUALITIES, Cut, delete, folders_for, footage_of, is_cut_file, landed_for, rect_key, rect_piece, unused, whole
 from tools._draw import contour as draw_contour
 from tools._table import moments, plane_dtype, with_column
 

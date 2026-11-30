@@ -39,6 +39,7 @@ _HINTS = {
     "cut_file": "def cut_file(video, footage, params): ...  # a node that cuts serves a file: the path of the file the tool wrote of what run hands out of video, whose decoder.footage_print is footage, under params, exact or lossy as the tool wrote it, or None where the node is to run; FileNotFoundError, saying why, where the params say to serve a file and there is none, and the node then does not run; a node that reads the video node, or a node that serves a file, in which case video is that file, serves it; never a file written over",
     "cut_files": "def cut_files(video, footage, params): ...  # beside cut_file: every file the node would serve under some choice of its params",
     "write_cut_files": "def write_cut_files(video, footage, params, told=None): ...  # beside cut_file: writes every file the node is to serve of video that is not there and returns once they have landed, calling told(done, total) as it goes; raises, saying why, where one did not land. A walk of the document with no one watching calls it before it walks",
+    "is_cut_file": "def is_cut_file(path): ...  # beside cut_file: whether the file at path is one the tool wrote of a video, told by where it lies and how it is named and by no read of it; a selector's match that is one is no video of the document's set",
     "configured": "def configured(params): ...  # a tool set up for several values of a param: {param: every value of it}; a run of the document is of each, and a result under any is one the document reaches",
 }
 FACETS = tuple(_HINTS)
@@ -274,6 +275,11 @@ def write_cut_files_of(tool):
     return probe(tool, "write_cut_files")
 
 
+def is_cut_file_of(tool):
+    """The tool's is_cut_file, or None."""
+    return probe(tool, "is_cut_file")
+
+
 def configured_of(tool):
     """The tool's configured, or None."""
     return probe(tool, "configured")
@@ -286,7 +292,7 @@ READERS = {
     "PRODUCES": ("produces", "is_selector"), "PARAMS": ("params", "defaults", "changes_nothing", "computed"), "settings": ("settings_of",), "INPUTS": ("inputs",),
     "OPTIONAL": ("optional",), "STATIC": ("static",), "PATHS": ("paths",), "CUT_BY": ("cut_by",), "CUT_BY_A_PART": ("cut_by_a_part",), "cut_extents": ("cuts", "hands_down_what_it_reads", "cut_extents_of"), "cut_file": ("serves_cut_file",), "reach_in_rows": ("reach_of",),
     "cut_files": ("names_cut_files",), "step": ("steps",), "draw": ("draws",), "fold": ("fold_of",),
-    "key_params": ("key_params_of",), "pick": ("pick_of",), "matches": ("matches_of",), "configured": ("configured_of",), "write_cut_files": ("write_cut_files_of",),
+    "key_params": ("key_params_of",), "pick": ("pick_of",), "matches": ("matches_of",), "configured": ("configured_of",), "write_cut_files": ("write_cut_files_of",), "is_cut_file": ("is_cut_file_of",),
 }
 
 
@@ -459,4 +465,4 @@ def signature(tool):
 
 __all__ = ["MARKER", "FACETS", "WIDGET_FACETS", "READERS", "KINDS", "Entry", "is_tool", "probe", "hint", "discover", "code_print", "imported_print", "types", "CATEGORIES", "category",
            "description", "signature", "name", "by_name", "kind", "expects", "produces", "params", "defaults", "changes_nothing", "computed", "settings_of", "inputs", "optional", "cut_by", "static", "paths",
-           "is_selector", "cuts", "hands_down_what_it_reads", "cut_extents_of", "cut_by_a_part", "reach_of", "serves_cut_file", "names_cut_files", "steps", "draws", "fold_of", "key_params_of", "pick_of", "matches_of", "configured_of", "write_cut_files_of"]
+           "is_selector", "cuts", "hands_down_what_it_reads", "cut_extents_of", "cut_by_a_part", "reach_of", "serves_cut_file", "names_cut_files", "steps", "draws", "fold_of", "key_params_of", "pick_of", "matches_of", "configured_of", "write_cut_files_of", "is_cut_file_of"]

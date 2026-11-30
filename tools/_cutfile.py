@@ -48,13 +48,18 @@ def _under(path):
     return None if m is None else os.path.join(os.path.dirname(os.path.abspath(path)), m[1])
 
 
+def is_cut_file(path):
+    """Whether `path` is where a cut file lies and named as one: under BESIDE or the store, with a key in its name."""
+    at = _same(path)
+    return _under(path) is not None and (at.startswith(_same(store.folder()) + os.sep) or os.path.normcase(BESIDE) in at.split(os.sep))
+
+
 def folders_for(video, footage):
     """Every folder the cut files of `video`, whose print is `footage`, are looked for in, the one
     they are written in first where it can be written: under a cut file, the folder beside it
     named by its key; for any other video, the folder named by the print under BESIDE in the
     video's folder, and then the one under the store as it is now."""
-    at = _same(video)
-    if _under(video) is not None and (at.startswith(_same(store.folder()) + os.sep) or os.path.normcase(BESIDE) in at.split(os.sep)):
+    if is_cut_file(video):
         return [_under(video)]
     return [os.path.join(os.path.dirname(os.path.abspath(video)), BESIDE, footage), os.path.join(store.folder(), footage)]
 

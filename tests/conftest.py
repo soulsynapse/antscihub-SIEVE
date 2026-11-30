@@ -20,6 +20,7 @@ def nothing_read_ahead(monkeypatch):
     from sieve_player import decoder
     monkeypatch.setattr(decoder, "read_frame_times_ahead", lambda path, then=None: None)
     monkeypatch.setattr(decoder, "STORE", None)
+    monkeypatch.setattr(decoder, "KEPT", None)      # a window sets it to its document's folder, gone with the test
 
 
 @pytest.fixture(autouse=True)

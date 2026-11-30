@@ -31,6 +31,7 @@ except ImportError:
 DIR = ".results"
 EXT = ".results"
 UNFILED = "unfiled"     # the file of a run that says no home
+PRINTS = "footage-prints.jsonl"     # beside the files of runs, and none of them
 LOCK_WAIT = 0.02        # seconds between tries at a file's lock
 LOCK_DENIED = 50        # tries at a lock's file that may be refused before the refusal is raised: Windows refuses one while a file of its name is being removed
 VERSION = 12
@@ -44,6 +45,11 @@ def path_for(document):
     return f"{document}{DIR}" if document else None
 
 
+def prints_for(document):
+    """The file in the results folder of the document saved at `document` that decoder.Prints keeps its footage prints in."""
+    return os.path.join(path_for(document), PRINTS)
+
+
 def home(record):
     """Which file of a document's folder a run walked of the cut.Record `record` is of: a digest of
     the footage, the pixels the cut keeps of it and the file that serves them, and of no row, so
@@ -52,6 +58,13 @@ def home(record):
     rect = record.extent.rect
     said = (record.footage, rect and tuple(int(v) for v in rect), record.file and record.file[1])
     return hashlib.sha1(repr(said).encode()).hexdigest()[:16]
+
+
+def home_of(entries, nodes):
+    """The home a run of the chain `nodes` is filed in, by a plan's `entries`: that of the cuts
+    the input of the first of them the plan has is of, None where it is of none."""
+    read = next((entries.get(entries[nid].src, entries[nid]) for nid in nodes if nid in entries), None)
+    return home(read.cuts[0]) if read is not None and read.cuts else None
 
 
 STAMP = (VERSION,)      # what a file begins with: the form of its records, and nothing of the tools' code or the footage, which a run's keys name
@@ -429,10 +442,11 @@ class Folder:
             for of, places in by.items():
                 self._file(of).drop(places)
 
-    def places(self):
-        """(home, place, bytes, when) of every run the folder has, as File.places says them."""
+    def places(self, homes=None):
+        """(home, place, bytes, when) of every run of the files of `homes`, every file's with
+        none, as File.places says them."""
         with self._turn:
-            return [(of, *said) for of in self.homes() for said in self._file(of).places()]
+            return [(of, *said) for of in (self.homes() if homes is None else sorted(homes, key=str)) for said in self._file(of).places()]
 
     def of_places(self, of, places):
         """The runs of `places` in the file of the home `of`, by File.of_places."""

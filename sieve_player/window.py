@@ -698,6 +698,7 @@ class PlayerWindow(QMainWindow):
         self.doc = doc
         self._shown, self._own, self._own_video, self._all_told = None, {}, None, {}
         self._taken, self._driven = {}, {}     # the loaders' memory is the document's: its files are read anew
+        self._keep_prints()
         doc.resolve(self.tools)
         self.canvas.set_document(doc)
         self.pane.set_document(doc)
@@ -734,6 +735,7 @@ class PlayerWindow(QMainWindow):
             return False
         self._written = self._text()
         self._note()
+        self._keep_prints()
         if self._writer is not None:
             self._writer.join()
         self._unwritten |= was != self.doc.path
@@ -741,6 +743,10 @@ class PlayerWindow(QMainWindow):
         self._keep_under_the_size()
         self._retitle()
         return True
+
+    def _keep_prints(self):
+        """The footage prints read from here on are kept in the document's results folder, and of a document never saved nowhere."""
+        decoder_module.KEPT = decoder_module.Prints(held.prints_for(self.doc.path)) if self.doc.path else None
 
     def kept(self):
         """A configured.Kept for every run the document's results hold, reached where the document
@@ -865,7 +871,7 @@ class PlayerWindow(QMainWindow):
     def the_set_stated(self):
         """configured.stated of the document against its results on disk, and which is shown: the
         one whose video is open and whose params the nodes have."""
-        stated = configured.stated(self.doc, self.tools, None if self._file is None else configured.Filed(self._file))
+        stated = configured.stated(self.doc, self.tools, self._file)
         video = None if self.decoder is None else self.decoder.path
 
         def is_shown(each):

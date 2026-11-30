@@ -110,6 +110,7 @@ category beside each tool.
 - `matches_of(tool)`
 - `configured_of(tool)` -- its `configured`, or None
 - `write_cut_files_of(tool)` -- its `write_cut_files`, or None
+- `is_cut_file_of(tool)` -- its `is_cut_file`, or None
 
 ```
 python -m sieve_player.registry [root ...]   # report; default root is tools/

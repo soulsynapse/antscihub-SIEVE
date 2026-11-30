@@ -173,6 +173,22 @@ def test_the_configured_set_is_each_video_under_every_region_of_the_file_its_own
     under = configured.under(doc, tools, the_set[1])
     assert under.node("region").params["choice"] == "right" and len(under.node("region").params["shapes"]) == 2
 
+    opened = []
+
+    class Folder:
+        def places(self, homes=None):
+            opened.append(homes)
+            return []
+    assert configured.stated_each(doc, tools, the_set[0], Folder()).of == 0 and opened and None not in opened     # of the results, only its own files
+
+    cut_of_a = tmp_path / "sieve-cuts" / "print" / "left-0123456789abcdef.mp4"
+    cut_of_a.parent.mkdir(parents=True)
+    cut_of_a.write_bytes(b"")
+    doc.node("videos").params.update(recurse=True, pattern="*.[am][vp][i4]")
+    assert cut_of_a in map(Path, file.matches(str(tmp_path), doc.node("videos").params))
+    assert [os.path.basename(v) for v in configured.videos(doc, tools)] == ["a.avi", "b.avi", "c.avi"]      # a clip a walk wrote is no video of the set
+    doc.node("videos").params.update(recurse=False, pattern="*.avi")
+
     def raising(*said):
         raise ValueError("no rule")
     with monkeypatch.context() as patched:

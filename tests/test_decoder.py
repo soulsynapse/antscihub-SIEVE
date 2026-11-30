@@ -170,3 +170,30 @@ def test_a_files_print_is_its_footages_wherever_it_lies_and_however_its_path_is_
     c.write_bytes(body[:-1] + b"x")
     assert footage_print(a) == footage_print(b) == footage_print(str(a).replace("\\", "/")) == footage_print(tmp_path / "sub" / ".." / "a.mp4")
     assert footage_print(c) != footage_print(a) and footage_print(a) != footage_print(tmp_path / "absent.mp4")
+
+
+def test_a_print_kept_is_read_from_no_file_in_another_session_until_the_file_moves_and_none_is_kept_of_a_file_just_written(tmp_path, monkeypatch):
+    import os
+    import time
+
+    from sieve_player import decoder
+
+    old, new = tmp_path / "old.mp4", tmp_path / "new.mp4"
+    old.write_bytes(b"a" * 10)
+    new.write_bytes(b"b" * 10)
+    long_ago = time.time_ns() - 100 * decoder.STILL_WRITTEN_NS
+    os.utime(old, ns=(long_ago, long_ago))
+    read = []
+    whole = decoder.footage_print
+    monkeypatch.setattr(decoder, "footage_print", lambda path: read.append(os.path.basename(path)) or whole(path))
+
+    def another_session():
+        monkeypatch.setattr(decoder, "_prints", {})
+        monkeypatch.setattr(decoder, "KEPT", decoder.Prints(str(tmp_path / "results" / "prints.jsonl")))
+        return decoder.footage_print_by_stamp(old), decoder.footage_print_by_stamp(new)
+
+    first = another_session()
+    assert another_session() == first and read == ["old.mp4", "new.mp4", "new.mp4"]     # the one just written is read again
+    old.write_bytes(b"c" * 11)
+    os.utime(old, ns=(long_ago, long_ago))
+    assert another_session()[0] != first[0] and read[3:] == ["old.mp4", "new.mp4"]      # its size moved

@@ -2,7 +2,8 @@
 of it says it is configured for. `planned` is the document's plan under one of the set, made with
 no decoder and no walk, a cutting node's gate answered from the results on disk; `reach` says of
 every run a results folder holds whether the document reaches it, `over` which go for a size,
-and `stated` of each of the set what is held of it and whether it is walked.
+and `stated_each` of one of the set what is held of it and whether it is walked, of the results
+only the files a walk of it files into opened.
 """
 import copy
 import itertools
@@ -45,20 +46,46 @@ class Stated(NamedTuple):
     note: str
 
 
-def stated(doc, tools, filed=None):
-    """A Stated for each of the configured set, against the Filed `filed`, a document with no
-    results having none. A video's stream is taken to have ended where that holds most."""
-    have = set() if filed is None else {(key, where[2]) for _, where, *_ in filed.said for _, key in where[3]}
-    out = []
-    for each in the_set(doc, tools):
-        cannot = each.cannot or ("" if each.video and os.path.isfile(each.video) else f"{each.video} is not a file")
-        best, note = (-1, 0), ""
-        for short in () if cannot else (None, *(filed.clips() if filed is not None else ())):
-            try:
-                p = planned(doc, tools, each, None if filed is None else filed.gate, short)
-            except Exception as e:      # a tool's rule is user code
-                cannot = f"{type(e).__name__}: {e}"
-                break
+def homes_of(p):
+    """The home of each results file a walk of the Plan `p` files into."""
+    return {held.home_of(p.entries, p.chain), *(held.home_of(p.entries, w.chain) for w in p.timed)}
+
+
+def filed_under(doc, tools, each, folder):
+    """(the Filed of the results files of the held.Folder `folder` that a walk of `doc` under
+    `each` files into, no other file opened, the plan under `each` against it or None where it
+    is still to make); (None, None) with no folder."""
+    homes, filed = set(), None
+    for _ in range(3) if folder is not None else ():     # a cut a result makes can be of another home, known once that result is read
+        p = planned(doc, tools, each, None if filed is None else filed.gate)
+        if filed is not None and homes_of(p) <= homes:
+            return filed, p
+        homes |= homes_of(p)
+        filed = Filed(folder, homes)
+    return filed, None
+
+
+def plans(doc, tools, each, filed=None, first=None):
+    """The plan of `doc` under `each`, then one for each count of rows a run in the results files
+    a walk of it files into says its stream ended at; against the Filed `filed`, and with none
+    the one plan, no cutting node cut by a result. `first` is the first where it is made."""
+    p = first or planned(doc, tools, each, None if filed is None else filed.gate)
+    yield p
+    for short in () if filed is None else filed.clips(homes_of(p)):
+        yield planned(doc, tools, each, filed.gate, short)
+
+
+def stated_each(doc, tools, each, folder=None):
+    """The Stated of `each`, one of the configured set of `doc`, against the results in the
+    held.Folder `folder`, a document with no results having none: of the folder, the files a
+    walk of it files into are opened and no other. Its stream is taken to have ended where that
+    holds most."""
+    cannot = each.cannot or ("" if each.video and os.path.isfile(each.video) else f"{each.video} is not a file")
+    best, note = (-1, 0), ""
+    try:
+        filed, first = (None, None) if cannot else filed_under(doc, tools, each, folder)
+        have = set() if filed is None else {(key, where[2]) for _, where, *_ in filed.said for _, key in where[3]}
+        for p in () if cannot else plans(doc, tools, each, filed, first):
             need = {(str(p.entries[n].key), None) for n in p.chain} | {
                 (str(p.entries[n].key), tuple(c.extent.rows)) for w in p.timed for c in w.cuts if not c.provisional for n in w.chain}
             if len(need & have) > best[0]:
@@ -66,21 +93,29 @@ def stated(doc, tools, filed=None):
                 best = (len(need & have), len(need))
                 note = "; ".join([f"a walk writes {nid}'s file first" for nid in cuts_first]
                                  + ["its cuts in time are known once its clip is walked"] * bool(p.unheld))
-        if not cannot and not best[1] and not note:
-            cannot = "nothing reaches a walked node"
-        out.append(Stated(each, max(best[0], 0), best[1], cannot, "" if cannot else note))
-    return out
+    except Exception as e:      # a tool's rule is user code
+        cannot = f"{type(e).__name__}: {e}"
+    if not cannot and not best[1] and not note:
+        cannot = "nothing reaches a walked node"
+    return Stated(each, max(best[0], 0), best[1], cannot, "" if cannot else note)
+
+
+def stated(doc, tools, folder=None):
+    """`stated_each` of every one of the configured set, in its order."""
+    return [stated_each(doc, tools, each, folder) for each in the_set(doc, tools)]
 
 
 def videos(doc, tools):
-    """Every video the document is of: each path its video's selector matches, or its one video.
-    Raises what the selector's `matches` does."""
+    """Every video the document is of: each path its video's selector matches that no tool of
+    the document says is a cut file it wrote, or its one video. Raises what the selector's
+    `matches` does."""
     sel = doc.selector()
     tool = None if sel is None else tools.get(sel.tool)
     matches = registry.matches_of(tool)
     if matches is None:
         return [doc.video_path()]
-    return [os.path.normpath(p) for p in matches(doc.folder(), registry.computed(tool, sel.params))]
+    wrote = [w for w in {registry.is_cut_file_of(tools.get(n.tool)) for n in doc.nodes} if w is not None]
+    return [os.path.normpath(p) for p in matches(doc.folder(), registry.computed(tool, sel.params)) if not any(w(p) for w in wrote)]
 
 
 def of_video(doc, tools, video):
@@ -165,18 +200,18 @@ def planned(doc, tools, each, gate=None, short=None):
 
 
 class Filed:
-    """What the held.Folder `folder` held when this was made, by name, a run read only where a
-    gate is asked of it."""
+    """What the files of `homes` in the held.Folder `folder` held when this was made, every
+    file's with none, by name, a run read only where a gate is asked of it."""
 
-    def __init__(self, folder):
-        self.folder, self.said, self._read, self._by = folder, folder.places(), {}, {}
+    def __init__(self, folder, homes=None):
+        self.folder, self.said, self._read, self._by = folder, folder.places(homes), {}, {}
         for of, where, *_ in self.said:
             for named in where[3]:
                 self._by.setdefault(named, []).append((of, where))
 
-    def clips(self):
-        """The rows of each run from the first row that is of no cut in time."""
-        return sorted({where[1] for _, where, *_ in self.said if where[0] == 0 and where[2] is None})
+    def clips(self, homes=None):
+        """The rows of each run from the first row that is of no cut in time, in the files of `homes` or with none in any."""
+        return sorted({where[1] for of, where, *_ in self.said if where[0] == 0 and where[2] is None and (homes is None or of in homes)})
 
     def gate(self, node, key, rows):
         """As `planned` asks: of the runs holding `node` under `key` over the cut of `rows`, the longest."""
@@ -198,15 +233,20 @@ def walked_under(p):
         (str(p.entries[nid].key), tuple(c.extent.rows)) for w in p.timed for c in w.cuts for nid in w.chain}
 
 
+def reached_under(doc, tools, each, filed):
+    """`walked_under` every plan `doc` has under `each`, as `plans` makes them against `filed`;
+    nothing for one it is not walked under."""
+    out = set()
+    for p in () if each.cannot else plans(doc, tools, each, filed):
+        out |= walked_under(p)
+    return out
+
+
 def reached_by(doc, tools, filed):
-    """`walked_under` every plan `doc` has under one of its configured set, a video's stream taken
-    to have ended at each count of rows a run of `filed` is of, and at none."""
+    """`reached_under` every one of the configured set of `doc`."""
     out = set()
     for each in the_set(doc, tools):
-        if each.cannot:
-            continue
-        for short in (None, *filed.clips()):
-            out |= walked_under(planned(doc, tools, each, filed.gate, short))
+        out |= reached_under(doc, tools, each, filed)
     return out
 
 

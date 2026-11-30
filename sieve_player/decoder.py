@@ -8,6 +8,7 @@ file's frames in the order they are shown: the frame a seek reads is numbered by
 lies among the pts of the file's packets, `frame_times`, never by a frame rate. On a file whose
 packets do not give its frames' pts no seek is numbered and every row is stepped to from row 0."""
 import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -290,13 +291,65 @@ def footage_print(path):
 _prints = {}        # path -> (the file's size and mtime when read, its footage print)
 
 
+KEPT = None         # the Prints of the document open, set by the player and the runner: where a print read is kept for another session; None keeps none
+STILL_WRITTEN_NS = 2_000_000_000    # a file changed this lately may still be written, and its print is not kept
+
+
+class Prints:
+    """Footage prints kept in the file at `path`, a JSON line a file's path, size, mtime and
+    print: read whole when first asked, a line added at each `put`, a later line of a path
+    standing for an earlier. A print of a file changed within STILL_WRITTEN_NS of the keeping is
+    not kept. A file that does not read or write keeps nothing and raises nothing."""
+
+    def __init__(self, path):
+        self.path, self._had = path, None
+
+    def _read(self):
+        if self._had is None:
+            self._had = {}
+            try:
+                with open(self.path, encoding="utf-8") as f:
+                    for line in f:
+                        try:
+                            at, size, mtime, said = json.loads(line)
+                        except ValueError:      # a line another process was writing
+                            continue
+                        self._had[at] = ((size, mtime), said)
+            except OSError:
+                pass
+        return self._had
+
+    def get(self, path, stamp):
+        """The print kept of `path` at the (size, mtime) `stamp`, or None."""
+        had = self._read().get(path)
+        return had[1] if had is not None and had[0] == tuple(stamp) else None
+
+    def put(self, path, stamp, said):
+        if time.time_ns() - stamp[1] < STILL_WRITTEN_NS:
+            return
+        self._read()[path] = (tuple(stamp), said)
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path, "a", encoding="utf-8", newline="\n") as f:
+                f.write(json.dumps([path, *stamp, said]) + "\n")
+        except OSError:
+            pass
+
+
 def footage_print_by_stamp(path):
-    """`footage_print` of the file at `path`, read again only when its size or mtime moved; OSError with no file."""
+    """`footage_print` of the file at `path`, read again only when its size or mtime moved, in
+    this process and, with KEPT set, in any; OSError with no file."""
     path = str(path)
     st = os.stat(path)
     stamp = st.st_size, st.st_mtime_ns
     if _prints.get(path, (None,))[0] != stamp:
-        _prints[path] = (stamp, footage_print(path))
+        at = os.path.normcase(os.path.abspath(path))
+        said = None if KEPT is None else KEPT.get(at, stamp)
+        if said is None:
+            said = footage_print(path)
+            if KEPT is not None:
+                KEPT.put(at, stamp, said)
+        _prints[path] = (stamp, said)
     return _prints[path][1]
 
 

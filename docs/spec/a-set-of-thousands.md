@@ -102,6 +102,9 @@ two. What it shows that he has not yet ruled on is under `Open:`.
   region of one video.
 - [ ] A folder's note says how many videos under it cannot be walked, in the colour a video's
   own "cannot" is in.
+- [ ] Where a region node has `serve clip` on, the list says, before a walk is begun, that the
+  walk writes clips first and of how many of the videos it is about to walk, Walk All's and the
+  walk of what is chosen each of its own.
   Worth a look: the list over the footage of the finding.
 
 Open: which region is shown when a video is chosen by its name and not by a cell. The mock-up
@@ -120,9 +123,10 @@ goes.
   walked, its runs filed; and what the results and the clips took of the disk.
   Check: the finding, from the bare runner's own lines and a one-off beside them.
 
-Fork: what that shows. Where the clips written first are the cost, what a walk of a set writes
-is the region tool's to say, by `serve clip` as now and by what its Cut does over many videos,
-on Kendrick's word of 2026-11-30. Where one process a video at a time is, see the `Open:` below.
+Fork: what that shows. Whether a walk of a set writes clips is the region tool's `serve clip`,
+as now, and the list says so before the walk, on Kendrick's word of 2026-11-30; where the clips
+written first are the cost, what is left is how the region tool writes many videos' at once.
+Where one process a video at a time is, see the `Open:` below.
 Where neither, the finding names what is. A session takes none of these unasked.
 
 Open: where walking the set in several processes lives. Kendrick, 2026-11-30: probably the

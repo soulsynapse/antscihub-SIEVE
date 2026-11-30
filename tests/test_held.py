@@ -358,10 +358,10 @@ def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_and_let_go_
         from sieve_player import bare
         monkeypatch.setattr(sys, "path", list(sys.path))
         counts = []
-        for method in ("mean", "max"):
+        for method in ("mean", "max", "max"):
             saved = D.load(path, [gray, reduce, period])
             saved.node("below").params["method"] = method
             D.save(saved, path)
             assert bare.main(path) == 0
             counts.append(len(held.Folder(held.path_for(path)).load()))
-        assert counts == [7, 13]        # the second walk's runs beside the first's, the gate's run of both written once
+        assert counts == [7, 13, 13]    # the second walk's runs beside the first's, the gate's run of both written once, and a walk made again leaves no run twice

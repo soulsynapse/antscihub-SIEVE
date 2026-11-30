@@ -49,7 +49,7 @@ def main(source):
         print(f"{os.path.basename(source)}, a copy walked bare:")
         ended = bare(path)
         runs = held.Runs(1 << 62, lambda nid, r: 0)
-        runs.take(held.File(held.path_for(path)).load())
+        runs.take(held.Folder(held.path_for(path)).load())
         opened, footage = D.load(path, tools), Decoder(video)
         if ended is not None:       # as the window takes the line: the stream ended short of the rows its header says
             footage.ends_at(ended)
@@ -62,7 +62,7 @@ def main(source):
         g.sync()
         p = g.snapshot()
         whole = runs.over(0, g.count, held_chain(p, p.chain), (0, g.count))
-        print(f"  the checkpoint holds {len(runs)} runs of {os.path.getsize(held.path_for(path))} bytes; under a new Graph's keys they serve "
+        print(f"  the checkpoint holds {len(runs)} runs under a new Graph's keys they serve "
               f"{'every chain node' if whole is not None else 'not the chain'} over the clip's {g.count} rows: {sorted(whole or ())}")
         cuts = [(w, c) for w in p.timed for c in w.cuts]
         served = sum(runs.over(a, b - a, held_chain(p, w.chain), (a, b), (a, b)) is not None for w, c in cuts for a, b in [c.extent.rows])

@@ -100,12 +100,15 @@ def main(path, *roots):
         was = set(runs)
         if not runs.hold(*args, **more) or folder is None:
             return True
+        new = [run for run in runs if run not in was]
+        again = {held.place(run) for run in new}
+        kept = [*(run for run in filed if held.place(run) not in again), *new]    # a run another walk filed of these rows, cut and keys is this one walked again
         try:
-            came, _ = folder.write([*filed, *(run for run in runs if run not in was)])
+            came, _ = folder.write(kept)
         except OSError as e:
             say(failed=[0, "", f"{folder.path} was not written: {e}"])
             return False
-        filed[:] = [*filed, *(run for run in runs if run not in was), *came]
+        filed[:] = [*kept, *came]
         return True
 
     def cut_result(nid, key, within):

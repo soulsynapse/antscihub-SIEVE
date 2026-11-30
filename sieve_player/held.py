@@ -129,7 +129,7 @@ def _as_left(f):
     return st.st_size, st.st_mtime_ns
 
 
-def _place(run):
+def place(run):
     """What two runs share where one is the other written by another process: its rows, its cut and each node's key."""
     return run.start, run.rows, run.cut, tuple(sorted((nid, str(r.get("key"))) for nid, r in run.results.items()))
 
@@ -223,10 +223,10 @@ class File:
         with _locked(self.path):
             came = []
             if self._known() is None and os.path.exists(self.path):
-                mine = self._places | {_place(run) for run in runs}
-                came = [run for run in self.load() if _place(run) not in mine]
+                mine = self._places | {place(run) for run in runs}
+                came = [run for run in self.load() if place(run) not in mine]
             refused = self.write([*runs, *came])
-            self._places = {_place(run) for run in (*runs, *came)}
+            self._places = {place(run) for run in (*runs, *came)}
             return came, refused
 
     def write(self, runs):
@@ -301,7 +301,7 @@ class Folder:
             of = name[:-len(EXT)]
             file = self._file(None if of == UNFILED else of)
             had = file.load()
-            file._places = {_place(run) for run in had}
+            file._places = {place(run) for run in had}
             runs += had
         return runs
 

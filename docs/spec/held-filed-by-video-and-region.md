@@ -57,7 +57,7 @@ Assumes: A held file for each video and region.
   among the runs the file has as it is written, under a lock held for that write alone.
 - [x] A player reads a held file again where its size or time moved since it read or wrote it,
   and shows what came.
-- [ ] A bare walk of a document writes a region's held file as each run of it is held, so a walk
+- [x] A bare walk of a document writes a region's held file as each run of it is held, so a walk
   that dies leaves what it finished.
   Check: `tests/test_held.py`, a seam: two writers of one region by turns, and of two regions; a
   one-off kills a bare walk part way and opens a player on what it left.

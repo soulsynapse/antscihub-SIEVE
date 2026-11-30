@@ -418,13 +418,14 @@ def catalogue(items):
     return modules, registry.by_name(modules), broken
 
 
-ALL_TIP = "Walks the saved document under every video and region it is configured for, in a process of its own"
+ALL_TIP = "Opens the list of every video and region the document is configured for, where all of them are walked"
 
 
 class Header(QWidget):
     """The row across the top, all at its right: what the clip walk or a refused store has to say, a
     bare walk's bar, the store, whose press changes it, the walk's figure, the clip walk's button,
-    the button that walks the clip bare (bare.py) and the one that walks all of the configured set."""
+    the button that walks the clip bare (bare.py) and the one that opens the list of the configured
+    set, where all of it is walked."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -442,7 +443,7 @@ class Header(QWidget):
         self.bare.setFixedSize(80, ROW_H)
         self.bare.setToolTip("Walks the clip in a process of its own: a bar, its rate and when it ends, "
                              "the series nodes' results at its end, and nothing in the monitor")
-        self.all = QPushButton("Walk all")
+        self.all = QPushButton("Walk all\u2026")
         self.all.setFixedSize(80, ROW_H)
         self.all.setToolTip(ALL_TIP)
         self.bar = QProgressBar()
@@ -605,7 +606,7 @@ class PlayerWindow(QMainWindow):
         self.header.store.clicked.connect(self._choose_store)
         self.header.walk.clicked.connect(lambda: self._toggle_clip())
         self.header.bare.clicked.connect(self._toggle_bare)
-        self.header.all.clicked.connect(lambda: (self._list_the_set(), self._toggle_walk_all()))
+        self.header.all.clicked.connect(self._list_the_set)
         self.header.figure.clicked.connect(lambda: dev.show(self, "monitor"))
         self.header.setEnabled(False)
 
@@ -943,8 +944,6 @@ class PlayerWindow(QMainWindow):
 
     def _show_walk_all(self, status, button=None):
         self.header.all.setToolTip(status or ALL_TIP)
-        if button is not None:
-            self.header.all.setText("Stop all" if self._all is not None else "Walk all")
         if self._set_list is not None:
             self._set_list.status.setText(status)
             if button is not None:

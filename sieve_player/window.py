@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 from PySide6.QtCore import QFileSystemWatcher, QProcess, QProcessEnvironment, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QKeySequence, QPainter, QPixmap, QShortcut
-from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSizePolicy,
+from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSizePolicy,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import bare, budget, configured, dev, document, filemenu, held, recent, store, theme, wire
@@ -510,6 +510,7 @@ class PlayerWindow(QMainWindow):
         self._shown = None                        # the configured.Each show_each was last handed: what the player shows of the document's set, None for the document's own
         self._own, self._own_video = {}, None     # while one is shown: (node, param) -> (the document's value, the value shown), and the video the document names
         self._set_list = None                     # the dialog listing the configured set, once asked for
+        self._all, self._all_of, self._all_last = None, "", ""     # the process walking the whole set, which of it that process last said it walks, and what it last said was refused or failed
         self.decoder = self.graph = self.stream = self.worker = None
         self.ledger = self.lateness = self.machine = None     # the open video's stream kept over time, and the GUI thread's and the machine's samplers into it
         self.pace = None                          # the open video's walks as the header's figure reads them
@@ -868,13 +869,15 @@ class PlayerWindow(QMainWindow):
             d.tree = QTreeWidget(d)
             d.tree.setRootIsDecorated(False)
             d.tree.setHeaderLabels(["video", "configured as", "held", "a walk"])
-            own, again = QPushButton("Show the Document's Own"), QPushButton("Read Again")
+            own, again, d.walk, d.status = QPushButton("Show the Document's Own"), QPushButton("Read Again"), QPushButton("Walk All"), QLabel()
             lay, row = QVBoxLayout(d), QHBoxLayout()
             lay.addWidget(d.tree)
             row.addWidget(own)
-            row.addStretch(1)
+            row.addWidget(d.status, 1)
             row.addWidget(again)
+            row.addWidget(d.walk)
             lay.addLayout(row)
+            d.walk.clicked.connect(lambda: self._toggle_walk_all())
             d.tree.itemActivated.connect(lambda item, _: self._set_row_chosen(d.tree.indexOfTopLevelItem(item)))
             own.clicked.connect(lambda: (self.show_each(None), self._fill_the_set()))
             again.clicked.connect(self._fill_the_set)
@@ -883,13 +886,89 @@ class PlayerWindow(QMainWindow):
         self._set_list.show()
         self._set_list.raise_()
 
+    # -- the whole set walked: the saved document in bare.py's process ---
+    def ask_save_to_walk(self):
+        """Whether the document is saved now so that all of its set is walked, asked by a dialog:
+        the walk is of the file on disk."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Walk all")
+        box.setText(f"{os.path.basename(self.doc.path) if self.doc.path else 'The document'} has changes that are not saved, and the walk is of the document as saved.")
+        save = box.addButton("Save and Walk All", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(save)
+        box.exec()
+        return box.clickedButton() is save
+
+    def _toggle_walk_all(self):
+        """Walk All, pressed: a walk of the set under way is stopped, what it filed left; else the
+        document, saved first where it differs or was never saved and the user agrees, is walked
+        under all of its configured set by `python -m sieve_player.bare`."""
+        if self._all is not None:
+            self._end_walk_all("stopped; what it had walked is held")
+            return
+        if self.doc is None or ((not self.doc.path or self.differs()) and not (self.ask_save_to_walk() and self.save_document())):
+            return
+        roots = sorted({os.path.dirname(os.path.abspath(t.__file__)) for t in self.tools.values() if getattr(t, "__file__", None)})
+        p = QProcess(self)
+        env = QProcessEnvironment.systemEnvironment()
+        env.insert("PYTHONPATH", os.pathsep.join(filter(None, [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), env.value("PYTHONPATH")])))
+        p.setProcessEnvironment(env)
+        p.readyReadStandardOutput.connect(self._walk_all_said)
+        p.finished.connect(lambda code, _: self._all is p and (self._walk_all_said(), self._end_walk_all(
+            "all of it is held" if code == 0 else f"ended with {code}: {self._all_last or 'no word of why'}")))
+        self._all, self._all_of, self._all_last = p, "", ""
+        self._show_walk_all("starting", "Stop")
+        p.start(sys.executable, ["-X", "utf8", "-m", "sieve_player.bare", self.doc.path, *roots])
+
+    def _show_walk_all(self, status, button=None):
+        if self._set_list is not None:
+            self._set_list.status.setText(status)
+            if button is not None:
+                self._set_list.walk.setText(button)
+
+    def _walk_all_said(self):
+        """The lines the walk of the set has said, read: the dialog says where it is, and its rows
+        are read again as it goes on to the next of the set."""
+        p = self._all
+        while p is not None and self._all is p and p.canReadLine():
+            try:
+                said = json.loads(bytes(p.readLine()).decode("utf-8"))
+            except ValueError:
+                continue
+            of = said.get("walking") or said.get("skipped")
+            if of is not None:
+                self._all_of = " ".join([os.path.basename(str(of.get("video"))), *(str(v) for k, v in of.items() if k != "video")])
+                self._show_walk_all(f"{self._all_of}: " + ("not walked" if "skipped" in said else "walking"))
+                if self._set_list is not None:
+                    self._fill_the_set()
+            elif "cutting" in said:
+                self._show_walk_all(f"{self._all_of}: cutting {said['cutting'][0]}'s files, {said['cutting'][1]} of {said['cutting'][2]} frames")
+            elif "done" in said:
+                self._show_walk_all(f"{self._all_of}: {said['done']} of {said['total']} rows")
+            elif "period" in said:
+                self._show_walk_all(f"{self._all_of}: a period, {said['period']} of {said['of']}")
+            elif "refused" in said or "failed" in said:
+                self._all_last = str(said.get("refused") or said["failed"][-1])
+
+    def _end_walk_all(self, status=""):
+        p, self._all = self._all, None
+        if p is None:
+            return
+        if p.state() != QProcess.NotRunning:
+            p.kill()
+            p.waitForFinished(2000)
+        p.deleteLater()
+        self._show_walk_all(status, "Walk All")
+        if self._set_list is not None and self.doc is not None:
+            self._fill_the_set()
+
     def _set_rows(self):
         """(the Stated list, the row shown, the four texts of each row) as the dialog lists them."""
         stated, shown = self.the_set_stated()
         folder = self.doc.folder()
         rows = [(("\u25b8 " if i == shown else "") + (document.as_written(s.each.video, folder) if s.each.video else "no video"),
                  ", ".join(f"{nid} {param}: {value}" for nid, param, value in s.each.chosen),
-                 "" if s.cannot else "all" if s.held == s.of else f"{s.held} of {s.of}" if s.held else "none",
+                 "" if s.cannot else "none" if not s.held else "all" if s.held == s.of else f"{s.held} of {s.of}",
                  f"cannot: {s.cannot}" if s.cannot else s.note or ("nothing to walk" if s.held == s.of else "can run"))
                 for i, s in enumerate(stated)]
         return stated, shown, rows
@@ -1457,6 +1536,7 @@ class PlayerWindow(QMainWindow):
         if self.playing:
             self.toggle_play()
         self._end_bare()
+        self._end_walk_all()
         self._write_held(wait=True)
         self._take_runs([])
         self._unwritten, self._file = False, None

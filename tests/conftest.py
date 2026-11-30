@@ -29,6 +29,7 @@ def unasked(monkeypatch):
     from sieve_player.window import PlayerWindow
     monkeypatch.setattr(PlayerWindow, "ask_unsaved", lambda self: "discard")
     monkeypatch.setattr(PlayerWindow, "ask_unreached", lambda self, *of: False)
+    monkeypatch.setattr(PlayerWindow, "ask_save_to_walk", lambda self: False)
 
 
 @pytest.fixture(autouse=True)

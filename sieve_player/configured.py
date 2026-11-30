@@ -67,7 +67,7 @@ def stated(doc, tools, filed=None):
                 best = (len(need & have), len(need))
                 note = "; ".join([f"a walk writes {nid}'s file first" for nid in cuts_first]
                                  + ["its cuts in time are known once its clip is walked"] * bool(p.unheld))
-        if not cannot and not best[1]:
+        if not cannot and not best[1] and not note:
             cannot = "nothing reaches a walked node"
         out.append(Stated(each, max(best[0], 0), best[1], cannot, "" if cannot else note))
     return out

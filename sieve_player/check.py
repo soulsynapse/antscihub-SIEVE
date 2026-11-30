@@ -3,10 +3,10 @@ whether its result is what the player takes it to be. A node of it is fed by the
 its result read as the player reads it, a frame node's by Graph.compute and a series node's by
 bare's walk: over the whole twice, over each of CUTS as a `period` above it cuts, under each
 count of ROWS, and over the whole in a new process; a frame tool that says STATIC, a row at a time
-without it. A row is compared where what the tool and its feeders say they read of it by
-reach_in_rows lies in both. `main` prints a line a question and
-returns 0 where every answer was the same, 1 where one differed, saying which declaration that
-means, and 2 where the tool could not be asked on made footage and why.
+without it; one with a key_params, under each param moved that its key does not move with. A row
+is compared where what the tool and its feeders say they read of it by reach_in_rows lies in
+both. `main` prints a line a question and returns 0 where every answer was the same, 1 where one
+differed, saying which declaration that means, and 2 where it could not be asked and why.
 """
 import contextlib
 import io
@@ -32,6 +32,7 @@ PROCESS = "its result is of the process that made it, so one held on disk is not
 AFTER = "reach_in_rows, the rows after: its result at a row reads rows after those it says, or the footage's count of rows"
 BEFORE = "reach_in_rows, the rows before: its result at a row reads rows before those it says, or where the row lies in what was walked"
 STATIC = "STATIC: its output is not the same at every row"
+KEY = "key_params: it leaves out a setting the result reads, so a result held under one value of it is served under another"
 
 
 class Unasked(Exception):
@@ -82,8 +83,23 @@ def same(a, b):
     return bool(a == b)
 
 
-def document(folder, video, name, tools, cut):
-    """(a document in `folder` of `video` with a node CHECKED of the tool `name`, each input fed
+def moved(said):
+    """Another value of a param than its default, by what its PARAMS entry `said` says of it; the
+    default itself where it says none to move to."""
+    default, kind = said.get("default"), said.get("kind")
+    if kind == "bool":
+        return not default
+    if kind in ("int", "float") and said.get("range"):
+        lo, hi = said["range"]
+        return next((v for v in (default + 1, default - 1, hi, lo) if lo <= v <= hi and v != default), default)
+    if kind == "choice":
+        return next((c for c in said.get("choices", ()) if c != default), default)
+    return default
+
+
+def document(folder, video, name, tools, cut, params=None):
+    """(a document in `folder` of `video` with a node CHECKED of the tool `name`, its params the
+    tool's defaults under `params`, each input fed
     by FEED's tools and all of it below a `period` of the rows `cut` where one is handed, and the
     (rows before, rows after) a row that CHECKED's result there reads through them, None a side
     without bound). Unasked where FEED makes nothing an input expects."""
@@ -117,6 +133,7 @@ def document(folder, video, name, tools, cut):
             chain.append(nid)
         chains.append((input, src, chain))
     doc.add_node(name, (0.0, 0.0), None, CHECKED)
+    doc.node(CHECKED).params.update(params or {})
     for input, src, _ in chains:
         doc.connect(src, CHECKED, input)
     doc.resolve(tools)
@@ -136,9 +153,10 @@ def document(folder, video, name, tools, cut):
     return doc, tuple(None if any(s is None for s in of) else max(of) for of in sides)
 
 
-def result_over(folder, tools, name, count, cut=None):
+def result_over(folder, tools, name, count, cut=None, params=None):
     """({row: the value CHECKED hands out at it} over the footage of `count` rows, or over the
-    rows `cut` of it as a `period` cuts them, and the reach `document` says). Unasked where it
+    rows `cut` of it as a `period` cuts them, under `params` over its defaults, and the reach
+    `document` says). Unasked where it
     could not be asked, Differs where the player refused it over what it declares."""
     from . import bare
     from .decoder import Decoder
@@ -147,7 +165,7 @@ def result_over(folder, tools, name, count, cut=None):
     video = os.path.join(folder, f"{count}.avi")
     if not os.path.exists(video):
         footage(video, count)
-    doc, reach = document(folder, video, name, tools, None if cut is None else (*cut, count))
+    doc, reach = document(folder, video, name, tools, None if cut is None else (*cut, count), params)
     decoder = Decoder(video)
     g = Graph(doc, decoder, tools)
     try:
@@ -245,6 +263,13 @@ def main(name, *roots):
                     told(f"rows {lo} to {hi} of {count} as a cut against the whole", apart, AFTER if n == 0 else BEFORE if head_apart is None else f"{BEFORE}; or {AFTER}", rows)
                     head_apart = apart if n == 0 else head_apart
             small, large = ROWS
+            key = registry.key_params_of(tools[name])
+            for param, said in registry.params(tools[name]).items() if key is not None else ():
+                at = registry.computed(tools[name], registry.defaults(tools[name]))
+                to = moved(said)
+                if param in at and to != at[param] and same(key(dict(at)), key({**at, param: to})):
+                    told(f"{param} at {to!r} against {at[param]!r}, which its key_params answers the same of", first_apart(
+                        whole[small], result_over(folder, tools, name, small, None, {param: to})[0], range(small)), KEY, range(small))
             rows = [r for r in range(small) if after is not None and r + after < small]
             told(f"the first {small} rows of {large} against the whole of {small}", first_apart(whole[small], whole[large], rows), AFTER, rows)
             left = os.path.join(folder, "other.pkl")

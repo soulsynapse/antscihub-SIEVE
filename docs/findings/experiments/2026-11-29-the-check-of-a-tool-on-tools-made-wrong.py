@@ -1,9 +1,10 @@
 r"""The one-off of docs/spec/toward-vision2.md's box of a check of a tool alone. `python -m
-sieve_player.check` is run on every tool under `tools/`, and then on six tools written here into
+sieve_player.check` is run on every tool under `tools/`, and then on seven tools written here into
 a temporary folder, each wrong in one way: one adds a random number, one adds its process's id,
 one says it reads no row but its own and takes off the mean of every row it is handed, one says
 the same and adds up the rows before, one says its output is the same at every row and hands
-out the row's frame, and one says it reads no row but its own and reads the next. What the
+out the row's frame, one says it reads no row but its own and reads the next, and one's
+key_params leaves out a setting its result is multiplied by. What the
 command printed of each is printed: for a tool under `tools/` its exit status and its lines that
 are not "the same", and for a tool made wrong every line that differs.
 
@@ -55,6 +56,8 @@ WRONG = {
     "wrong-after": SERIES.format(name="wrong-after", body="x - np.nanmean(x)"),
     "wrong-before": SERIES.format(name="wrong-before", body="np.nancumsum(x)"),
     "wrong-static": FRAME.format(name="wrong-static", said="STATIC = True\n", body="frames(row).copy()"),
+    "wrong-key": FRAME.format(name="wrong-key", said='PARAMS = {"gain": {"default": 1, "kind": "int", "range": (1, 4)}}\n\n\ndef key_params(params):\n    return {}\n',
+                              body="frames(row) // params['gain']"),
     "wrong-reach": FRAME.format(name="wrong-reach", said="", body="frames(row) if frames(row + 1) is None else frames(row + 1)"),
 }
 

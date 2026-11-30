@@ -421,6 +421,9 @@ def catalogue(items):
 ALL_TIP = "Opens the list of every video and region the document is configured for, where all of them are walked"
 
 
+ALL_WALKING = "all of the configured set is being walked: stop it in Walk all\u2026 first, each would walk what the other does"
+
+
 class Header(QWidget):
     """The row across the top, all at its right: what the clip walk or a refused store has to say, a
     bare walk's bar, the store, whose press changes it, the walk's figure, the clip walk's button,
@@ -924,9 +927,14 @@ class PlayerWindow(QMainWindow):
     def _toggle_walk_all(self):
         """Walk All, pressed: a walk of the set under way is stopped, what it filed left; else the
         document, saved first where it differs or was never saved and the user agrees, is walked
-        under all of its configured set by `python -m sieve_player.bare`."""
+        under all of its configured set by `python -m sieve_player.bare`. One walk of the two is
+        under way at a time: this is not begun while the clip is walked or cut here, nor those
+        while this is."""
         if self._all is not None:
             self._end_walk_all("stopped; what it had walked is held")
+            return
+        if self._clip_asked or self._bare is not None or self._cutting is not None:
+            self._show_walk_all("the clip is being walked or cut here: stop that first, each would walk what the other does")
             return
         if self.doc is None or ((not self.doc.path or self.differs()) and not (self.ask_save_to_walk() and self.save_document())):
             return
@@ -2013,6 +2021,9 @@ class PlayerWindow(QMainWindow):
         files its cutting nodes are to serve and lack are written, `after_cut` once they were."""
         if self.worker is None:
             return
+        if self._all is not None and not self._clip_asked:
+            self.header.note.setText(ALL_WALKING)
+            return
         if self._clip_asked:
             self.worker.stop_clip()
             self._clip_asked, self._made, self._newer = False, None, False
@@ -2039,6 +2050,8 @@ class PlayerWindow(QMainWindow):
     def _toggle_bare(self):
         if self._bare is not None:
             self._end_bare("bare: stopped")
+        elif self._all is not None:
+            self.header.note.setText(ALL_WALKING)
         elif self.worker is not None:
             self._start_bare()
 

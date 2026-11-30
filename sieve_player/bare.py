@@ -121,7 +121,7 @@ def _walked(doc, tools, video, folder, out, opened):
     from . import held, wire
     from .decoder import Decoder, EndOfStream
     from .graph import Graph
-    from .heldwalks import code_now, gate_result, held_chain, period_run
+    from .heldwalks import as_given, code_now, gate_result, held_chain, period_run
     from .registry import computed, cut_by, write_cut_files_of
     from .walk import _Walk, clip_legs
 
@@ -207,7 +207,11 @@ def _walked(doc, tools, video, folder, out, opened):
     served = int(chained and folder is not None and runs.over(0, g.count, chain_of(p, p.chain), (0, g.count)) is not None)
     if served:
         say(clip="held")
+    if chained and folder is not None and not served:
+        walk.given = as_given(p, runs.part(0, g.count, chain_of(p, p.chain), (0, g.count)))
     walk.begin(0, g.count if chained and not served else 0)
+    if walk.length and walk.given and not walk.stale_given() and all(nid in walk.given for nid in p.chain if p.entries[nid].steps or nid in p.heads):
+        walk.i = walk.length - 1    # as the Worker's clip: nothing is left to step and no head reads a row
     try:
         while walk.i < walk.length:
             walk.turn()

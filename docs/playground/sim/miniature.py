@@ -470,6 +470,51 @@ def every_video_and_region():
             + [f"a second walk walked {len(more)} runs"] * bool(more))
 
 
+def a_region_added():
+    """O23: a region added to one video's region file is the one thing the next bare walk of the study walks, and nothing held is let go."""
+    path = a_study("added")
+    bare_counted(path)
+    before = places_filed(path)
+    file = Path(path).parent / "b-geometry.json"
+    shapes = json.loads(file.read_text(encoding="utf-8"))
+    shapes["shapes"].append({"name": "right", "polygon": [[34, 6], [60, 6], [60, 44], [34, 44]]})
+    file.write_text(json.dumps(shapes), encoding="utf-8")
+    code, walked = bare_counted(path)
+    after = places_filed(path)
+    return ([f"the walk walked {len(walked)} runs where one region was added"] * (len(walked) != 1)
+            + [f"{len(set(before) - set(after))} of the {len(before)} runs held before are not held after"] * bool(set(before) - set(after))
+            + [f"the results hold {len(after)} runs, not the {len(before)} held and the one added"] * (len(after) != len(before) + 1))
+
+
+def a_tool_wired_in_below():
+    """O24: a tool wired in below what is held is walked by the next bare walk with no node above it computed again, and nothing held is let go."""
+    path, tools = a_study("wired"), {e.name: e.module for e in TOOLS}
+    gray, calls = tools["gray"], [0]
+    run = gray.run
+
+    def counted(*a, **k):
+        calls[0] += 1
+        return run(*a, **k)
+    gray.run = counted
+    try:
+        bare_counted(path)
+        first = calls[0]
+        doc = D.load(path, tools)
+        doc.add_node("smooth", (0.0, 900.0), None, "after")
+        doc.connect("below", "after")
+        doc.resolve(tools)
+        D.save(doc, path)
+        calls[0] = 0
+        code, walked = bare_counted(path)
+    finally:
+        gray.run = run
+    lacking = [run.home for run in held.Folder(held.path_for(path)).load() if not {"below", "after"} <= set(run.results)]
+    return ([f"the first walk never ran gray, so the count shows nothing"] * (not first)
+            + [f"the walk held {len(walked)} runs, not one a region"] * (len(walked) != 3)
+            + [f"gray, above the node wired in, was run {calls[0]} times again where the first walk ran it {first}"] * bool(calls[0])
+            + [f"{len(lacking)} of the runs held after lack the result held before or the new node's"] * bool(lacking))
+
+
 def the_set_listed_and_shown():
     """O22: a player lists every video and region of the study with what is held of each and why one cannot be walked, and showing another of them serves it without a walk and leaves the document and its file as they were."""
     path = a_study("listed")
@@ -902,6 +947,7 @@ if LARGE:
 for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", results_travel),
                       ("O14", other_code), ("O15", two_writers), ("O16", past_its_bytes), ("O17", tuned_under_a_size), ("O18", moved_by_accident),
                       ("O19", killed_and_run_again), ("O20", started_twice), ("O21", every_video_and_region), ("O22", the_set_listed_and_shown),
+                      ("O23", a_region_added), ("O24", a_tool_wired_in_below),
                       ("raises", a_cutter_raises)):
     try:
         said = check()

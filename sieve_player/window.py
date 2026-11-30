@@ -605,7 +605,7 @@ class PlayerWindow(QMainWindow):
         self.header.store.clicked.connect(self._choose_store)
         self.header.walk.clicked.connect(lambda: self._toggle_clip())
         self.header.bare.clicked.connect(self._toggle_bare)
-        self.header.all.clicked.connect(lambda: self._toggle_walk_all())
+        self.header.all.clicked.connect(lambda: (self._list_the_set(), self._toggle_walk_all()))
         self.header.figure.clicked.connect(lambda: dev.show(self, "monitor"))
         self.header.setEnabled(False)
 
@@ -758,6 +758,7 @@ class PlayerWindow(QMainWindow):
                     f"Let go of the oldest {runs} result{'s' * (runs != 1)} it does not reach?")
         go = box.addButton("Let Go", QMessageBox.ButtonRole.DestructiveRole)
         box.setDefaultButton(box.addButton("Keep", QMessageBox.ButtonRole.RejectRole))
+        theme.paint_caption(box)
         box.exec()
         return box.clickedButton() is go
 
@@ -900,6 +901,7 @@ class PlayerWindow(QMainWindow):
             own.clicked.connect(lambda: (self.show_each(None), self._fill_the_set()))
             again.clicked.connect(self._fill_the_set)
             d.resize(860, 360)
+            theme.paint_caption(d)
         self._fill_the_set()
         self._set_list.show()
         self._set_list.raise_()
@@ -914,6 +916,7 @@ class PlayerWindow(QMainWindow):
         save = box.addButton("Save and Walk All", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(save)
+        theme.paint_caption(box)
         box.exec()
         return box.clickedButton() is save
 
@@ -1032,6 +1035,7 @@ class PlayerWindow(QMainWindow):
         buttons = QMessageBox.StandardButton
         box.setStandardButtons(buttons.Save | buttons.Discard | buttons.Cancel)
         box.setDefaultButton(buttons.Save)
+        theme.paint_caption(box)
         box.exec()
         return {buttons.Save: "save", buttons.Discard: "discard"}.get(box.standardButton(box.clickedButton()), "cancel")
 
@@ -1871,6 +1875,7 @@ class PlayerWindow(QMainWindow):
         buttons = QMessageBox.StandardButton
         box.setStandardButtons(buttons.Discard | buttons.Cancel)
         box.setDefaultButton(buttons.Cancel)
+        theme.paint_caption(box)
         box.exec()
         if box.standardButton(box.clickedButton()) == buttons.Discard:
             self.let_go()

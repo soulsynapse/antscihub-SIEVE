@@ -179,7 +179,11 @@ def test_the_configured_set_is_each_video_under_every_region_of_the_file_its_own
         def places(self, homes=None):
             opened.append(homes)
             return []
-    assert configured.stated_each(doc, tools, the_set[0], Folder()).of == 0 and opened and None not in opened     # of the results, only its own files
+
+        def at(self, of):
+            return f"the file of {of}"
+    said = configured.stated_each(doc, tools, the_set[0], Folder())
+    assert opened and None not in opened and said.reads == tuple(sorted(f"the file of {of}" for of in opened[0]))     # of the results, only its own files
 
     cut_of_a = tmp_path / "sieve-cuts" / "print" / "left-0123456789abcdef.mp4"
     cut_of_a.parent.mkdir(parents=True)

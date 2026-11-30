@@ -398,6 +398,11 @@ class Folder:
             self._files[of] = File(os.path.join(self.path, f"{of or UNFILED}{EXT}"))
         return self._files[of]
 
+    def at(self, of):
+        """The path of the file of the home `of`, there or not."""
+        with self._turn:
+            return self._file(of).path
+
     def homes(self):
         """The home of each file the folder has, None the one of runs that say none."""
         try:

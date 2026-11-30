@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 from . import held, registry
 from .decoder import footage_print, footage_print_by_stamp
-from .document import load_paths, video_output
+from .document import load_paths, pick_path, video_output
 from .graph import cut_file_said
 from .plan import base_key, plan
 
@@ -38,12 +38,17 @@ class Kept(NamedTuple):
 class Stated(NamedTuple):
     """One of a configured set as a player lists it: of the (key, cut) a walk under it holds, as
     far as the results on disk say its cuts, `held` are on disk of `of`; `cannot` is why it is
-    not walked, "" where it is; `note` is what a walk of it does first or does not yet know."""
+    not walked, "" where it is; `note` is what a walk of it does first or does not yet know;
+    `reads` is the files it was read from beside those `read_for` names: the results files a
+    walk of it files into, there or not, and each file a node of it is served; `lacks` is the nodes a walk
+    of it writes a file of first, which no file named here tells of once written."""
     each: Each
     held: int
     of: int
     cannot: str
     note: str
+    reads: tuple = ()
+    lacks: tuple = ()
 
 
 def homes_of(p):
@@ -81,23 +86,25 @@ def stated_each(doc, tools, each, folder=None):
     walk of it files into are opened and no other. Its stream is taken to have ended where that
     holds most."""
     cannot = each.cannot or ("" if each.video and os.path.isfile(each.video) else f"{each.video} is not a file")
-    best, note = (-1, 0), ""
+    best, note, reads, lacks = (-1, 0), "", set(), ()
     try:
         filed, first = (None, None) if cannot else filed_under(doc, tools, each, folder)
+        reads |= set() if filed is None else {folder.at(of) for of in filed.homes}
         have = set() if filed is None else {(key, where[2]) for _, where, *_ in filed.said for _, key in where[3]}
         for p in () if cannot else plans(doc, tools, each, filed, first):
+            reads |= {e.file[0] for e in p.entries.values() if e.file}
             need = {(str(p.entries[n].key), None) for n in p.chain} | {
                 (str(p.entries[n].key), tuple(c.extent.rows)) for w in p.timed for c in w.cuts if not c.provisional for n in w.chain}
             if len(need & have) > best[0]:
                 cuts_first = [nid for nid, e in p.entries.items() if e.file is None and e.standing and registry.write_cut_files_of(e.tool) is not None]
-                best = (len(need & have), len(need))
+                best, lacks = (len(need & have), len(need)), tuple(cuts_first)
                 note = "; ".join([f"a walk writes {nid}'s file first" for nid in cuts_first]
                                  + ["its cuts in time are known once its clip is walked"] * bool(p.unheld))
     except Exception as e:      # a tool's rule is user code
         cannot = f"{type(e).__name__}: {e}"
     if not cannot and not best[1] and not note:
         cannot = "nothing reaches a walked node"
-    return Stated(each, max(best[0], 0), best[1], cannot, "" if cannot else note)
+    return Stated(each, max(best[0], 0), best[1], cannot, "" if cannot else note, tuple(sorted(reads)), () if cannot else lacks)
 
 
 def stated(doc, tools, folder=None):
@@ -139,20 +146,30 @@ def the_set(doc, tools):
         found = videos(doc, tools)
     except Exception as e:      # a tool's rule is user code
         return [Each(doc.video_path(), (), f"{doc.selector().id} matches raised {type(e).__name__}: {e}")]
-    out = []
-    for video in found:
-        d, cannot = of_video(doc, tools, video)
-        several = []
-        for n in () if cannot else d.nodes:
-            said = registry.configured_of(tools.get(n.tool))
-            try:
-                values = {} if said is None else said(registry.computed(tools[n.tool], n.params))
-            except Exception as e:
-                cannot = f"{n.id} configured raised {type(e).__name__}: {e}"
-                break
-            several += [[(n.id, param, v) for v in vs] for param, vs in values.items() if vs]
-        out += [Each(video, (), cannot)] if cannot else [Each(video, chosen) for chosen in itertools.product(*several)]
-    return out
+    return [each for video in found for each in eaches_of(doc, tools, video)]
+
+
+def eaches_of(doc, tools, video):
+    """The Eaches of `the_set` that are of `video`, one of its videos."""
+    d, cannot = of_video(doc, tools, video)
+    several = []
+    for n in () if cannot else d.nodes:
+        said = registry.configured_of(tools.get(n.tool))
+        try:
+            values = {} if said is None else said(registry.computed(tools[n.tool], n.params))
+        except Exception as e:
+            cannot = f"{n.id} configured raised {type(e).__name__}: {e}"
+            break
+        several += [[(n.id, param, v) for v in vs] for param, vs in values.items() if vs]
+    return [Each(video, (), cannot)] if cannot else [Each(video, chosen) for chosen in itertools.product(*several)]
+
+
+def read_for(doc, tools, video):
+    """The files `eaches_of` reads for `video`: the video, and the file each path input of a
+    node picks under it, None for one that picks none."""
+    d = copy.copy(doc)      # of another video and otherwise the same: nothing of it is changed
+    d.video = video
+    return (video, *(pick_path(d, tools, n.id, name)[0] for n in doc.nodes for name in registry.paths(tools.get(n.tool))))
 
 
 def under(doc, tools, each):
@@ -203,15 +220,18 @@ class Filed:
     """What the files of `homes` in the held.Folder `folder` held when this was made, every
     file's with none, by name, a run read only where a gate is asked of it."""
 
-    def __init__(self, folder, homes=None):
-        self.folder, self.said, self._read, self._by = folder, folder.places(homes), {}, {}
+    def __init__(self, folder, homes=None, said=None):
+        """`said` is what `folder.places(homes)` answers, where it was already asked."""
+        self.folder, self.homes, self.said, self._read, self._by, self._clips = folder, homes, folder.places(homes) if said is None else said, {}, {}, {}
         for of, where, *_ in self.said:
             for named in where[3]:
                 self._by.setdefault(named, []).append((of, where))
+            if where[0] == 0 and where[2] is None:
+                self._clips.setdefault(of, set()).add(where[1])
 
     def clips(self, homes=None):
         """The rows of each run from the first row that is of no cut in time, in the files of `homes` or with none in any."""
-        return sorted({where[1] for of, where, *_ in self.said if where[0] == 0 and where[2] is None and (homes is None or of in homes)})
+        return sorted({rows for of in (self._clips if homes is None else homes) for rows in self._clips.get(of, ())})
 
     def gate(self, node, key, rows):
         """As `planned` asks: of the runs holding `node` under `key` over the cut of `rows`, the longest."""

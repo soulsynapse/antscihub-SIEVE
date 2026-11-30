@@ -1,7 +1,8 @@
 """A document's configured set: every video its selector matches and, of each, every value a tool
 of it says it is configured for. `planned` is the document's plan under one of the set, made with
 no decoder and no walk, a cutting node's gate answered from the results on disk; `reach` says of
-every run a results folder holds whether the document reaches it, and `over` which go for a size.
+every run a results folder holds whether the document reaches it, `over` which go for a size,
+and `stated` of each of the set what is held of it and whether it is walked.
 """
 import copy
 import itertools
@@ -10,16 +11,19 @@ from typing import NamedTuple
 
 from . import held, registry
 from .decoder import footage_print, footage_print_by_stamp
-from .document import video_output
+from .document import load_paths, video_output
 from .graph import cut_file_said
 from .plan import base_key, plan
 
 
 class Each(NamedTuple):
     """One of a configured set: the video's path, None for a document of none, and
-    ((node, param, value), ...) for each param a tool is configured for several values of."""
+    ((node, param, value), ...) for each param a tool is configured for several values of.
+    `cannot` is why the document is not walked under the video, where a file a node's path
+    input is to be loaded from was not."""
     video: str | None
     chosen: tuple = ()
+    cannot: str = ""
 
 
 class Kept(NamedTuple):
@@ -29,6 +33,44 @@ class Kept(NamedTuple):
     bytes: int
     when: float
     reached: bool
+
+
+class Stated(NamedTuple):
+    """One of a configured set as a player lists it: of the (key, cut) a walk under it holds, as
+    far as the results on disk say its cuts, `held` are on disk of `of`; `cannot` is why it is
+    not walked, "" where it is; `note` is what a walk of it does first or does not yet know."""
+    each: Each
+    held: int
+    of: int
+    cannot: str
+    note: str
+
+
+def stated(doc, tools, filed=None):
+    """A Stated for each of the configured set, against the Filed `filed`, a document with no
+    results having none. A video's stream is taken to have ended where that holds most."""
+    have = set() if filed is None else {(key, where[2]) for _, where, *_ in filed.said for _, key in where[3]}
+    out = []
+    for each in the_set(doc, tools):
+        cannot = each.cannot or ("" if each.video and os.path.isfile(each.video) else f"{each.video} is not a file")
+        best, note = (-1, 0), ""
+        for short in () if cannot else (None, *(filed.clips() if filed is not None else ())):
+            try:
+                p = planned(doc, tools, each, None if filed is None else filed.gate, short)
+            except Exception as e:      # a tool's rule is user code
+                cannot = f"{type(e).__name__}: {e}"
+                break
+            need = {(str(p.entries[n].key), None) for n in p.chain} | {
+                (str(p.entries[n].key), tuple(c.extent.rows)) for w in p.timed for c in w.cuts if not c.provisional for n in w.chain}
+            if len(need & have) > best[0]:
+                cuts_first = [nid for nid, e in p.entries.items() if e.file is None and e.standing and registry.write_cut_files_of(e.tool) is not None]
+                best = (len(need & have), len(need))
+                note = "; ".join([f"a walk writes {nid}'s file first" for nid in cuts_first]
+                                 + ["its cuts in time are known once its clip is walked"] * bool(p.unheld))
+        if not cannot and not best[1]:
+            cannot = "nothing reaches a walked node"
+        out.append(Stated(each, max(best[0], 0), best[1], cannot, "" if cannot else note))
+    return out
 
 
 def videos(doc, tools):
@@ -45,24 +87,41 @@ def videos(doc, tools):
     return [os.path.normpath(p) for p in found]
 
 
-def the_set(doc, tools):
-    """The configured set, an Each a video and a value of each param a tool says several of, in
-    the videos' order and then the values'. A tool that says none of a param leaves it as it is."""
-    several = []
-    for n in doc.nodes:
-        said = registry.configured_of(tools.get(n.tool))
-        try:
-            values = {} if said is None else said(registry.computed(tools[n.tool], n.params))
-        except Exception:
-            values = {}
-        several += [[(n.id, param, v) for v in vs] for param, vs in values.items() if vs]
-    return [Each(video, chosen) for video in videos(doc, tools) for chosen in itertools.product(*several)]
-
-
-def under(doc, each):
-    """A copy of `doc` with the params of `each` as it says them."""
+def of_video(doc, tools, video):
+    """(a copy of `doc` of `video`, its nodes' path inputs loaded as the video has them, and why
+    it is not walked under it, "" where every one loaded)."""
     out = copy.deepcopy(doc)
     out.path = doc.path
+    if video is not None:
+        out.video = video
+    return out, "; ".join(load_paths(out, tools))
+
+
+def the_set(doc, tools):
+    """The configured set, an Each a video and a value of each param a tool says several of
+    under that video, in the videos' order and then the values'. A tool that says none of a
+    param leaves it as it is, and a video the document is not walked under is one Each saying why."""
+    out = []
+    for video in videos(doc, tools):
+        d, cannot = of_video(doc, tools, video)
+        if cannot:
+            out.append(Each(video, (), cannot))
+            continue
+        several = []
+        for n in d.nodes:
+            said = registry.configured_of(tools.get(n.tool))
+            try:
+                values = {} if said is None else said(registry.computed(tools[n.tool], n.params))
+            except Exception:
+                values = {}
+            several += [[(n.id, param, v) for v in vs] for param, vs in values.items() if vs]
+        out += [Each(video, chosen) for chosen in itertools.product(*several)]
+    return out
+
+
+def under(doc, tools, each):
+    """`of_video`'s copy of `doc` for `each`, with the params of `each` as it says them."""
+    out = of_video(doc, tools, each.video)[0]
     for nid, param, value in each.chosen:
         out.node(nid).params[param] = value
     return out
@@ -73,7 +132,7 @@ def planned(doc, tools, each, gate=None, short=None):
     (the result of `node` under `key` over the cut of `rows`, None for the clip's own, the rows
     it is over) or None, and with none no cutting node is cut by a result. `short` is the
     video's rows where its stream ended short of its container's claim."""
-    d, video = under(doc, each), each.video
+    d, video = under(doc, tools, each), each.video
     try:
         footage = footage_print_by_stamp(video)
     except (OSError, TypeError):
@@ -143,6 +202,8 @@ def reached_by(doc, tools, filed):
     to have ended at each count of rows a run of `filed` is of, and at none."""
     out = set()
     for each in the_set(doc, tools):
+        if each.cannot:
+            continue
         for short in (None, *filed.clips()):
             out |= walked_under(planned(doc, tools, each, filed.gate, short))
     return out

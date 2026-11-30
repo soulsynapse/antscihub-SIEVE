@@ -15,12 +15,14 @@ import tempfile
 import threading
 import time
 import traceback
+from contextlib import contextmanager
 
 import cv2
 import numpy as np
 from PySide6.QtCore import QFileSystemWatcher, QProcess, QProcessEnvironment, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QKeySequence, QPainter, QPixmap, QShortcut
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSizePolicy,
+                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import bare, budget, configured, dev, document, filemenu, held, recent, store, theme, wire
 from . import decoder as decoder_module
@@ -505,6 +507,9 @@ class PlayerWindow(QMainWindow):
         if not from_file:
             modules = catalogue(source)[0]
         self.doc = self._written = None           # the document, and its text as last opened, made or saved
+        self._shown = None                        # the configured.Each show_each was last handed: what the player shows of the document's set, None for the document's own
+        self._own, self._own_video = {}, None     # while one is shown: (node, param) -> (the document's value, the value shown), and the video the document names
+        self._set_list = None                     # the dialog listing the configured set, once asked for
         self.decoder = self.graph = self.stream = self.worker = None
         self.ledger = self.lateness = self.machine = None     # the open video's stream kept over time, and the GUI thread's and the machine's samplers into it
         self.pace = None                          # the open video's walks as the header's figure reads them
@@ -627,6 +632,7 @@ class PlayerWindow(QMainWindow):
         menu.addAction("Save", QKeySequence.Save, self.save_document)
         menu.addAction("Save As…", QKeySequence.SaveAs, self._save_as)
         menu.addSeparator()
+        menu.addAction("Configured Videos and Regions…", self._list_the_set)
         menu.addAction("Results Kept…", self._ask_kept)
         menu.addAction("Let Go of Held Results…", self._ask_let_go)
         dev.install(self)
@@ -675,6 +681,7 @@ class PlayerWindow(QMainWindow):
         names, if any, is opened."""
         self._unload()
         self.doc = doc
+        self._shown, self._own, self._own_video = None, {}, None
         self._taken, self._driven = {}, {}     # the loaders' memory is the document's: its files are read anew
         doc.resolve(self.tools)
         self.canvas.set_document(doc)
@@ -705,7 +712,8 @@ class PlayerWindow(QMainWindow):
             return self._save_as()
         was = self.doc.path
         try:
-            document.save(self.doc, path)
+            with self._as_the_document_has_it():
+                document.save(self.doc, path)
         except OSError as e:
             self.timeline.controls.progress.setText(f"could not save {os.path.basename(str(path))}: {e}")
             return False
@@ -779,7 +787,127 @@ class PlayerWindow(QMainWindow):
             recent.note(self.noted, self.doc.path)
 
     def _text(self):
-        return json.dumps(self.doc.to_dict(), sort_keys=True)
+        with self._as_the_document_has_it():
+            return json.dumps(self.doc.to_dict(), sort_keys=True)
+
+    # -- the configured set: one of it shown, the document as it is ------
+    @contextmanager
+    def _as_the_document_has_it(self):
+        """Inside, the document's video and params are its own where show_each set another, as a
+        save writes it and `differs` reads it."""
+        put, video = [], self.doc.video
+        for (nid, param), (own, shown) in self._own.items():
+            n = next((n for n in self.doc.nodes if n.id == nid), None)
+            if n is not None and param in n.params and n.params[param] == shown:
+                put.append((n, param, shown))
+                n.params[param] = own
+        if self._own_video is not None:
+            self.doc.video = self._own_video
+        try:
+            yield
+        finally:
+            self.doc.video = video
+            for n, param, shown in put:
+                n.params[param] = shown
+
+    def _set_shown(self, nid, params, own=False):
+        """`params` put on node `nid` as what is shown, the document's values of them kept, or
+        with `own` put back as the document's."""
+        n = self.doc.node(nid)
+        for k, v in () if own else params.items():
+            self._own[(nid, k)] = (self._own.get((nid, k), (n.params.get(k),))[0], v)
+        n.params = {**n.params, **params}
+        w = self.pane.widget(nid)
+        if w is not None:
+            w.set_params(n.params)       # moves the knobs; each move is a change the pane reports
+        else:
+            self._params_changed(nid)
+
+    def show_each(self, each):
+        """Shows the document under `each` of configured.the_set: its video opened, its nodes'
+        files loaded as that video has them and its params set as `each` says. What a save
+        writes and whether the document differs stay the document's own; None shows that."""
+        back = {}
+        for (nid, param), (own, shown) in self._own.items():
+            n = next((n for n in self.doc.nodes if n.id == nid), None)
+            if n is not None and n.params.get(param) == shown:
+                back.setdefault(nid, {})[param] = own
+        if self._own_video is not None:
+            self.doc.video = self._own_video
+        self._shown, self._own, self._own_video = None, {}, None
+        for nid, params in back.items():
+            self._set_shown(nid, params, own=True)
+        self._shown = each
+        self._pick_video()
+        by = {}
+        for nid, param, value in each.chosen if each is not None else ():
+            by.setdefault(nid, {})[param] = value
+        for nid, params in by.items():
+            self._set_shown(nid, params)
+        self._retitle()
+
+    def the_set_stated(self):
+        """configured.stated of the document against its results on disk, and which is shown: the
+        one whose video is open and whose params the nodes have."""
+        stated = configured.stated(self.doc, self.tools, None if self._file is None else configured.Filed(self._file))
+        video = None if self.decoder is None else self.decoder.path
+
+        def is_shown(each):
+            return (each.video is not None and video is not None and _same(each.video, video)
+                    and all(self.doc.node(nid).params.get(param) == value for nid, param, value in each.chosen))
+        return stated, next((i for i, s in enumerate(stated) if not s.cannot and is_shown(s.each)), None)
+
+    def _list_the_set(self):
+        """The dialog of the configured set, a row a video and region with what is held of it and
+        whether a walk walks it; a row activated is shown by show_each."""
+        if self.doc is None:
+            return
+        if self._set_list is None:
+            d = self._set_list = QDialog(self)
+            d.setWindowTitle("Configured videos and regions")
+            d.tree = QTreeWidget(d)
+            d.tree.setRootIsDecorated(False)
+            d.tree.setHeaderLabels(["video", "configured as", "held", "a walk"])
+            own, again = QPushButton("Show the Document's Own"), QPushButton("Read Again")
+            lay, row = QVBoxLayout(d), QHBoxLayout()
+            lay.addWidget(d.tree)
+            row.addWidget(own)
+            row.addStretch(1)
+            row.addWidget(again)
+            lay.addLayout(row)
+            d.tree.itemActivated.connect(lambda item, _: self._set_row_chosen(d.tree.indexOfTopLevelItem(item)))
+            own.clicked.connect(lambda: (self.show_each(None), self._fill_the_set()))
+            again.clicked.connect(self._fill_the_set)
+            d.resize(760, 360)
+        self._fill_the_set()
+        self._set_list.show()
+        self._set_list.raise_()
+
+    def _set_rows(self):
+        """(the Stated list, the row shown, the four texts of each row) as the dialog lists them."""
+        stated, shown = self.the_set_stated()
+        folder = self.doc.folder()
+        rows = [(("\u25b8 " if i == shown else "") + (document.as_written(s.each.video, folder) if s.each.video else "no video"),
+                 ", ".join(f"{nid} {param}: {value}" for nid, param, value in s.each.chosen),
+                 "" if s.cannot else "all" if s.held == s.of else f"{s.held} of {s.of}" if s.held else "none",
+                 f"cannot: {s.cannot}" if s.cannot else s.note or ("nothing to walk" if s.held == s.of else "can run"))
+                for i, s in enumerate(stated)]
+        return stated, shown, rows
+
+    def _fill_the_set(self):
+        d = self._set_list
+        d.stated, _, rows = self._set_rows()
+        d.tree.clear()
+        for texts in rows:
+            d.tree.addTopLevelItem(QTreeWidgetItem(list(texts)))
+        for c in range(3):
+            d.tree.resizeColumnToContents(c)
+
+    def _set_row_chosen(self, i):
+        s = self._set_list.stated[i]
+        if not s.cannot:
+            self.show_each(s.each)
+            self._fill_the_set()
 
     def differs(self):
         """Whether the document is other than it was when last opened, made or saved."""
@@ -1036,6 +1164,8 @@ class PlayerWindow(QMainWindow):
 
     def _params_changed(self, nid):
         self.canvas.update()   # a band moved recolours its node's dot
+        for at in [at for at, (_, shown) in self._own.items() if at[0] == nid and self.doc.node(nid).params.get(at[1]) != shown]:
+            del self._own[at]       # set by hand while another of the set is shown: an edit, and the document's
         if registry.is_selector(self.tools.get(self.doc.node(nid).tool)):
             self._pick_video()
             return
@@ -1096,9 +1226,12 @@ class PlayerWindow(QMainWindow):
         will not open, is said on the video node and the canvas, and leaves what was open alone."""
         if self.doc is None:
             return False
-        self._pick_paths()
         sel = self.doc.selector()
         path, why = document.pick_video(self.doc, self.tools)
+        if self._shown is not None and self._shown.video and sel is not None:
+            self._own_video, path, why = self.doc.video, self._shown.video, ""
+            self.doc.video = document.as_written(path, self.doc.folder())
+        self._pick_paths()      # after the video is picked: a path input's rule may name it
         vid = self.doc.video_node()
         if self.pane.video is not None:
             self.pane.video.set_picker(sel is None, None if sel is None else sel.id)
@@ -1157,6 +1290,9 @@ class PlayerWindow(QMainWindow):
                     continue
                 self._taken[(n.id, name)] = stamp
                 self._driven[(n.id, name)] = (tuple(params), sel.id)
+                if self._shown is not None:     # a file of the video shown: the document's values of what it drives are kept
+                    for k, v in params.items():
+                        self._own[(n.id, k)] = (self._own.get((n.id, k), (n.params.get(k),))[0], v)
                 n.params = {**n.params, **params}
                 if w is not None:
                     w.set_params(n.params)       # moves the knobs; each move is a change the pane reports
@@ -1200,8 +1336,9 @@ class PlayerWindow(QMainWindow):
                 continue
             matches = registry.matches_of(tool)
             try:
-                picked = tool.select(folder, registry.computed(tool, n.params))
-                found = matches(folder, registry.computed(tool, n.params)) if matches else None
+                rule = document.rule_of(self.doc, self.tools, n)
+                picked = tool.select(folder, rule)
+                found = matches(folder, rule) if matches else None
             except Exception as e:
                 self.pane.note(n.id, f"{type(e).__name__}: {e}")
                 continue

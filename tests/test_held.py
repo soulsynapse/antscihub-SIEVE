@@ -136,6 +136,36 @@ def test_a_run_is_reached_by_a_key_and_cut_the_document_has_that_no_later_run_ho
     assert [k.when for k in configured.over(kept, 0)] == [1.0, 4.0]
 
 
+def test_the_configured_set_is_each_video_under_every_region_of_the_file_its_own_name_finds_and_one_with_no_file_says_why(tmp_path):
+    import json
+
+    from sieve_player import document as D
+    from tools import file, region
+
+    box = [[2, 2], [30, 2], [30, 40], [2, 40]]
+    for video, shapes in (("a", ("left", "right")), ("b", ("left",)), ("c", ())):
+        (tmp_path / f"{video}.avi").write_bytes(b"")
+        if shapes:
+            (tmp_path / f"{video}-geometry.json").write_text(json.dumps({"plate": [48, 64], "shapes": [{"name": s, "polygon": box} for s in shapes]}), encoding="utf-8")
+    tools = {"file": file, "region": region}
+    doc = D.Document(video="a.avi")
+    doc.add_node(D.VIDEO_TOOL)
+    doc.add_node("file", (0.0, 0.0), {"pattern": "*.avi"}, "videos")
+    doc.add_node("file", (0.0, 0.0), {"pattern": D.VIDEO_NAME + "-geometry.json"}, "shapes")
+    doc.add_node("region", (0.0, 0.0), None, "region")
+    doc.connect(D.VIDEO_TOOL, "region")
+    doc.connect("videos", D.VIDEO_TOOL)
+    doc.connect("shapes", "region", "geometry")
+    doc.resolve(tools)
+    doc.path = str(tmp_path / "doc.sieve")
+    the_set = configured.the_set(doc, tools)
+    assert [(os.path.basename(e.video), [v for *_, v in e.chosen], bool(e.cannot)) for e in the_set] == [
+        ("a.avi", ["left"], False), ("a.avi", ["right"], False), ("b.avi", ["left"], False), ("c.avi", [], True)]
+    assert "shapes matched nothing" in the_set[3].cannot and doc.node("region").params["shapes"] == []
+    under = configured.under(doc, tools, the_set[1])
+    assert under.node("region").params["choice"] == "right" and len(under.node("region").params["shapes"]) == 2
+
+
 def test_bytes_are_said_in_the_first_unit_that_holds_them_under_1024_and_a_badge_has_a_colour_for_no_other():
     assert [held.in_units(n) for n in (0, 1024, 1536, 3 << 30, 1 << 50)] == [("0", "B"), ("1.0", "KB"), ("1.5", "KB"), ("3.0", "GB"), ("1024.0", "TB")]
     assert set(theme.HELD) <= set(held.UNITS)

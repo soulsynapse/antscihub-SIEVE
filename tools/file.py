@@ -4,7 +4,9 @@
 one of the matches (relative to `folder`), that one. Its card lists the matches with the picked
 one marked; clicking one makes it the choice, clicking it again clears it, and Browse opens a file
 dialog whose pick becomes the rule: its folder, a pattern it matches and it as the choice. Wire it
-into the video node, or into a tool's path input; that node's pane then shows what it picked."""
+into the video node, or into a tool's path input; that node's pane then shows what it picked.
+Wired into a path input, `{video}` in `folder` or `pattern` is the name of the document's video
+without its suffix (sieve_player/document.py's rule_of)."""
 import fnmatch
 import glob
 import os

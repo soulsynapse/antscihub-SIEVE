@@ -72,12 +72,12 @@ Assumes: The files are the record.
 
 Assumes: One runner; What is kept.
 
-- [ ] A runner of a document walks every region of the video's region file, each filed in its
+- [x] A runner of a document walks every region of the video's region file, each filed in its
   own results file, and says of each as it goes.
-- [ ] A runner of a document whose video a selector feeds walks every video it matches. A video's
+- [x] A runner of a document whose video a selector feeds walks every video it matches. A video's
   region file is found by the video's name; a video with none is said, with why, and the rest
   are walked.
-- [ ] The player lists the configured set, and of each video and region what is held, what can
+- [x] The player lists the configured set, and of each video and region what is held, what can
   run and what cannot and why; choosing one shows it, and is no edit to the document.
   Check: the miniature, case 6 as an oracle; a one-off over a folder of clips against the same
   clips walked as documents one at a time.

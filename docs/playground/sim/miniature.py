@@ -16,6 +16,8 @@ reaches and, of what it does not, no more than the size set; O18, a setting move
 under it lets go of nothing the document as last saved reaches, and a save that would asks first;
 O19, a bare walk that dies part way and is run again walks only what the first left; O20, a bare
 walk begun while another is part way walks what that one has not, and neither what the other finished;
+O21, a bare walk of a document of a folder of videos walks every region of each video's own region file;
+O22, a player lists that set with what is held of each, and showing one of it is no edit to the document;
 and, of a cutting tool whose cut_extents raises, that its node says what was raised and nothing
 below it is fed.
 
@@ -423,6 +425,89 @@ def started_twice():
             + ["the second walk walked nothing"] * (not theirs))
 
 
+def a_study(name):
+    """A folder of three clips fed by a selector, a region file of two shapes named for the first,
+    one of one shape for the second and none for the third, and a document of region, gray and a
+    reduce whose region file a selector finds by the video's name."""
+    folder = Path(SCRATCH) / name
+    folder.mkdir()
+    for n, (video, shapes) in enumerate((("a", ("left", "right")), ("b", ("left",)), ("c", ()))):
+        clip(folder / f"{video}.avi", CHECKED + n)
+        if shapes:
+            boxes = {"left": [[2, 2], [30, 2], [30, 40], [2, 40]], "right": [[34, 6], [60, 6], [60, 44], [34, 44]]}
+            (folder / f"{video}-geometry.json").write_text(json.dumps({"plate": [48, 64], "shapes": [{"name": s, "polygon": boxes[s]} for s in shapes]}), encoding="utf-8")
+    doc = D.Document(video="a.avi")
+    doc.add_node(D.VIDEO_TOOL)
+    rule = {"folder": ".", "recurse": False, "order": "name", "choice": ""}
+    doc.add_node("file", (0.0, 0.0), {**rule, "pattern": "*.avi"}, "videos")
+    doc.add_node("file", (0.0, 100.0), {**rule, "pattern": "{video}-geometry.json"}, "shapes")
+    for nid, tool, src in (("region", "region", D.VIDEO_TOOL), ("gray", "gray", "region"), ("below", "reduce", "gray")):
+        doc.add_node(tool, (0.0, 100.0 * len(doc.nodes)), None, nid)
+        doc.connect(src, nid)
+    doc.connect("videos", D.VIDEO_TOOL)
+    doc.connect("shapes", "region", "geometry")
+    doc.resolve({e.name: e.module for e in TOOLS})
+    doc.node("region").params.update({"serve clip": False, "choice": "left"})
+    D.save(doc, folder / "doc.json")
+    return str(folder / "doc.json")
+
+
+def every_video_and_region():
+    """O21: a bare walk of a document of a folder of videos files each region of each video's own region file in a results file of its own, says the video that has no region file, and run again walks nothing."""
+    path, lines, say = a_study("study"), [], bare.say
+    bare.say = lambda **line: lines.append(line)
+    try:
+        code, walked = bare_counted(path)
+        again, more = bare_counted(path)
+    finally:
+        bare.say = say
+    homes = {of for of, *_ in held.Folder(held.path_for(path)).places()}
+    told = [line for line in lines if "c.avi" in json.dumps(line) and "geometry" in json.dumps(line)]
+    refused = [line["refused"] for line in lines if "refused" in line]
+    return ([f"the results hold {len(homes)} files where the videos' region files have 3 regions; the walk refused: {refused[:1]}"] * (len(homes) != 3)
+            + [f"the walk walked {len(walked)} runs, not one a region"] * (len(walked) != 3)
+            + ["the video with no region file was not said with why"] * (not told)
+            + [f"a second walk walked {len(more)} runs"] * bool(more))
+
+
+def the_set_listed_and_shown():
+    """O22: a player lists every video and region of the study with what is held of each and why one cannot be walked, and showing another of them serves it without a walk and leaves the document and its file as they were."""
+    path = a_study("listed")
+    bare_counted(path)
+    win = window.PlayerWindow(path, "t", TOOLS)
+    if win.playing:
+        win.toggle_play()
+    settled(win)
+    win.save_document()     # the shapes its first video's file loaded are the document's from here
+    with open(path, encoding="utf-8", newline="") as f:
+        text = f.read()
+    stated, shown, rows = win._set_rows()
+    said = [(os.path.basename(s.each.video), [v for *_, v in s.each.chosen], s.held == s.of > 0, bool(s.cannot)) for s in stated]
+    want = [("a.avi", ["left"], True, False), ("a.avi", ["right"], True, False), ("b.avi", ["left"], True, False), ("c.avi", [], False, True)]
+    win.show_each(stated[2].each)
+    settled(win)
+    p = win.graph.snapshot()
+    there = (os.path.basename(win.decoder.path), win.doc.node("region").params["choice"], len(win.doc.node("region").params["shapes"]))
+    served = win.runs.over(0, win.count, win._chain(), (0, win.count)) is not None
+    differs = win.differs()
+    win.save_document()
+    with open(path, encoding="utf-8", newline="") as f:
+        saved = f.read()
+    win.show_each(None)
+    settled(win)
+    back = (os.path.basename(win.decoder.path), len(win.doc.node("region").params["shapes"]), win.differs())
+    win._unload()
+    win.close()
+    return ([f"the set is listed as {said}"] * (said != want)
+            + ["the video with no region file is not said with why"] * ("matched nothing" not in rows[3][3])
+            + [f"the document's own is row {shown}, not the first"] * (shown != 0)
+            + [f"b under left shown is {there}"] * (there != ("b.avi", "left", 1))
+            + ["what a bare walk filed of the one shown is not served"] * (not served)
+            + ["showing another of the set made the document differ"] * differs
+            + ["a save while another is shown wrote another document"] * (json.loads(saved) != json.loads(text))
+            + [f"the document's own shown again is {back}"] * (back != ("a.avi", 2, False)))
+
+
 def stored():
     """Every file under the store's folder."""
     return {str(Path(d) / f) for d, _, fs in os.walk(store.folder()) for f in fs}
@@ -816,7 +901,7 @@ if LARGE:
         pstats.Stats(prof, stream=sys.stdout).strip_dirs().print_callers(os.environ["MINIATURE_WHY"])
 for oracle, check in (("O1", edited_against_fresh), ("O8", bare_and_clip), ("O8", bare_document_and_clip), ("O9", window_first), ("O10", window_shows), ("O11", results_travel),
                       ("O14", other_code), ("O15", two_writers), ("O16", past_its_bytes), ("O17", tuned_under_a_size), ("O18", moved_by_accident),
-                      ("O19", killed_and_run_again), ("O20", started_twice),
+                      ("O19", killed_and_run_again), ("O20", started_twice), ("O21", every_video_and_region), ("O22", the_set_listed_and_shown),
                       ("raises", a_cutter_raises)):
     try:
         said = check()

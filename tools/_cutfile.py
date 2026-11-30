@@ -1,9 +1,10 @@
-"""The files a cutting tool writes of a video into the player's store: how one is named, the one
-ffmpeg run that writes them, how one lands, and which of a footage's nothing uses. Not a tool; a
-tool imports it and no other tool (tests/test_seams.py).
+"""The files a cutting tool writes of a video: how one is named, the one ffmpeg run that writes
+them, how one lands, and which of a footage's nothing uses. Not a tool; a tool imports it and no
+other tool (tests/test_seams.py).
 
-`<store>/<footage print>/<label>-<key>.mp4` is a cut file of a video, the store being
-sieve_player/store.py's, and the cut files of that file lie in `<key>/` beside it, to any depth, so
+`<the video's folder>/BESIDE/<footage print>/<label>-<key>.mp4` is a cut file of a video, written
+under sieve_player/store.py's store in its place where the video's folder cannot be written, and
+found in either. The cut files of that file lie in `<key>/` beside it, to any depth, so
 what was cut of a file is under it and goes with it. Its key is a digest of the footage's print, the
 extent, which part of the footage it holds, and the recipe, how it was encoded, so a file is found
 by its key and never written over: another rect, quality or footage is another file. The label is a
@@ -30,6 +31,7 @@ QUALITIES = ("lossless", "standard")
 _X264 = ("-c:v", "libx264", "-preset", "medium", "-fps_mode", "passthrough", "-an")
 ENCODE = {"lossless": (*_X264, "-qp", "0"), "standard": (*_X264, "-crf", "18")}    # in the key: other arguments are other files
 PART, SIDECAR = store.PART, ".json"
+BESIDE = "sieve-cuts"   # the folder beside a video that its cut files lie under
 GOING = ".going"    # after the name of a clip being deleted: no cut file's name, and no part file's
 KEYED = re.compile(r"-([0-9a-f]{16})\.mp4$")
 LABEL_LEN = 40
@@ -46,13 +48,30 @@ def _under(path):
     return None if m is None else os.path.join(os.path.dirname(os.path.abspath(path)), m[1])
 
 
+def folders_for(video, footage):
+    """Every folder the cut files of `video`, whose print is `footage`, are looked for in, the one
+    they are written in first where it can be written: under a cut file, the folder beside it
+    named by its key; for any other video, the folder named by the print under BESIDE in the
+    video's folder, and then the one under the store as it is now."""
+    at = _same(video)
+    if _under(video) is not None and (at.startswith(_same(store.folder()) + os.sep) or os.path.normcase(BESIDE) in at.split(os.sep)):
+        return [_under(video)]
+    return [os.path.join(os.path.dirname(os.path.abspath(video)), BESIDE, footage), os.path.join(store.folder(), footage)]
+
+
 def folder_for(video, footage):
-    """Where the cut files of `video`, whose print is `footage`, lie in the store as it is now:
-    under a cut file of the store, the folder beside it named by its key; for any other video, the
-    store's folder named by the print, wherever the video lies."""
-    if _under(video) is not None and _same(video).startswith(_same(store.folder()) + os.sep):
-        return _under(video)
-    return os.path.join(store.folder(), footage)
+    """Where a cut file of `video`, whose print is `footage`, is written: the first of
+    `folders_for` that can be written, made where it was not there, and the last where none can."""
+    folders = folders_for(video, footage)
+    return next((f for f in folders if not store.probe(f)), folders[-1])
+
+
+def landed_for(video, footage):
+    """key -> the cut file of that key of `video`, whose print is `footage`, in the first of `folders_for` that has one."""
+    out = {}
+    for folder in folders_for(video, footage)[::-1]:
+        out.update(landed(folder))
+    return out
 
 
 def rect_extent(rect):
@@ -192,7 +211,7 @@ def _stop_running():
 class Cut:
     """One ffmpeg run cutting `video` into a cut file for each (label, extent, args) of `found`
     whose key has none in the folder yet and is in no Cut of this process still running, at
-    `quality`: `extent` says which part of the video the file holds and is what its key is of,
+    `quality`, in `folder_for`'s folder: `extent` says which part of the video the file holds and is what its key is of,
     `args` are ffmpeg's output arguments that keep that part; `todo` is those it writes. `poll()`
     is None while it runs, then "" once each has landed with its sidecar, or what went wrong. No
     path that was there when it began is written, replaced or removed by it, however it ends, and
@@ -207,7 +226,7 @@ class Cut:
             raise ValueError("nothing to cut")
         self.footage = footage_of(self.video)
         self.folder = folder_for(self.video, self.footage)
-        have, self.todo = landed(self.folder), []      # todo: (label, extent, args, key)
+        have, self.todo = landed_for(self.video, self.footage), []      # todo: (label, extent, args, key)
         under_way = {t[3] for cut in _running if _same(cut.folder) == _same(self.folder) for t in cut.todo}
         for label, extent, args in found:
             k = key(self.footage, extent, recipe(self.quality))

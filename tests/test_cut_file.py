@@ -1,6 +1,6 @@
 """A cutting node's file: served only where the node reads the video node, under the key a document
 opened on the file gives its video node; one piece of the plate a node; a cut file named by its key
-and never written over, in the store; and region's answer off the store."""
+and never written over, beside its footage or in the store; and region's answer off the two."""
 import json
 import os
 import sys
@@ -47,10 +47,8 @@ def encoder(monkeypatch, code=WRITES):
 
 
 def folder_of(video):
-    """The store's folder for `video`'s footage, made."""
-    folder = C.folder_for(video, footage_print(video))
-    os.makedirs(folder)
-    return Path(folder)
+    """The folder `video`'s cut files are written in, made."""
+    return Path(C.folder_for(video, footage_print(video)))
 
 
 def ended(cut):
@@ -162,15 +160,23 @@ def test_a_cut_files_key_is_of_its_footage_extent_and_recipe_and_reads_the_exten
         key({"rect": [0, 8, 0, 8]})
 
 
-def test_a_videos_cut_files_lie_under_its_print_and_a_cut_files_under_it_and_go_with_it(tmp_path, in_store, monkeypatch):
+def test_a_videos_cut_files_lie_beside_it_under_its_print_or_in_the_store_and_a_cut_files_under_it_and_go_with_it(tmp_path, in_store, monkeypatch):
     video = tmp_path / "v.mp4"
     video.write_bytes(b"plate")
     folder = folder_of(video)
-    assert folder == in_store / footage_print(video)
+    assert folder == tmp_path / C.BESIDE / footage_print(video)
+    kept, both, alone = in_store / footage_print(video), C.file_for("nest", "1" * 16), C.file_for("dish", "2" * 16)
+    with monkeypatch.context() as m:        # the video's folder cannot be written: the store's is the one written in
+        m.setattr(C.store, "probe", lambda at: "" if Path(at) == kept else "refused")
+        assert Path(C.folder_for(video, footage_print(video))) == kept
+    kept.mkdir(parents=True)
+    for at in (folder / both, kept / both, kept / alone):
+        at.write_bytes(b"clip")
+    assert C.landed_for(video, footage_print(video)) == {"1" * 16: str(folder / both), "2" * 16: str(kept / alone)}     # found in either, beside the video first
+    (folder / both).unlink()
     piece = folder / C.file_for("nest", "0123456789abcdef")
     below = Path(C.folder_for(piece, "the piece's print"))
     assert below == folder / "0123456789abcdef"                         # of a cut file, whatever its print
-    below.mkdir()
     for path, said in ((piece, b"nest"), (below / C.file_for("ant", "fedcba9876543210"), b"ant"), (folder / C.file_for("dish", "0" * 16), b"dish"),
                        (folder / "notes.mp4", b"no cut file")):
         path.write_bytes(said)

@@ -47,9 +47,9 @@ Assumes: The files are the record.
 
 Assumes: nothing.
 
-- [ ] A region's cut file lies in a folder beside the footage it is cut from, and in the store
+- [x] A region's cut file lies in a folder beside the footage it is cut from, and in the store
   where that folder cannot be written; it is found in either.
-- [ ] A study's folder copied elsewhere serves what was held of each region there, with no cut
+- [x] A study's folder copied elsewhere serves what was held of each region there, with no cut
   made again.
   Check: a one-off copies a folder of a video, its region file, its cut files and a document with
   its results, and opens it on the copy.

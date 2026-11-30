@@ -10,7 +10,9 @@ says what Kendrick ruled of it.
 As `docs/spec/monitor.md`'s How to read this.
 
 Words. A *held file* is what is held of one video and one region. A region here is one set by
-hand, a cut in pixels; a cut in time is not one. The *folder* is where a document's held files lie.
+hand, a cut in pixels; a cut in time is not one. The *folder* is where a document's held files
+lie: `<document>.results/`, beside it. To the user what is held is the document's *results*, the
+work done and returned to, not a checkpoint and not a cache; `held` stays the code's word for how.
 
 ## Why
 
@@ -44,11 +46,8 @@ Assumes: The miniature shows it first.
   one checkpoint: the miniature's O8, O11 and O14 hold as they did.
   Check: the miniature; `tests/test_held.py`'s seams, of files in place of the one.
 
-Open:
-- The folder's name, and whether it lies beside the document or in a folder of the study, are
-  Kendrick's to say.
-- `<document>.checkpoint` is read no more: what is held now is walked again. Said to him before
-  it lands.
+`<document>.checkpoint` is read no more: what was held under it is walked again, and the file is
+left where it lies. Said to Kendrick before it landed.
 
 ## No writer loses another's
 

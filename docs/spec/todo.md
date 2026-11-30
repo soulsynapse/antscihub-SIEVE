@@ -25,6 +25,8 @@ This is kendrick's running list of todos.
 - A node on the canvas says its held results are of older code, as its card does
   (`pane.set_stale`).
 
+- A saved document has an extension of its own in place of `.json`.
+
 ## Node displays
 
 - Since nodes carry all their stuff, we can add visual toggles for stuff

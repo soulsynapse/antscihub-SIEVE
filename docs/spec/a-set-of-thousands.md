@@ -81,7 +81,9 @@ that draws, each time any one of them could have moved.
   video and region is let go, nor anything the open video's plan reaches, and nothing is let go
   unasked. The button is of a pass that finished on the document as last saved; a save, a
   results file changed or a cut file landed since takes it away until a pass finishes again.
-  Results Kept… reads the same pass. On Kendrick's word of 2026-11-30.
+  Results Kept… reads the same pass. That pass is worked out from nothing each time, of no
+  answer kept for the list: what is kept for the list is only ever shown, held in the player's
+  memory and gone with it. On Kendrick's word of 2026-11-30.
 - [ ] A file's footage print is read from the file once while its size and time stand, in any
   session: what was read is kept in the document's results folder by the file's path, size and
   time, and the list and a save's pass take it from there. Losing what is kept costs the reading
@@ -141,7 +143,8 @@ two.
 Assumes: nothing.
 
 The first walk of footage this size has not been made, and nothing here guesses where its time
-goes.
+goes. It waits on the machine and the footage being Kendrick's to give, and the branch merges
+with this box unticked.
 
 - [ ] A finding says, of a bare walk of a document of Kendrick's whose selector is on one folder
   of the footage of the finding, where a video's time went: its decoder opened, its regions'

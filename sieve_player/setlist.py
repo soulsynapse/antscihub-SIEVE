@@ -558,7 +558,8 @@ class SetList(QDialog):
         for label in (self.said, self.clips, self.status):
             label.setProperty("role", "readout")
         self.clips.hide()
-        own, again = QPushButton("Show the Document's Own"), QPushButton("Read Again")
+        own, again = QPushButton("Show the Document's Own"), QPushButton("Rebuild List…")
+        again.setToolTip("Forgets what the list has of every video and works it all out again from the files. No result is touched.")
         self.walk_chosen, self.walk_all = QPushButton(), QPushButton("Walk All")
         own.clicked.connect(self.owns)
         again.clicked.connect(self.again)

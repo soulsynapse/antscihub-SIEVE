@@ -34,6 +34,7 @@ def unasked(monkeypatch):
     monkeypatch.setattr(PlayerWindow, "ask_unsaved", lambda self: "discard")
     monkeypatch.setattr(PlayerWindow, "ask_unreached", lambda self, *of: False)
     monkeypatch.setattr(PlayerWindow, "ask_save_to_walk", lambda self: False)
+    monkeypatch.setattr(PlayerWindow, "ask_rebuild", lambda self: False)
 
 
 @pytest.fixture(autouse=True)

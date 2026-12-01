@@ -70,7 +70,7 @@ Of `docs/spec/a-set-of-thousands.md`: a selector's matches listed once a change,
   the set costs. What a review of
   the branch found and nothing yet answers: the videos listed, and a results folder's places
   indexed, are a unit each whatever the set's size; a clip landing in a folder already there
-  moves no folder's time on a FAT or exFAT volume, so the list says it waits until Read Again;
+  moves no folder's time on a FAT or exFAT volume, so the list says it waits until the list is rebuilt;
   the choice of the video's selector moves `configured.said_under` though no video's answer
   follows it; the folder over them all has no row in the list's tree, and is come back to by
   a press below the last; a walk's process that does not start leaves the list saying it

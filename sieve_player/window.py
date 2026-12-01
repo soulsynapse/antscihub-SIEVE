@@ -1006,7 +1006,7 @@ class PlayerWindow(QMainWindow):
             d.owns.connect(lambda: self._show_of_the_set(None))
             d.walks.connect(self._walk_of_the_set)
             d.stops.connect(lambda: self._end_walk_all("stopped; what it had walked is held"))
-            d.again.connect(lambda: self._look_at_the_set(again=True))
+            d.again.connect(lambda: self.ask_rebuild() and self._look_at_the_set(again=True))
             d.looked.connect(self._look_at_the_set)
             d.status.setText(self.header.all.toolTip() if self.header.all.toolTip() != ALL_TIP else "")
         self._look_at_the_set()
@@ -1014,6 +1014,22 @@ class PlayerWindow(QMainWindow):
         self._set_list.show()
         theme.paint_caption(self._set_list)     # at each showing: a dialog shown again is a new window to the system
         self._set_list.raise_()
+
+    def ask_rebuild(self):
+        """Whether what the list has of every video, this session's and what was kept of earlier ones, is forgotten and worked out again, asked by a dialog; kept unless Rebuild is chosen."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Rebuild the list")
+        box.setText("Forget what the list has of every video and work it all out again from the files?")
+        box.setInformativeText(
+            "No result is touched: only what the list says of them is read again, a video at a time, which over a large set takes a while.\n\n"
+            "The list already reads again whatever file changed, each time this window is come back to. Rebuild where it is wrong all the same: "
+            "a region still said to wait for a clip that has been written, which a FAT or exFAT drive does not show; "
+            "a tool's code edited while the player was open; a file put back with the size and time it had.")
+        go = box.addButton("Rebuild", QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole))
+        theme.paint_caption(box)
+        box.exec()
+        return box.clickedButton() is go
 
     def _mark_shown(self):
         """The list marks which of the set is shown: the one show_each was handed, else the open video under the params the nodes have."""

@@ -725,6 +725,7 @@ class SetList(QDialog):
 
     def _cell(self, now, _):
         if now.isValid():
+            self._jump = False
             self._chosen(now.data(NODE))
 
     def _chosen(self, node):
@@ -744,21 +745,28 @@ class SetList(QDialog):
         self.drawn()
 
     def go_to_shown(self):
-        """The cell of the Each the player shows is made current, its folder the one open, once its
-        video is read; of a video shown under no region of the set, its name. Nothing is shown
-        by it that was not."""
+        """The video the player shows is made current, its folder the one open, as soon as the
+        videos are listed, and it is read before the rest; once read, the cell of the Each shown
+        is. Nothing is shown by it that was not, and a cell chosen meanwhile is left chosen."""
         self._jump = True
         self._go()
 
     def _go(self):
         node = self.set.video(self._shows[0]) if self._jump and self.set is not None and self.videos is not None and self._shows[0] else None
-        if node is None or self.set.eaches(node) is None:
+        read = node is not None and self.set.eaches(node) is not None
+        if node is None or (self._jump == "placed" and not read):
             return
-        self._jump = False
+        after = False if read else "placed"
         if self.videos.folder is not node.parent:
             self._into(node.parent)
         if self.videos.folder is not node.parent:
             self.open(node.parent)
+        self._jump = after
+        if not read:
+            self.set.stating.want([node.path, *self.set.videos_under(node.parent)])      # ahead of its folder's others
+            self.wake()
+        else:
+            self._mark()
         self.drawn()
         if node not in self.videos.rows:
             return

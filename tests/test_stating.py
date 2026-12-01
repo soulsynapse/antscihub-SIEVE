@@ -2,6 +2,7 @@
 import json
 import os
 
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from sieve_player import configured, decoder, held
 from sieve_player import document as D
 from sieve_player.setlist import TheSet

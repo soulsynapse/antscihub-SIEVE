@@ -10,6 +10,8 @@ without its suffix (sieve_player/document.py's rule_of)."""
 import fnmatch
 import glob
 import os
+import threading
+from contextlib import contextmanager
 
 SIEVE_TOOL = True
 NAME, KIND, PRODUCES = "file", "selector", "path"
@@ -29,11 +31,52 @@ def names(folder, params, found):
     return [os.path.relpath(p, base) for p in found]
 
 
+_WALKED = threading.local()
+
+
+@contextmanager
+def one_walk(kept):
+    """Inside, on this thread, a folder `matches` looks into the subfolders of is walked once and
+    its files kept in the dict `kept`, a later asking answered from them: what `matches` answers
+    is what it would outside while no file under the folder comes or goes. The caller empties
+    `kept` to have the folders walked again."""
+    was = getattr(_WALKED, "kept", None)
+    _WALKED.kept = kept
+    try:
+        yield
+    finally:
+        _WALKED.kept = was
+
+
+def _walked(base):
+    """(name as normcase has it -> its paths, every (name, path)) of the files under `base` as
+    glob's `**` finds them, no name or folder with a leading dot among them; None outside `one_walk`."""
+    kept = getattr(_WALKED, "kept", None)
+    if kept is None:
+        return None
+    if base not in kept:
+        named, every = {}, []
+        for at, dirs, files in os.walk(base, followlinks=True):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for name in files:
+                path = os.path.join(at, name)
+                every.append((name, path))
+                named.setdefault(os.path.normcase(name), []).append(path)
+        kept[base] = (named, every)
+    return kept[base]
+
+
 def matches(folder, params):
     base = os.path.join(folder, params["folder"])
-    recurse = bool(params["recurse"])
-    pattern = os.path.join(base, "**", params["pattern"]) if recurse else os.path.join(base, params["pattern"])
-    found = [p for p in glob.glob(pattern, recursive=recurse) if os.path.isfile(p)]
+    recurse, wanted = bool(params["recurse"]), params["pattern"]
+    walked = _walked(base) if recurse and wanted and not any(sep in wanted for sep in "/\\") else None
+    if walked is None:
+        pattern = os.path.join(base, "**", wanted) if recurse else os.path.join(base, wanted)
+        found = [p for p in glob.glob(pattern, recursive=recurse) if os.path.isfile(p)]
+    elif not glob.has_magic(wanted):
+        found = list(walked[0].get(os.path.normcase(wanted), ()))
+    else:
+        found = [p for name, p in walked[1] if fnmatch.fnmatch(name, wanted) and (wanted.startswith(".") or not name.startswith("."))]
     if params["order"] == "newest":
         found.sort(key=os.path.getmtime, reverse=True)
     else:

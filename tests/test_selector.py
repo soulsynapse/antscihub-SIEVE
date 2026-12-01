@@ -110,13 +110,27 @@ def test_a_rule_matching_nothing_is_reported_on_the_video_node(tmp_path):
     win.close()
 
 
-def test_pick_resolves_against_a_tree(tmp_path):
+def test_pick_resolves_against_a_tree_and_under_one_walk_answers_as_it_does_alone(tmp_path, monkeypatch):
     tree(tmp_path)
     folder = str(tmp_path)
     assert [os.path.basename(p) for p in file.matches(folder, defaults(file))] == ["a.mp4", "b.mp4"]
     assert os.path.basename(file.select(folder, {**defaults(file), "order": "newest"})) == "b.mp4"
     assert len(file.matches(folder, {**defaults(file), "recurse": True})) == 3
     assert file.select(folder, {**defaults(file), "folder": "sub", "pattern": "a*"}) is None
+    (tmp_path / ".hid").mkdir()
+    for name in (".hid/d.mp4", "sub/.e.mp4", "sub/C.MP4.txt"):
+        (tmp_path / name).write_bytes(b"")
+    rules = [{**defaults(file), "recurse": True, "pattern": p, "order": o} for p in ("*.mp4", "c.mp4", ".e.mp4", ".*", "sub/*.mp4", "nothing") for o in file.ORDERS]
+    plain, kept, walks = [file.matches(folder, r) for r in rules], {}, []
+    walk = os.walk
+    monkeypatch.setattr(os, "walk", lambda *a, **k: walks.append(a) or walk(*a, **k))
+    with file.one_walk(kept):
+        assert [file.matches(folder, r) for r in rules] == plain and len(walks) == 1     # asked in one walk what each asking alone answers
+        (tmp_path / "sub" / "late.mp4").write_bytes(b"")
+        assert file.matches(folder, rules[0]) == plain[0]
+        kept.clear()
+        assert len(file.matches(folder, rules[0])) == len(plain[0]) + 1
+    assert not walks[2:] and file.matches(folder, rules[0]) and not walks[2:]
     out = subprocess.check_output([sys.executable, "-m", "sieve_player.registry", "tools"], text=True)
     assert "file " in out
 

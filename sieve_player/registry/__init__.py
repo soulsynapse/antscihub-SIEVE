@@ -35,6 +35,7 @@ _HINTS = {
     "reach_in_rows": "def reach_in_rows(params): ...  # (rows before, rows after) the row it is asked at that its result there reads, each a count or None for a side without bound; a frame tool that reads a row outside what it says raises; unsaid, neither side has a bound",
     "select": "def select(folder, params): ...  # a selector: the path it picks under folder, or None",
     "matches": "def matches(folder, params): ...  # a selector: every path its rule matches, picked first",
+    "one_walk": "def one_walk(kept): ...  # a selector: a context manager over a dict the caller keeps, inside which matches and select may answer from what an earlier asking under that dict found",
     "cut_extents": 'def cut_extents(params, result, count): ...  # the node cuts what it reads: the extent of each cut it makes, a list of dicts, each of "rows", (first, the row past the last) of the rows of the footage, of "rect", (y0, y1, x0, x1) in the pixels of the frame it reads, of both, or of "rows" and "rects", one rect a row; result is what the node reads on a wire over one cut it reads where its cuts are of one, else None, its rows from the first row of that cut and the rows answered of it lifted by that row; count is the rows of the footage, or None before they are known; it need write no file',
     "cut_file": "def cut_file(video, footage, params): ...  # a node that cuts serves a file: the path of the file the tool wrote of what run hands out of video, whose decoder.footage_print is footage, under params, exact or lossy as the tool wrote it, or None where the node is to run; FileNotFoundError, saying why, where the params say to serve a file and there is none, and the node then does not run; a node that reads the video node, or a node that serves a file, in which case video is that file, serves it; never a file written over",
     "cut_files": "def cut_files(video, footage, params): ...  # beside cut_file: every file the node would serve under some choice of its params",
@@ -270,6 +271,13 @@ def matches_of(tool):
     return probe(tool, "matches")
 
 
+def one_walk_of(tool):
+    """The tool's one_walk, or None: a context manager over a dict the caller keeps, inside which
+    the tool's `matches` and `select` may answer from what an earlier asking under the same dict
+    found, until the caller empties it."""
+    return probe(tool, "one_walk")
+
+
 def write_cut_files_of(tool):
     """The tool's write_cut_files, or None."""
     return probe(tool, "write_cut_files")
@@ -292,7 +300,7 @@ READERS = {
     "PRODUCES": ("produces", "is_selector"), "PARAMS": ("params", "defaults", "changes_nothing", "computed"), "settings": ("settings_of",), "INPUTS": ("inputs",),
     "OPTIONAL": ("optional",), "STATIC": ("static",), "PATHS": ("paths",), "CUT_BY": ("cut_by",), "CUT_BY_A_PART": ("cut_by_a_part",), "cut_extents": ("cuts", "hands_down_what_it_reads", "cut_extents_of"), "cut_file": ("serves_cut_file",), "reach_in_rows": ("reach_of",),
     "cut_files": ("names_cut_files",), "step": ("steps",), "draw": ("draws",), "fold": ("fold_of",),
-    "key_params": ("key_params_of",), "pick": ("pick_of",), "matches": ("matches_of",), "configured": ("configured_of",), "write_cut_files": ("write_cut_files_of",), "is_cut_file": ("is_cut_file_of",),
+    "key_params": ("key_params_of",), "pick": ("pick_of",), "matches": ("matches_of",), "one_walk": ("one_walk_of",), "configured": ("configured_of",), "write_cut_files": ("write_cut_files_of",), "is_cut_file": ("is_cut_file_of",),
 }
 
 

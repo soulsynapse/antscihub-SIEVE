@@ -39,6 +39,7 @@ class Stating:
         self._left = {}         # video -> its Eaches still to state, None where its Eaches are not known: every video with work left
         self._now, self._first, self._look, self._rest = deque(), deque(), deque(), deque()
         self._list = True
+        self._walked = {}       # configured.walked_once's: the selectors' folders as last walked, emptied at each look
 
     def want(self, videos):
         """`videos` are worked out before any other that nothing moved under."""
@@ -48,6 +49,7 @@ class Stating:
         """The videos are listed again and every video's files looked at, a unit each."""
         self._list = True
         self._look = deque(self.eaches)
+        self._walked = {}
 
     def moved(self, video):
         """What is said of `video` is worked out again from its files, before anything else."""
@@ -63,6 +65,10 @@ class Stating:
         """Does one unit of what is left: the videos listed, one video's files read or looked
         at, or one Each planned. Returns the video it was of, True for the listing, None with
         nothing left."""
+        with configured.walked_once(self.tools, self._walked):
+            return self._step()
+
+    def _step(self):
         if self._next(self._now) is not None:
             return self._work(self._now)
         if self._list:
@@ -159,10 +165,15 @@ class Reaching:
         self.videos, self.done = None, 0
         self._homes, self._said, self._stamps, self._filed = None, [], {}, None
         self._videos, self._eaches = deque(), deque()
+        self._walked = {}
 
     def step(self):
         if self.kept is not None or self.failed:
             return False
+        with configured.walked_once(self.tools, self._walked):
+            return self._step()
+
+    def _step(self):
         try:
             if self._homes is None:
                 self._homes = deque(self.folder.homes())

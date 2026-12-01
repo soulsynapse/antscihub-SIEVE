@@ -8,6 +8,7 @@ only the files a walk of it files into opened.
 import copy
 import itertools
 import os
+from contextlib import ExitStack, contextmanager
 from typing import NamedTuple
 
 from . import held, registry
@@ -137,6 +138,19 @@ def of_video(doc, tools, video):
     return out, "; ".join(load_paths(out, tools))
 
 
+@contextmanager
+def walked_once(tools, kept):
+    """Inside, each selector of `tools` that says `one_walk` lists a folder's files once and
+    answers every video's asking from them, kept in the dict `kept`: what is asked inside is of
+    the folders as they were when `kept` was last empty."""
+    with ExitStack() as stack:
+        for name, tool in tools.items():
+            scope = registry.one_walk_of(tool)
+            if scope is not None:
+                stack.enter_context(scope(kept.setdefault(name, {})))
+        yield
+
+
 def the_set(doc, tools, only=None):
     """The configured set, an Each a video and a value of each param a tool says several of
     under that video, in the videos' order and then the values'. `only` narrows it, no other
@@ -147,6 +161,11 @@ def the_set(doc, tools, only=None):
     a file not loaded, or what a tool's `configured` raised, so no video is walked under the one
     value the document has where its tool could not say them all. Where the selector's `matches`
     raised, the set is the document's own video as one Each saying so."""
+    with walked_once(tools, {}):
+        return _the_set(doc, tools, only)
+
+
+def _the_set(doc, tools, only):
     try:
         found = videos(doc, tools)
     except Exception as e:      # a tool's rule is user code

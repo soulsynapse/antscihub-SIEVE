@@ -312,7 +312,7 @@ class Prints:
                     for line in f:
                         try:
                             at, size, mtime, said = json.loads(line)
-                        except ValueError:      # a line another process was writing
+                        except (ValueError, TypeError):      # a line another process was writing
                             continue
                         self._had[at] = ((size, mtime), said)
             except OSError:
@@ -331,7 +331,7 @@ class Prints:
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             with open(self.path, "a", encoding="utf-8", newline="\n") as f:
-                f.write(json.dumps([path, *stamp, said]) + "\n")
+                f.write("\n" + json.dumps([path, *stamp, said]) + "\n")      # on a line of its own though the last was cut short
         except OSError:
             pass
 

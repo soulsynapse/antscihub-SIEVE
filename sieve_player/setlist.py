@@ -7,6 +7,7 @@ one of the set or to walk some of it. It reads no file of its own.
 import os
 import time
 from collections import Counter
+from contextlib import contextmanager
 
 from PySide6.QtCore import QAbstractItemModel, QAbstractTableModel, QEvent, QModelIndex, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QPainter, QPainterPath, QPen, QPolygonF
@@ -29,6 +30,7 @@ class Folder:
 class Video:
     def __init__(self, folder, path):
         self.parent, self.path, self.name, self.row = folder, path, os.path.basename(path) if path else "no video", len(folder.videos)
+        self.counts = self.named = None
 
 
 def name_of(each):
@@ -117,27 +119,54 @@ class TheSet:
         return said.held / said.of if said is not None and said.of else 0.0
 
     def touch(self, path):
-        """What is said of the video at `path` moved: the folders over it are counted again."""
-        node = self.video(path)
-        while node is not None:
-            node.counts = node.named = None
-            node = node.parent
+        """What is said of the video at `path` moved: it is counted again, and each folder over it
+        that was counted has what the video's counts moved by, no other video looked at."""
+        video = self.video(path)
+        if video is None:
+            return
+        was, was_named = video.counts, video.named
+        video.counts = video.named = None
+        if was is None:
+            return
+        now = self.counts(video)
+        folder = video.parent
+        while folder is not None and folder.counts is not None:
+            folder.counts.subtract(was)
+            folder.counts.update(now)
+            for name, n in was_named.items():
+                folder.named[name].subtract(n)
+            for name, n in video.named.items():
+                folder.named.setdefault(name, Counter()).update(n)
+            for name in [name for name in was_named if not +folder.named[name]]:
+                del folder.named[name]
+            folder = folder.parent
+
+    def walk_at(self, each, frac=0.0):
+        """A walk is at `each`, `frac` through it, or at none: the video it was at and the one it is at are counted again."""
+        was, self.at, self.at_frac = self.at, each, frac
+        for e in (was, each):
+            if e is not None:
+                self.touch(e.video)
 
     def counts(self, node):
         """The regions under `node`, a Folder or a Video, by state, with "videos", those "unread"
         whose files are not read, "to read" with anything not yet said, "cannot videos" not
         walked at all and "clips" a walk writes a file of first."""
         if isinstance(node, Video):
-            c, eaches = Counter(videos=1), self.stating.eaches.get(node.path)
-            if eaches is None:
-                c["unread"] = c["to read"] = 1
-            elif eaches[0].cannot:
-                c["cannot videos"] = 1
-            else:
-                c.update(self.state(e) for e in eaches)
-                c["to read"] = int(c["unknown"] > 0)
-                c["clips"] = int(any(self.stating.stated[e].lacks for e in eaches if e in self.stating.stated))
-            return c
+            if node.counts is None:
+                c, named, eaches = Counter(videos=1), {}, self.stating.eaches.get(node.path)
+                if eaches is None:
+                    c["unread"] = c["to read"] = 1
+                elif eaches[0].cannot:
+                    c["cannot videos"] = 1
+                else:
+                    c.update(self.state(e) for e in eaches)
+                    c["to read"] = int(c["unknown"] > 0)
+                    c["clips"] = int(any(self.stating.stated[e].lacks for e in eaches if e in self.stating.stated))
+                    for e in self.eaches(node):
+                        named.setdefault(name_of(e), Counter())[self.state(e)] += 1
+                node.counts, node.named = c, named
+            return node.counts
         if node.counts is None:
             c, named = Counter(), {}
             for f in node.folders:
@@ -146,8 +175,8 @@ class TheSet:
                     named.setdefault(name, Counter()).update(n)
             for v in node.videos:
                 c.update(self.counts(v))
-                for e in self.eaches(v) or ():
-                    named.setdefault(name_of(e), Counter())[self.state(e)] += 1
+                for name, n in v.named.items():
+                    named.setdefault(name, Counter()).update(n)
             node.counts, node.named = c, named
         return node.counts
 
@@ -411,6 +440,7 @@ class Videos(QTableView):
         self.frozen = QTableView(self)
         self.frozen.setObjectName("frozen")
         self.frozen.setFocusPolicy(Qt.NoFocus)
+        self.horizontalHeader().sectionResized.connect(lambda *_: self.place())
         for view in (self, self.frozen):
             view.setShowGrid(False)
             view.verticalHeader().hide()
@@ -521,7 +551,8 @@ class SetList(QDialog):
         self.table.setHorizontalScrollMode(QTableView.ScrollPerPixel)
         self.table.setToolTip("A cell chosen, by a click or the arrow keys, is the video and region shown; the document is not changed")
         self.table.activated.connect(lambda index: self._into(self.videos.rows[index.row()]))
-        self.table.viewport().installEventFilter(self)
+        for watched in (self.table.viewport(), self.tree.viewport(), self.table, self.tree):
+            watched.installEventFilter(self)
         self.said, self.clips, self.status = QLabel(), QLabel(), QLabel()
         for label in (self.said, self.clips, self.status):
             label.setProperty("role", "readout")
@@ -601,7 +632,24 @@ class SetList(QDialog):
     def eventFilter(self, on, e):
         if on is self.table.viewport() and e.type() == QEvent.Resize and e.size().width() != e.oldSize().width():
             QTimer.singleShot(0, self._fit)     # after the resize: a width set within it is laid out against the old one
+        elif on in (self.tree, self.table) and e.type() == QEvent.FocusIn and not on.currentIndex().isValid():
+            with self._quietly(on):     # a view given the focus makes its first row current: no folder or video was chosen by that
+                on.event(e)
+                on.setCurrentIndex(QModelIndex())
+            return True
+        elif on is self.tree.viewport() and e.type() == QEvent.MouseButtonPress and not self.tree.indexAt(e.position().toPoint()).isValid() and self.set is not None:
+            self.tree.setCurrentIndex(QModelIndex())     # below the last folder: the folder over them all, which has no row
+            self.open(self.set.top)
         return False
+
+    @contextmanager
+    def _quietly(self, view):
+        """Within it, what becomes current in `view` is told to nothing."""
+        was = view.selectionModel().blockSignals(True)
+        try:
+            yield
+        finally:
+            view.selectionModel().blockSignals(was)
 
     def turn(self):
         """Steps the Stating for TURN_S or until it has nothing left, and draws what moved."""
@@ -628,8 +676,13 @@ class SetList(QDialog):
         if self.set is None:
             return
         if list(self.set.by_region(self.videos.folder)) != self.videos.names:
+            at = self.table.currentIndex()
+            row, name = at.row(), self.videos.names[at.column() - 1] if at.column() > 0 else None
             self.videos.of(self.videos.folder)
             self._fit()
+            if row >= 0 and (name is None or name in self.videos.names):     # the cell chosen is still chosen under the columns made again
+                with self._quietly(self.table):
+                    self.table.setCurrentIndex(self.videos.index(row, 0 if name is None else self.videos.names.index(name) + 1))
         self.tree.viewport().update()
         self.table.viewport().update()
         self._say()
@@ -691,7 +744,7 @@ class SetList(QDialog):
         if why is not None and each is not None:
             self.set.told[each] = why
             each = None
-        self.set.at, self.set.at_frac = each, done / total if total else 0.0
+        self.set.walk_at(each, done / total if total else 0.0)
         if of:
             self.set.touch(str(of.get("video")))
         self.drawn()
@@ -707,7 +760,8 @@ class SetList(QDialog):
         """A walk of the set is under way, or none is; one begun forgets why the last did not walk what it did not."""
         if on and not self.walking:
             self.set.told = {}
-        self.walking, self.set.at = on, None
+        self.walking = on
+        self.set.walk_at(None)
         self.drawn()
 
     def _say(self):

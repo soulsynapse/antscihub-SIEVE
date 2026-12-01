@@ -47,10 +47,11 @@ def test_what_is_kept_of_a_set_is_what_from_nothing_says_after_each_thing_that_m
     folder = held.Folder(held.path_for(doc.path))
     planned, read = [], []
     state, whole = configured.stated_each, decoder.footage_print
-    monkeypatch.setattr(configured, "stated_each", lambda doc, tools, each, folder=None: planned.append(name(each)) or state(doc, tools, each, folder))
+    monkeypatch.setattr(configured, "stated_each", lambda doc, tools, each, *more: planned.append(name(each)) or state(doc, tools, each, *more))
     monkeypatch.setattr(decoder, "footage_print", lambda path: read.append(path) or whole(path))
     name = lambda each: (os.path.basename(each.video), *(v for *_, v in each.chosen))
-    s = Stating(doc, TOOLS, folder)
+    later = lambda: time.time_ns() + 10 * STILL_WRITTEN_NS      # every file here was written long before it is read
+    s = Stating(doc, TOOLS, folder, now=later)
 
     def settled():
         """Steps to the end; the Eaches planned on the way, having found no step planned two and what is kept to be what from nothing says."""
@@ -90,15 +91,15 @@ def test_what_is_kept_of_a_set_is_what_from_nothing_says_after_each_thing_that_m
     assert after(lambda: (tmp_path / "d.avi").unlink()) == [] and len(s.videos) == 3
     s.moved(s.videos[0])
     assert settled() == [("a.avi", "left"), ("a.avi", "right")]
-    s = Stating(a_set(tmp_path, (("a", ("left",)),), serve=True), TOOLS, folder)
+    s = Stating(a_set(tmp_path, (("a", ("left",)),), serve=True), TOOLS, folder, now=later)
     doc = s.doc
     assert ("a.avi", "left") in settled() and after(lambda: None) == []      # one a walk still writes a cut file of is planned again when it is said to have moved, and not at a look
     s.moved(s.videos[0])
     assert ("a.avi", "left") in settled()
 
-    def another_session(under="u", now=lambda: time.time_ns() + 10 * STILL_WRITTEN_NS):
+    def another_session(under="u", now=later):
         nonlocal s
-        s = Stating(doc, TOOLS, folder, Kept(os.path.join(folder.path, KEPT), under, now))
+        s = Stating(doc, TOOLS, folder, Kept(os.path.join(folder.path, KEPT), under, now), now)
         return settled()
 
     everything = lambda: sorted(name(each) for each in configured.the_set(doc, TOOLS))
@@ -117,7 +118,17 @@ def test_what_is_kept_of_a_set_is_what_from_nothing_says_after_each_thing_that_m
     last = json.loads(lines[-1])[1]
     assert another_session("another document") == [n for n in everything() if n[0] in {os.path.basename(v) for v in (s.videos[0], last)}]
     assert another_session("another document") == []
-    assert another_session("kept at no time", lambda: 0) == everything() == another_session("kept at no time", lambda: 0)      # a file changed too near the keeping is not taken
+    assert another_session("kept at no time", lambda: 0) == everything() == another_session("kept at no time", lambda: 0)      # a file changed too near its reading is not kept
+    s.look_again()
+    assert settled() == everything()                                 # nor trusted at the next look
+    with open(kept, "a", encoding="utf-8", newline="\n") as f:
+        f.write("[1, 2]\n" * 200)
+    assert another_session() == [] and "[1, 2]" not in open(kept, encoding="utf-8").read()
+    assert another_session("another document") == []                 # a file made again keeps the lines of another digest
+    with monkeypatch.context() as raising:
+        raising.setattr(configured, "filed_under", lambda *a: 1 / 0)
+        assert another_session("a rule raises") == everything()
+    assert another_session("a rule raises") == everything()          # what a rule raised is no answer kept
 
 
 def test_a_cell_chosen_is_its_video_and_region_a_video_chosen_by_name_is_at_the_region_last_chosen_or_its_first_and_a_walk_of_what_is_chosen_is_of_it_alone(tmp_path):
@@ -147,7 +158,7 @@ def test_a_cell_chosen_in_the_list_states_no_video_and_lists_the_videos_no_more_
     win = PlayerWindow(doc.path, "t", [file, region, gray, reduce])
     stated, listed = [], []
     state, matches = configured.stated_each, file.matches
-    monkeypatch.setattr(configured, "stated_each", lambda doc, tools, each, folder=None: stated.append(os.path.basename(each.video)) or state(doc, tools, each, folder))
+    monkeypatch.setattr(configured, "stated_each", lambda doc, tools, each, *more: stated.append(os.path.basename(each.video)) or state(doc, tools, each, *more))
     monkeypatch.setattr(file, "matches", lambda folder, params: listed.append(params["pattern"]) or matches(folder, params))
     win._list_the_set()
     d = win._set_list

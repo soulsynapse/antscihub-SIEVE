@@ -66,19 +66,26 @@ def _walked(base):
     return kept[base]
 
 
+def _changed(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:     # gone since it was listed
+        return 0.0
+
+
 def matches(folder, params):
     base = os.path.join(folder, params["folder"])
     recurse, wanted = bool(params["recurse"]), params["pattern"]
     walked = _walked(base) if recurse and wanted and not any(sep in wanted for sep in "/\\") else None
     if walked is None:
-        pattern = os.path.join(base, "**", wanted) if recurse else os.path.join(base, wanted)
+        pattern = os.path.join(glob.escape(base), "**", wanted) if recurse else os.path.join(glob.escape(base), wanted)
         found = [p for p in glob.glob(pattern, recursive=recurse) if os.path.isfile(p)]
     elif not glob.has_magic(wanted):
-        found = list(walked[0].get(os.path.normcase(wanted), ()))
+        found = [os.path.join(os.path.dirname(p), wanted) for p in walked[0].get(os.path.normcase(wanted), ())]     # named as asked for, as glob names it
     else:
         found = [p for name, p in walked[1] if fnmatch.fnmatch(name, wanted) and (wanted.startswith(".") or not name.startswith("."))]
     if params["order"] == "newest":
-        found.sort(key=os.path.getmtime, reverse=True)
+        found.sort(key=_changed, reverse=True)
     else:
         found.sort(key=lambda p: os.path.basename(p).lower())
     return found

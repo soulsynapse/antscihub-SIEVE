@@ -382,14 +382,15 @@ def code_print(tool, seen=None):
         return None
 
 
-def package_print(folder, seen=None):
-    """A digest of every Python file under `folder`, each as `code_print` has a file, so a
-    comment's or a docstring's edit leaves it. `seen` as `code_print` takes it."""
-    said = []
+def package_print(folder):
+    """A digest of every Python file under `folder`, byte for byte as it lies on disk now."""
+    said = hashlib.sha1()
     for at, dirs, files in os.walk(folder):
         dirs[:] = sorted(d for d in dirs if d != "__pycache__")
-        said += [f"{os.path.relpath(os.path.join(at, n), folder)}:{_file_print(os.path.join(at, n), seen)}" for n in sorted(files) if n.endswith(".py")]
-    return hashlib.sha1("|".join(said).encode()).hexdigest()[:16]
+        for name in sorted(n for n in files if n.endswith(".py")):
+            with open(os.path.join(at, name), "rb") as f:
+                said.update(os.path.relpath(os.path.join(at, name), folder).encode() + b"\0" + f.read() + b"\0")
+    return said.hexdigest()[:16]
 
 
 def imported_print(tool):

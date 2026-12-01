@@ -102,25 +102,39 @@ def landing_shows(doc, tools, lacks):
     return all(registry.cut_folders_of(tools.get(doc.node(nid).tool)) is not None for nid in lacks)
 
 
+_PLAYER = []    # registry.package_print of this package, taken once: the code this process runs
+
+
 def said_under(doc, tools, beside=""):
     """A digest that is another wherever what is stated of a video of `doc` could be for a
-    reason no file of that video tells of: the document but for its own video, where its
-    nodes lie and what of it is shown, which no plan's keys or chains are made from, the registry's print of each tool's code and of the player's, and `beside`,
-    whatever else its maker says it is of."""
-    d = doc.to_dict()
-    for shown in ("video", "display", "overlay", "pinned", "drawn"):
-        d.pop(shown, None)
-    d["nodes"] = [{k: v for k, v in n.items() if k != "pos"} for n in d["nodes"]]
-    seen = {}
-    code = [registry.package_print(os.path.dirname(os.path.abspath(__file__)), seen), *(registry.code_print(tools[name], seen) for name in sorted(tools))]
-    return hashlib.sha256(json.dumps([d, code, beside], sort_keys=True, default=str).encode()).hexdigest()
+    reason no file of that video tells of. It is of each node's tool, band and params as its
+    tool computes with them, but for those an Each sets, of the wires, of the code this process
+    runs of each tool and of the player, and of `beside`, whatever else its maker says it is
+    of. Nothing else of the document is in it: what a window shows of one moves it nowhere."""
+    if not _PLAYER:
+        _PLAYER.append(registry.package_print(os.path.dirname(os.path.abspath(__file__))))
+    nodes = []
+    for n in doc.nodes:
+        tool = tools.get(n.tool)
+        params = dict(n.params) if tool is None else registry.computed(tool, n.params)
+        several = None if tool is None else registry.configured_of(tool)
+        try:
+            for param in several(params) if several is not None else ():
+                params.pop(param, None)
+        except Exception:      # a tool's rule is user code
+            pass
+        nodes.append([n.id, n.tool, params, n.band])
+    wires = sorted([w.src, w.dst, w.input or ""] for w in doc.wires)
+    code = [_PLAYER[0], *(registry.imported_print(tools[name]) or registry.code_print(tools[name]) for name in sorted(tools))]
+    return hashlib.sha256(json.dumps([nodes, wires, code, beside], sort_keys=True, default=str).encode()).hexdigest()
 
 
-def stated_each(doc, tools, each, folder=None):
+def stated_each(doc, tools, each, folder=None, raised=None):
     """The Stated of `each`, one of the configured set of `doc`, against the results in the
     held.Folder `folder`, a document with no results having none: of the folder, the files a
     walk of it files into are opened and no other. Its stream is taken to have ended where that
-    holds most."""
+    holds most. What a tool's rule raised is the Stated's `cannot`, and is added to the list
+    `raised` where one is handed: it may not raise again."""
     cannot = each.cannot or ("" if each.video and os.path.isfile(each.video) else f"{each.video} is not a file")
     best, note, reads, lacks = (-1, 0), "", set(), ()
     try:
@@ -139,6 +153,8 @@ def stated_each(doc, tools, each, folder=None):
                                  + ["its cuts in time are known once its clip is walked"] * bool(p.unheld))
     except Exception as e:      # a tool's rule is user code
         cannot = f"{type(e).__name__}: {e}"
+        if raised is not None:
+            raised.append(e)
     if not cannot and not best[1] and not note:
         cannot = "nothing reaches a walked node"
     return Stated(each, max(best[0], 0), best[1], cannot, "" if cannot else note, tuple(sorted(reads)), () if cannot else lacks)

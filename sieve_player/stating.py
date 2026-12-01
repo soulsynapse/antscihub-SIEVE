@@ -23,7 +23,13 @@ def stamp(path):
 
 
 KEPT = "stated.jsonl"               # in a document's results folder: what a Stating said of each video, for another session
-STILL_WRITTEN_NS = 2_000_000_000    # a file changed this near the keeping may have been written again under the same time; decoder's is the same rule
+STILL_WRITTEN_NS = 2_000_000_000    # a file changed this near its reading may be written again under the same time
+UNDERS_KEPT = 4                     # the digests whose lines a Kept made again keeps: an edit made and taken back finds its own
+
+
+def settled(files, began):
+    """Whether every (path, stamp) of `files` was last changed STILL_WRITTEN_NS or more before `began`, the time its reading began."""
+    return all(s is None or s[1] <= began - STILL_WRITTEN_NS for _, s in files)
 
 
 class Kept:
@@ -32,8 +38,10 @@ class Kept:
     time of every file it was read from. `take` answers a line only as far as it is of `under`
     and those files are as they were and were not changed within STILL_WRITTEN_NS of the
     keeping; a later line of a video stands for an earlier, and the file is made again of the
-    lines that stand once most of it is lines that do not. A file that does not read or write
-    keeps nothing and raises nothing. Nothing here is read to decide what is let go."""
+    lines that stand, of the UNDERS_KEPT digests last written under, once most of it is lines
+    that do not. A file dated after `now` is not taken until `now` has passed it. A file that
+    does not read or write keeps nothing and raises nothing. Nothing here is read to decide
+    what is let go."""
 
     def __init__(self, path, under, now=time.time_ns, fresh=False):
         self.path, self.under, self.now = path, under, now
@@ -41,7 +49,7 @@ class Kept:
 
     def _read(self):
         if self._had is None:
-            self._had, lines = {}, 0
+            self._had, lines, every = {}, 0, {}
             try:
                 with open(self.path, encoding="utf-8") as f:
                     for line in f:
@@ -52,15 +60,20 @@ class Kept:
                             under, video, at, of, eaches = json.loads(line)
                         except (ValueError, TypeError):     # a line cut short by a process that ended in it
                             continue
-                        if under == self.under:
-                            self._had[video] = (at, of, eaches)
-                if lines > 2 * len(self._had) + 64:
+                        if not isinstance(under, str) or not isinstance(video, str):
+                            continue
+                        of_under = every.pop(under, {})
+                        of_under[video] = (at, of, eaches)
+                        every[under] = of_under
+                stand = {under: every[under] for under in [*every][-UNDERS_KEPT:]}
+                if lines > 2 * sum(map(len, stand.values())) + 64:
                     part = self.path + ".part"
                     with open(part, "w", encoding="utf-8", newline="\n") as f:
-                        f.writelines(json.dumps([self.under, video, *had]) + "\n" for video, had in self._had.items())
+                        f.writelines(json.dumps([under, video, *had]) + "\n" for under, of_under in stand.items() for video, had in of_under.items())
                     os.replace(part, self.path)
             except OSError:
                 pass
+            self._had = every.get(self.under, {})
         return self._had
 
     def take(self, video, of):
@@ -77,20 +90,21 @@ class Kept:
         if had is None:
             return None
         at, was, eaches = had
-        stands = lambda files: all(s is None or s[1] <= at - STILL_WRITTEN_NS for _, s in files)
+        stands = lambda files: settled(files, at)
         if was != _plain(of) or not stands(was):
             return None
         out = []
         for chosen, cannot, said, files in eaches:
             each = configured.Each(video, tuple(tuple(c) for c in chosen), cannot)
+            hash(each)
             whole = said is not None and files == _plain([(p, stamp(p)) for p, _ in files]) and stands(files)
             out.append((each, configured.Stated(each, *said[:4], tuple(p for p, _ in files), tuple(said[4])) if whole else None,
                         tuple((p, None if s is None else tuple(s)) for p, s in files)))
         return out
 
     def put(self, video, of, eaches):
-        """Keeps of `video`, read from `of`, its `eaches`: (Each, its Stated, the (path, stamp) of each file of the Stated's `reads`)."""
-        said = [[e.chosen, e.cannot, [s.held, s.of, s.cannot, s.note, s.lacks], files] for e, s, files in eaches]
+        """Keeps of `video`, read from `of`, its `eaches`: (Each, its Stated or None to keep none of it, the (path, stamp) of each file of the Stated's `reads`)."""
+        said = [[e.chosen, e.cannot, None if s is None else [s.held, s.of, s.cannot, s.note, s.lacks], files] for e, s, files in eaches]
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             with open(self.path, "a", encoding="utf-8", newline="\n") as f:
@@ -111,18 +125,20 @@ class Stating:
     What is kept is checked by `look_again` against the files it was read from, a video's own,
     those its path inputs pick, its results files and the files it is served, and worked out
     again where one moved, the videos not yet read first; `moved` works a video out again
-    whatever its files say. A cut file landing where none was moves a folder kept, where its
+    whatever its files say. What was read of a file changed within STILL_WRITTEN_NS of `now`
+    as its reading began, and what a tool's rule raised in place of an answer, is worked out
+    again at every look and is not put in `kept`. A cut file landing where none was moves a folder kept, where its
     tool says cut_folders; of another tool's, whoever saw one land says `moved`.
 
     With `kept`, a Kept, what it has of a video is taken in place of reading and planning it,
     as far as Kept.take answers, and what is worked out of a video is put there."""
 
-    def __init__(self, doc, tools, folder=None, kept=None):
-        self.doc, self.tools, self.folder, self.kept = doc, tools, folder, kept
+    def __init__(self, doc, tools, folder=None, kept=None, now=time.time_ns):
+        self.doc, self.tools, self.folder, self.kept, self.now = doc, tools, folder, kept, now
         self.videos = None      # in the selector's order; None until listed
         self.listed = 0         # how many times the videos were listed to another answer: what a view of them is made again by
         self.eaches, self.stated = {}, {}     # video -> its Eaches; Each -> its Stated
-        self._of = {}           # a video or an Each -> (path, stamp) of each file what is kept of it was read from
+        self._of = {}           # a video or an Each -> (path, stamp) of each file what is kept of it was read from, None where a look is to work it out again
         self._left = {}         # video -> its Eaches still to state, None where its Eaches are not known: every video with work left
         self._now, self._first, self._look, self._rest = deque(), deque(), deque(), deque()
         self._list = True
@@ -217,8 +233,10 @@ class Stating:
         left = self._left[video]
         if left is None:
             self._forget(video)
-            self._of[video] = self._read_for(video)
-            had = None if self.kept is None else self.kept.take(video, self._of[video])
+            began = self.now()
+            of = self._read_for(video)
+            self._of[video] = of if settled(of, began) else None
+            had = None if self.kept is None or self._of[video] is None else self.kept.take(video, of)
             if had is None:
                 self.eaches[video] = configured.eaches_of(self.doc, self.tools, video)
             else:
@@ -231,13 +249,14 @@ class Stating:
         else:
             taken = False
             if left:
-                each = left.pop(0)
-                self.stated[each] = configured.stated_each(self.doc, self.tools, each, self.folder)
-                self._of[each] = self._stamped(each)
+                each, began, raised = left.pop(0), self.now(), []
+                self.stated[each] = configured.stated_each(self.doc, self.tools, each, self.folder, raised)
+                files = self._stamped(each)
+                self._of[each] = files if not raised and settled(files, began) else None
         if not left:
             del self._left[video]
-            if self.kept is not None and not taken and video in self._of:
-                self.kept.put(video, self._of[video], [(each, self.stated[each], self._of[each]) for each in self.eaches[video]])
+            if self.kept is not None and not taken and self._of.get(video) is not None:
+                self.kept.put(video, self._of[video], [(each, self.stated[each] if self._of[each] is not None else None, self._of[each] or ()) for each in self.eaches[video]])
         return video
 
     def _looked(self, video):
@@ -258,8 +277,9 @@ class Reaching:
     reaches under any of its configured set, with the keys `also` reached beside: `step` does a
     unit, a results file's places read, the videos listed, one video's Eaches read or one Each
     planned, and answers False once `kept`, configured.reach's list, is made. `videos` and
-    `done` say how far it is. `failed` is why it could not be worked out, and `kept` is then
-    never made: what is not known to be unreached is not said to be."""
+    `done` say how far it is. `failed` is why it could not be worked out, a rule that raised,
+    no video matched or an Each that cannot be planned, and `kept` is then never made: what is
+    not known to be unreached is not said to be."""
 
     def __init__(self, doc, tools, folder, also=()):
         self.doc, self.tools, self.folder = doc, tools, folder
@@ -290,11 +310,15 @@ class Reaching:
             elif self.videos is None:
                 self.videos = configured.videos(self.doc, self.tools)
                 self._videos = deque(self.videos)
+                if not self.videos:
+                    self.failed = "the document as saved matches no video"
             elif self._eaches:
                 self.reached |= configured.reached_under(self.doc, self.tools, self._eaches.popleft(), self._filed)
             elif self._videos:
-                self._eaches.extend(configured.eaches_of(self.doc, self.tools, self._videos.popleft()))
+                eaches = configured.eaches_of(self.doc, self.tools, self._videos.popleft())
+                self._eaches.extend(eaches)
                 self.done += 1
+                self.failed = next((f"{os.path.basename(e.video or '')}: {e.cannot}" for e in eaches if e.cannot), "")
             else:
                 self.kept = configured.reach(self._filed, self.reached)
         except Exception as e:      # a tool's rule is user code

@@ -542,11 +542,11 @@ class PlayerWindow(QMainWindow):
         self._own, self._own_video = {}, None     # while one is shown: (node, param) -> (the document's value, the value shown), and the video the document names
         self._set_list = None                     # the dialog listing the configured set, once asked for
         self._stating = None                      # (the Stating that dialog lists, configured.said_under of the document and store it is of)
-        self._edits_of = None                     # the document's text `_say_edits` last said of
+        self._edits_of = None                     # (the document's text, its text as saved, the open video) `_say_edits` last said of
         self._walked = {}                         # configured.walked_once's, of the selectors' folders as walked for a pick: emptied wherever `_matched` is
         self._matched = {}                        # a selector node -> (its rule and the document's folder as last asked, what it picked, its matches, [the card handed them])
         self._saved = None                        # the document as last opened from a file or saved, a copy
-        self._reaching, self._reach_of = None, None     # the pass over what the saved document reaches, and (the document's text, the open video) it began under
+        self._reaching, self._reach_of = None, None     # the pass over what the saved document reaches, and `_reach_under` as it began
         self._reach_turns = QTimer(self)
         self._reach_turns.setInterval(0)
         self._reach_turns.timeout.connect(self._reach_turn)
@@ -793,15 +793,19 @@ class PlayerWindow(QMainWindow):
         doc.path = self.doc.path
         return doc
 
+    def _reach_under(self):
+        """All a pass over what the saved document reaches is of beside the results files: the document's text, the open video, the store, and the keys the open video's own plan reaches."""
+        also = configured.walked_under(self.graph.snapshot()) if self.graph is not None else ()      # the open video's stream as its decoder found it
+        return self._text(), self.decoder.path if self.decoder is not None else None, store.folder(), frozenset(also)
+
     def _reach_from_nothing(self):
         """What the results hold that the document as last saved does not reach is worked out
         again from nothing, a unit a turn of this thread, the header saying how far; what was
         worked out before, and the button it gave, are gone until it ends."""
         self._reaching, self._reach_of = None, None
         if self.doc is not None and self.doc.path and self._saved is not None:
-            also = configured.walked_under(self.graph.snapshot()) if self.graph is not None else ()      # the open video's stream as its decoder found it
-            self._reaching = Reaching(self._saved, self.tools, self._file or held.Folder(held.path_for(self.doc.path)), also)
-            self._reach_of = (self._text(), self.decoder.path if self.decoder is not None else None)
+            self._reach_of = self._reach_under()
+            self._reaching = Reaching(self._saved, self.tools, self._file or held.Folder(held.path_for(self.doc.path)), self._reach_of[-1])
             self._reach_turns.start()
         self._say_unreached()
 
@@ -845,18 +849,25 @@ class PlayerWindow(QMainWindow):
 
     def _let_go_unreached(self):
         """The header's button: the oldest of what the pass found unreached is let go, down to
-        the size kept, asked first. Where the document, the open video or a results file is other
-        than the pass read, or a walk or a cut may be filing, nothing is let go and the pass is
-        made again."""
+        the size kept, asked first. Where the document, the open video, the store, what the open
+        video's plan reaches or a results file is other than the pass read, before the asking or
+        by the time it is answered, or a walk or a cut may be filing, nothing is let go and the
+        pass is made again."""
         r = self._reaching
         _, gone = self._unreached()
-        now = (self._text(), self.decoder.path if self.decoder is not None else None)
-        if self._writer is not None:
-            self._writer.join()
-        if not gone or now != self._reach_of or self._all is not None or self._cutting is not None or self._file is None or not r.stands():
+
+        def as_read():
+            if self._writer is not None:
+                self._writer.join()
+            return (gone and self._reaching is r and self._reach_under() == self._reach_of and self._all is None and self._cutting is None
+                    and self._file is not None and r.stands())
+
+        if not as_read():
             return self._reach_from_nothing()
         if not self.ask_unreached(len(gone), sum(k.bytes for k in gone)):
             return
+        if not as_read():      # the dialog answers the window's events while it is up
+            return self._reach_from_nothing()
         try:
             self._file.drop_places([(k.home, k.place) for k in gone])
         except OSError as e:
@@ -1379,6 +1390,7 @@ class PlayerWindow(QMainWindow):
         self.header.show_store(store.folder(), refused)
         if not refused:
             self._stating = None        # a cut file is looked for in the store: what is said of the set is of another
+            self._reach_from_nothing()
             if self._listing() is not None:
                 self._look_at_the_set()
             self.sync()     # the cutting nodes are asked again, of the store chosen
@@ -1394,9 +1406,10 @@ class PlayerWindow(QMainWindow):
         save leaves unreached and a walk makes again. Nothing where the document is as saved,
         has no results, or cannot be planned; worked out again only where its text is another."""
         text = self._text() if self.doc is not None else None
-        if self._edits_of == text:
+        of = (text, self._written, self.decoder.path if self.decoder is not None else None)
+        if self._edits_of == of:
             return
-        self._edits_of, said = text, ""
+        self._edits_of, said = of, ""
         if text is not None and text != self._written and self._saved is not None and self.decoder is not None and self._file is not None and self._file.homes():
             try:
                 now = self._as_saved()
@@ -1405,9 +1418,9 @@ class PlayerWindow(QMainWindow):
                 each = configured.Each(self.decoder.path, chosen)
                 was, is_ = (configured.planned(doc, self.tools, each).entries for doc in (self._saved, now))
                 other = {nid for nid, e in is_.items() if nid in was and was[nid].key != e.key}
-                tops = [nid for nid in is_ if nid in other and not other & {is_[nid].src, *is_[nid].srcs.values()}]
+                tops = [nid for nid in is_ if nid in other and not other & {is_[nid].src, *is_[nid].srcs.values()}] + [nid for nid in was if nid not in is_]
                 if tops:
-                    said = (f"not saved: {', '.join(tops)} compute{'s' * (len(tops) == 1)} other than as saved; what is held of "
+                    said = (f"not saved: {', '.join(tops)} {'is' if len(tops) == 1 else 'are'} other than as saved; what is held of "
                             f"{'it' if len(tops) == 1 else 'them'} and all below, under every video, is walked again after a save")
             except Exception:      # a tool's rule is user code; what cannot be planned says nothing here
                 pass

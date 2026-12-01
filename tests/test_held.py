@@ -416,6 +416,30 @@ def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_a_bare_walk
     assert sorted(r.cut for r in win.runs if r.cut) == cuts and len(win.runs) == 7 and len(win.window_runs) == 1
     assert (saved_with("mean"), saved_with("max"), saved_with("mean")) == (7, 7, 7)     # a run under a key its node has left is written still: the setting moved back is served after a reopen
 
+    def unreached():
+        while win._reach_turns.isActive():
+            win._reach_turn()
+        return len(win._unreached()[1])
+
+    def pressed(answer, meanwhile=lambda: None):
+        """Let Go pressed and its asking answered `answer` after `meanwhile`; how many times it asked, and the runs the results then have."""
+        asked = []
+        with monkeypatch.context() as asking:
+            asking.setattr(window.PlayerWindow, "ask_unreached", lambda self, *of: (asked.append(of), meanwhile(), answer)[2])
+            win._let_go_unreached()
+        return len(asked), len(held.Folder(held.path_for(path)).load())
+
+    def put_back():
+        win.doc.node("below").params["method"] = "mean"
+        win._params_changed("below")
+
+    win.doc.extra[D.UNREACHED] = 0
+    assert saved_with("max") == 7 and unreached() == 6                  # the periods' runs under the setting left, over the size kept
+    assert pressed(False) == (1, 7)                                     # kept where the asking is answered so
+    assert pressed(True, put_back) == (1, 7)                            # and where the setting came back while it asked
+    assert unreached() == 0 and pressed(True) == (0, 7)                 # what the window's own plan reaches is not unreached, saved or not
+    assert saved_with("mean") == 7
+
     def refused(part, path):
         raise PermissionError(13, "Access is denied")
 

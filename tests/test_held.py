@@ -439,7 +439,8 @@ def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_a_bare_walk
     assert pressed(False) == (1, 7)                                     # kept where the asking is answered so
     assert pressed(True, put_back) == (1, 7)                            # and where the setting came back while it asked
     assert unreached() == 0 and pressed(True) == (0, 7)                 # what the window's own plan reaches is not unreached, saved or not
-    assert saved_with("mean") == 7
+    assert "below" in win.header.edits.text() and "gate" not in win.header.edits.text()      # the edit not saved names the node a save leaves computing other than as saved
+    assert saved_with("mean") == 7 and not win.header.edits.text()
     of_no_video = copy.deepcopy(win._saved)
     of_no_video.path, of_no_video.video = win._saved.path, "gone.avi"
     pass_ = stating.Reaching(of_no_video, win.tools, held.Folder(held.path_for(path)))

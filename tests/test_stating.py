@@ -109,6 +109,8 @@ def test_what_is_kept_of_a_set_is_what_from_nothing_says_after_each_thing_that_m
     pending = s.stated[s.eaches[s.videos[0]][0]]
     os.makedirs(next(r for r in pending.reads if not r.startswith(folder.path)))    # as a clip of it landing makes or moves its folder
     assert another_session() == [("a.avi", "left")]
+    os.rmdir(next(r for r in pending.reads if not r.startswith(folder.path)))      # as its clip deleted
+    assert another_session() == [("a.avi", "left")]
     assert another_session("another document") == everything()
     kept = os.path.join(folder.path, KEPT)
     with open(kept, encoding="utf-8") as f:

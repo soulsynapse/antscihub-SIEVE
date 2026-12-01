@@ -90,7 +90,9 @@ def test_what_is_kept_of_a_set_is_what_from_nothing_says_after_each_thing_that_m
     assert settled() == [("a.avi", "left"), ("a.avi", "right")]
     s = Stating(a_set(tmp_path, (("a", ("left",)),), serve=True), TOOLS, folder)
     doc = s.doc
-    assert ("a.avi", "left") in settled() and ("a.avi", "left") in after(lambda: None)      # one a walk still writes a cut file of: no file kept tells of it landing
+    assert ("a.avi", "left") in settled() and after(lambda: None) == []      # one a walk still writes a cut file of is planned again when it is said to have moved, and not at a look
+    s.moved(s.videos[0])
+    assert ("a.avi", "left") in settled()
 
 
 def test_a_cell_chosen_is_its_video_and_region_a_video_chosen_by_name_is_at_the_region_last_chosen_or_its_first_and_a_walk_of_what_is_chosen_is_of_it_alone(tmp_path):

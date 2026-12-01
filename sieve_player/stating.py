@@ -26,9 +26,9 @@ class Stating:
 
     What is kept is checked by `look_again` against the files it was read from, a video's own,
     those its path inputs pick, its results files and the files it is served, and worked out
-    again where one moved; `moved` works a video out again whatever its files say. No file
-    kept tells of a cut file landing where none was, so an Each a walk still writes one of is
-    planned again at every look."""
+    again where one moved, the videos not yet read first; `moved` works a video out again
+    whatever its files say. No file kept tells of a cut file landing where none was: whoever
+    saw one land says `moved`."""
 
     def __init__(self, doc, tools, folder=None):
         self.doc, self.tools, self.folder = doc, tools, folder
@@ -71,12 +71,14 @@ class Stating:
             return True
         if self._next(self._first) is not None:
             return self._work(self._first)
+        if self._next(self._rest) is not None:      # a video not yet read is before one read looked at again: a list opened again goes on reading
+            return self._work(self._rest)
         while self._look:
             video = self._look.popleft()
             if video in self.eaches:
                 self._looked(video)
                 return video
-        return self._work(self._rest) if self._next(self._rest) is not None else None
+        return None
 
     def _next(self, queue):
         """The first of `queue` with work left, those before it with none taken off; None with none."""
@@ -134,8 +136,7 @@ class Stating:
         if self._of.get(video) != self._read_for(video):
             self._left[video] = None
         else:
-            again = [each for each in self.eaches[video] if each in self.stated and (
-                self.stated[each].lacks or self._of.get(each) != tuple(stamp(path) for path in self.stated[each].reads))]
+            again = [each for each in self.eaches[video] if each in self.stated and self._of.get(each) != tuple(stamp(path) for path in self.stated[each].reads)]
             for each in again:
                 del self.stated[each]
             if again:

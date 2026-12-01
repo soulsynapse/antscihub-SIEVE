@@ -1,3 +1,6 @@
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")     # before any test file's imports: one run alone draws on no screen either
 import pytest
 
 from sieve_player import store

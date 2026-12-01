@@ -4,7 +4,7 @@ import os
 import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from sieve_player import configured, decoder, held
+from sieve_player import configured, decoder, held, store
 from sieve_player import document as D
 from sieve_player.setlist import TheSet
 from sieve_player.stating import KEPT, STILL_WRITTEN_NS, Kept, Stating
@@ -109,6 +109,14 @@ def test_what_is_kept_of_a_set_is_what_from_nothing_says_after_each_thing_that_m
     os.makedirs(next(r for r in pending.reads if not r.startswith(folder.path)))    # as a clip of it landing makes or moves its folder
     assert another_session() == [("a.avi", "left")]
     assert another_session("another document") == everything()
+    kept = os.path.join(folder.path, KEPT)
+    with open(kept, encoding="utf-8") as f:
+        lines = [line for line in f.read().split("\n") if line]
+    with open(kept, "w", encoding="utf-8", newline="\n") as f:      # as a process ended in its last line, after lines that are no line of it
+        f.write("\n".join([*lines[:-1], "[1, 2]", json.dumps(["another document", s.videos[0], 0, 0, 0]), lines[-1][:len(lines[-1]) // 2]]))
+    last = json.loads(lines[-1])[1]
+    assert another_session("another document") == [n for n in everything() if n[0] in {os.path.basename(v) for v in (s.videos[0], last)}]
+    assert another_session("another document") == []
     assert another_session("kept at no time", lambda: 0) == everything() == another_session("kept at no time", lambda: 0)      # a file changed too near the keeping is not taken
 
 
@@ -168,4 +176,8 @@ def test_a_cell_chosen_in_the_list_states_no_video_and_lists_the_videos_no_more_
     d.show()
     win._look_at_the_set()
     assert win._stating[0] is not was and turned() == ["a.avi", "a.avi", "b.avi", "b.avi", "c.avi"]       # a param edited: all of it from nothing
+    was = win._stating[0]
+    monkeypatch.setenv(store.STORE_ENV, str(tmp_path / "another store"))
+    win._look_at_the_set()
+    assert win._stating[0] is not was                                # the store chosen anew: a cut file is looked for in another
     win.close()

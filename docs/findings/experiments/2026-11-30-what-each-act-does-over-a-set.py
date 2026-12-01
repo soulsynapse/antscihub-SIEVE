@@ -3,7 +3,7 @@ whose selector matches made-up videos in two folders, each video cut by the two 
 beside it names, is opened in a player window no screen shows, at two sizes of set, and under
 each act the calls that touch a video are counted: a footage print read from a file, a plan
 made, a video's path inputs loaded, a results file's places read, a selector's matches listed,
-a folder of the set walked for a selector.
+a folder of the set walked for a selector, under file.one_walk or by a glob of its own.
 Prints, an act, each count at the two sizes and whether it grew with the set. Behind
 docs/findings/2026-11-30-what-each-act-does-over-a-set.md.
 
@@ -14,6 +14,7 @@ files no longer written, and no decoder opens one, so the window has no video op
 its own walks are not among the acts. The list's and the save's turns are taken here, one after
 another until nothing is left, and nothing waits on a clock: the lines are the same every run.
 """
+import glob
 import json
 import os
 import sys
@@ -60,6 +61,15 @@ def walk_counted(top, *args, **kwargs):
 
 
 os.walk = walk_counted
+globbed = glob.glob
+
+
+def glob_counted(pattern, *args, **kwargs):
+    counts["folder walked"] += bool(kwargs.get("recursive"))
+    return globbed(pattern, *args, **kwargs)
+
+
+glob.glob = glob_counted
 
 
 def a_set(folder, videos):

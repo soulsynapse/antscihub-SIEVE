@@ -11,21 +11,21 @@ measure, and `2026-11-30-the-configured-set-over-thousands-of-videos.md` has wha
 ## What was counted
 
 Calls at 40 videos / at 400. A count that is the same at both does not grow with the set. A
-folder walked is a walk of a selector's folder under `one_walk`, which every asking of matches
-within the same look, pass or runner's set is then answered from; a listing outside one is its
-own walk and is not among them.
+folder walked is a walk of a selector's folder: one under `one_walk`, which every asking of
+matches within the same look, pass, runner's set or pick of the video is then answered from,
+or a recursive listing outside one, which is its own walk.
 
 | act | footage print read | plan made | path inputs loaded | results file read | matches listed | folder walked |
 | --- | --- | --- | --- | --- | --- | --- |
-| the document opened | 1 / 1 | 0 / 0 | 0 / 0 | 0 / 0 | 6 / 6 | 1 / 1 |
+| the document opened | 1 / 1 | 0 / 0 | 0 / 0 | 0 / 0 | 6 / 6 | 2 / 2 |
 | the list opened and read to its end | 40 / 400 | 80 / 800 | 120 / 1200 | 80 / 800 | 161 / 1601 | 1 / 1 |
 | a cell of the list chosen | 1 / 1 | 0 / 0 | 0 / 0 | 0 / 0 | 3 / 3 | 0 / 0 |
 | the list come back to, nothing moved | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 41 / 401 | 1 / 1 |
 | one video's region file changed, and the list come back to | 0 / 0 | 3 / 3 | 4 / 4 | 3 / 3 | 46 / 406 | 1 / 1 |
 | a line from a walk of the set, of one video left | 0 / 0 | 2 / 2 | 3 / 3 | 2 / 2 | 4 / 4 | 0 / 0 |
 | the document saved, and its pass to its end | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
-| a watched file changed | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 1 | 0 / 0 |
-| the player opened again, and the list read to its end | 1 / 1 | 3 / 3 | 4 / 4 | 3 / 3 | 51 / 411 | 2 / 2 |
+| a watched file changed | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 1 | 1 / 1 |
+| the player opened again, and the list read to its end | 1 / 1 | 3 / 3 | 4 / 4 | 3 / 3 | 51 / 411 | 3 / 3 |
 | the selector's rule changed | 1 / 1 | 0 / 0 | 0 / 0 | 0 / 0 | 6 / 6 | 0 / 0 |
 | a bare walk's set, all of it | 0 / 0 | 0 / 0 | 40 / 400 | 0 / 0 | 41 / 401 | 1 / 1 |
 | a bare walk's set, narrowed to one video | 0 / 0 | 0 / 0 | 1 / 1 | 0 / 0 | 2 / 2 | 1 / 1 |
@@ -52,9 +52,9 @@ own walk and is not among them.
 
 ## What stands against the spec
 
-- A document opened lists matches six times, three a selector, where "once a change to its rule
-  or its folder" says one. The number does not grow, but each listing of the video selector is
-  the whole recursive walk of its folder.
-- A selector's rule changed, and a document opened, list outside a walk kept: each listing there
-  is its own walk of the folder.
+- A document opened walks the selectors' folder twice, where "once a change to its rule or its
+  folder" says once: the video is picked twice as a document opens, the walk kept between picks
+  emptied by the document set. A rule changed walks nothing, the walk kept still standing, so a
+  file come under the folder since is not seen until the window is come back to.
+- A watched file changed walks the folder once, outside any walk kept.
 - A cell chosen reads one footage print and lists matches three times: the video it opens.

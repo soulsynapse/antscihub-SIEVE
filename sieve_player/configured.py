@@ -104,11 +104,12 @@ def landing_shows(doc, tools, lacks):
 
 def said_under(doc, tools, beside=""):
     """A digest that is another wherever what is stated of a video of `doc` could be for a
-    reason no file of that video tells of: the document but for its own video and where its
-    nodes lie, the registry's print of each tool's code and of the player's, and `beside`,
+    reason no file of that video tells of: the document but for its own video, where its
+    nodes lie and what of it is shown, which no plan's keys or chains are made from, the registry's print of each tool's code and of the player's, and `beside`,
     whatever else its maker says it is of."""
     d = doc.to_dict()
-    d.pop("video", None)
+    for shown in ("video", "display", "overlay", "pinned", "drawn"):
+        d.pop(shown, None)
     d["nodes"] = [{k: v for k, v in n.items() if k != "pos"} for n in d["nodes"]]
     seen = {}
     code = [registry.package_print(os.path.dirname(os.path.abspath(__file__)), seen), *(registry.code_print(tools[name], seen) for name in sorted(tools))]

@@ -45,10 +45,12 @@ class Kept:
             try:
                 with open(self.path, encoding="utf-8") as f:
                     for line in f:
+                        if not line.strip():
+                            continue
                         lines += 1
                         try:
                             under, video, at, of, eaches = json.loads(line)
-                        except ValueError:      # a line another process was writing
+                        except (ValueError, TypeError):     # a line cut short by a process that ended in it
                             continue
                         if under == self.under:
                             self._had[video] = (at, of, eaches)
@@ -65,6 +67,12 @@ class Kept:
         """[(Each, its Stated or None, the files the Stated was read from as `of` is)] as kept
         of `video`, a Stated None where a file of its own moved; None with nothing kept of the
         video as `of`, its (path, stamp(path)) of each file configured.read_for names, has it."""
+        try:
+            return self._taken(video, of)
+        except (ValueError, TypeError, IndexError, KeyError, AttributeError):     # a line that is not as `put` writes one keeps nothing
+            return None
+
+    def _taken(self, video, of):
         had = self._read().pop(video, None)
         if had is None:
             return None
@@ -86,7 +94,7 @@ class Kept:
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             with open(self.path, "a", encoding="utf-8", newline="\n") as f:
-                f.write(json.dumps([self.under, video, self.now(), of, said]) + "\n")
+                f.write("\n" + json.dumps([self.under, video, self.now(), of, said]) + "\n")      # on a line of its own though the last was cut short
         except (OSError, TypeError):
             pass
 

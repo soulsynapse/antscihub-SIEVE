@@ -461,6 +461,9 @@ class Header(QWidget):
         self.let_go = QPushButton()
         self.let_go.setFixedHeight(ROW_H)
         self.show_unreached("")
+        self.edits = readout(mono=True, wrap=False)       # what the edits not saved leave unreached once saved
+        self.edits.hide()
+        lay.addWidget(self.edits)
         lay.addWidget(self.unreached)
         lay.addWidget(self.let_go)
         lay.addStretch(1)
@@ -539,6 +542,8 @@ class PlayerWindow(QMainWindow):
         self._own, self._own_video = {}, None     # while one is shown: (node, param) -> (the document's value, the value shown), and the video the document names
         self._set_list = None                     # the dialog listing the configured set, once asked for
         self._stating = None                      # (the Stating that dialog lists, configured.said_under of the document and store it is of)
+        self._edits_of = None                     # the document's text `_say_edits` last said of
+        self._walked = {}                         # configured.walked_once's, of the selectors' folders as walked for a pick: emptied wherever `_matched` is
         self._matched = {}                        # a selector node -> (its rule and the document's folder as last asked, what it picked, its matches, [the card handed them])
         self._saved = None                        # the document as last opened from a file or saved, a copy
         self._reaching, self._reach_of = None, None     # the pass over what the saved document reaches, and (the document's text, the open video) it began under
@@ -722,7 +727,7 @@ class PlayerWindow(QMainWindow):
         self._unload()
         self.doc = doc
         self._shown, self._own, self._own_video, self._all_told = None, {}, None, set()
-        self._stating, self._matched, self._reaching = None, {}, None
+        self._stating, self._matched, self._walked, self._reaching = None, {}, {}, None
         self._reach_turns.stop()
         self.header.show_unreached("")
         self._taken, self._driven = {}, {}     # the loaders' memory is the document's: its files are read anew
@@ -766,6 +771,7 @@ class PlayerWindow(QMainWindow):
             self.timeline.controls.progress.setText(f"could not save {os.path.basename(str(path))}: {e}")
             return False
         self._written, self._saved = self._text(), self._as_saved()
+        self._say_edits()
         self._note()
         self._keep_prints()
         if self._writer is not None:
@@ -965,7 +971,7 @@ class PlayerWindow(QMainWindow):
             kept = None if folder is None else Kept(os.path.join(folder.path, KEPT), under, fresh=again)
             self._stating = (Stating(doc, self.tools, folder, kept), under)
             if again:
-                self._matched = {}
+                self._matched, self._walked = {}, {}
             d.of(self._stating[0])
         else:
             self._stating[0].look_again()
@@ -1007,7 +1013,9 @@ class PlayerWindow(QMainWindow):
         walk is of the file on disk."""
         box = QMessageBox(self)
         box.setWindowTitle("Walk all")
-        box.setText(f"{os.path.basename(self.doc.path) if self.doc.path else 'The document'} has changes that are not saved, and the walk is of the document as saved.")
+        self._say_edits()
+        box.setText(f"{os.path.basename(self.doc.path) if self.doc.path else 'The document'} has changes that are not saved, and the walk is of the document as saved."
+                    + ("\n\n" + self.header.edits.text()[len("not saved: "):].capitalize() + "." if self.header.edits.text() else ""))
         save = box.addButton("Save and Walk", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(save)
@@ -1236,6 +1244,7 @@ class PlayerWindow(QMainWindow):
     def sync(self):
         """The document's wiring, nodes or flag changed: the pane, the plot, the runtime, the canvas
         and the frame follow, and the video, if a selector now picks a different file."""
+        self._say_edits()
         self.pane.sync()
         self._show_plot()
         self._pick_video()
@@ -1379,7 +1388,34 @@ class PlayerWindow(QMainWindow):
     def _keys(self):
         return {nid: e.key for nid, e in self.graph.snapshot().entries.items()}
 
+    def _say_edits(self):
+        """The header says which nodes, under the open video, compute other than under the
+        document as saved: what is held of them and of all below them, under every video, a
+        save leaves unreached and a walk makes again. Nothing where the document is as saved,
+        has no results, or cannot be planned; worked out again only where its text is another."""
+        text = self._text() if self.doc is not None else None
+        if self._edits_of == text:
+            return
+        self._edits_of, said = text, ""
+        if text is not None and text != self._written and self._saved is not None and self.decoder is not None and self._file is not None and self._file.homes():
+            try:
+                now = self._as_saved()
+                chosen = tuple((n.id, param, n.params.get(param)) for n in now.nodes if (several := registry.configured_of(self.tools.get(n.tool))) is not None
+                               for param in several(registry.computed(self.tools[n.tool], n.params)))     # both at the region the document has now: which one is no edit a save loses by
+                each = configured.Each(self.decoder.path, chosen)
+                was, is_ = (configured.planned(doc, self.tools, each).entries for doc in (self._saved, now))
+                other = {nid for nid, e in is_.items() if nid in was and was[nid].key != e.key}
+                tops = [nid for nid in is_ if nid in other and not other & {is_[nid].src, *is_[nid].srcs.values()}]
+                if tops:
+                    said = (f"not saved: {', '.join(tops)} compute{'s' * (len(tops) == 1)} other than as saved; what is held of "
+                            f"{'it' if len(tops) == 1 else 'them'} and all below, under every video, is walked again after a save")
+            except Exception:      # a tool's rule is user code; what cannot be planned says nothing here
+                pass
+        self.header.edits.setText(said)
+        self.header.edits.setVisible(bool(said))
+
     def _params_changed(self, nid):
+        self._say_edits()
         self.canvas.update()   # a band moved recolours its node's dot
         for at in [at for at, (_, shown) in self._own.items() if at[0] == nid and self.doc.node(nid).params.get(at[1]) != shown]:
             del self._own[at]       # set by hand while another of the set is shown: an edit, and the document's
@@ -1441,6 +1477,10 @@ class PlayerWindow(QMainWindow):
         """Ask the document which file it means (its selector's answer, else its written path) and
         open that file if it is not the one open. A selector that answers nothing, or a file that
         will not open, is said on the video node and the canvas, and leaves what was open alone."""
+        with configured.walked_once(self.tools, self._walked):     # the selectors are asked of one walk of their folders, until the window is come back to
+            return self._picked_video()
+
+    def _picked_video(self):
         if self.doc is None:
             return False
         sel = self.doc.selector()
@@ -2608,7 +2648,7 @@ class PlayerWindow(QMainWindow):
 
     def changeEvent(self, e):
         if e.type() == QEvent.ActivationChange and self.isActiveWindow():
-            self._matched = {}      # come back to: a folder may hold other files, and the selectors are asked again at the next pick
+            self._matched, self._walked = {}, {}      # come back to: a folder may hold other files, and the selectors are asked again at the next pick
         super().changeEvent(e)
 
     def closeEvent(self, e):

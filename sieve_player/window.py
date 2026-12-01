@@ -852,8 +852,8 @@ class PlayerWindow(QMainWindow):
         unreached, gone = self._unreached()
         size = lambda runs: " ".join(held.in_units(sum(k.bytes for k in runs)))
         said = ("" if r is None else f"what no setting reaches could not be worked out: {r.failed}" if r.failed
-                else f"saved as it is; looking for results no setting reaches, which holds nothing up: {r.done:,} of {len(r.videos):,} videos read" if r.kept is None and r.videos is not None
-                else "saved as it is; looking for results no setting reaches, which holds nothing up: reading the results" if r.kept is None
+                else f"Saved, scanning for results to drop ({r.done:,}/{len(r.videos):,} checked)" if r.kept is None and r.videos is not None
+                else "Saved, scanning for results to drop" if r.kept is None
                 else f"no setting reaches {size(unreached)} in {len(unreached):,} result{'s' * (len(unreached) != 1)}" if unreached else "")
         away = [k for k in unreached if k.home in r.away] if r is not None else []
         if away:

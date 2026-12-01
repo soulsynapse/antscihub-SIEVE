@@ -331,6 +331,10 @@ class Reaching:
             self.failed = f"{type(e).__name__}: {e}"
         return self.kept is None and not self.failed
 
+    def read_stands(self):
+        """Whether each results file this has read so far is as it was read, and, once `kept` is made, `stands`."""
+        return all(stamp(self.folder.at(of)) == was for of, was in self._stamps.items()) and (self.kept is None or self.stands())
+
     def stands(self):
         """Whether the results files are those this read, none added, gone or written since."""
         return {of: stamp(self.folder.at(of)) for of in self.folder.homes()} == self._stamps

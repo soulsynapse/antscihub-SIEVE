@@ -783,7 +783,11 @@ class PlayerWindow(QMainWindow):
             self._writer.join()
         self._unwritten |= was != self.doc.path
         self._write_held(wait=True)
-        self._reach_from_nothing(saved=True)
+        r, now = self._reaching, self._reach_under()
+        if r is None or r.failed or self._reach_of is None or (now[0], *now[2:]) != (self._reach_of[0], *self._reach_of[2:]) or not r.read_stands():
+            self._reach_from_nothing(saved=True)
+        else:
+            self._reach_of = now        # the document saved as it was, over results as the pass read them: the pass goes on, or stands
         self._retitle()
         return True
 

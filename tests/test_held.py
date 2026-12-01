@@ -450,6 +450,8 @@ def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_a_bare_walk
     os.utime(path, ns=(was.st_atime_ns, was.st_mtime_ns))
     win._reach_from_nothing()
     assert unreached() == 6
+    was_pass = win._reaching
+    assert win.save_document() and win._reaching is was_pass            # saved again as it was, over results as they were: the pass stands
     assert pressed(False) == (1, 7)                                     # kept where the asking is answered so
     assert pressed(True, put_back) == (1, 7)                            # and where the setting came back while it asked
     assert unreached() == 0 and pressed(True) == (0, 7)                 # what the window's own plan reaches is not unreached, saved or not

@@ -82,8 +82,14 @@ that draws, each time any one of them could have moved.
   unasked. The button is of a pass that finished on the document as last saved; a save, a
   results file changed or a cut file landed since takes it away until a pass finishes again.
   Results Kept… reads the same pass. That pass is worked out from nothing each time, of no
-  answer kept for the list: what is kept for the list is only ever shown, held in the player's
-  memory and gone with it. On Kendrick's word of 2026-11-30.
+  answer kept for the list: what is kept for the list is only ever shown. On Kendrick's word of
+  2026-11-30.
+- [x] What the list said of a video is kept for another session in one file of the document's
+  results folder, and taken only where the document, the tools' and the player's code and the
+  store are the same and every file it was read from is as it was and was not changed too near
+  the keeping; a clip landing where none was moves a folder kept. On Kendrick's word of
+  2026-11-30, over the line above as first written, which had it gone with the player's memory.
+  Check: a seam test, a session after a session: nothing planned, then only what moved.
 - [x] A file's footage print is read from the file once while its size and time stand, in any
   session: what was read is kept in the document's results folder by the file's path, size and
   time, and the list and a save's pass take it from there. Losing what is kept costs the reading

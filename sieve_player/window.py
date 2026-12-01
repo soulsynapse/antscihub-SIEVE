@@ -47,7 +47,7 @@ from .timeline import Timeline
 from .trace import Dump
 from .plot import Plot, Stage
 from .setlist import TURN_S, SetList
-from .stating import Reaching, Stating
+from .stating import KEPT, Kept, Reaching, Stating
 from .heldwalks import Shown, as_given, code_now, gate_result, held_chain, held_periods, listed_cuts, period_run, cuts_alike, shown_at, touched_periods, walked_before, window_gate_result, window_periods
 from .worker import Worker
 
@@ -538,7 +538,7 @@ class PlayerWindow(QMainWindow):
         self._shown = None                        # the configured.Each show_each was last handed: what the player shows of the document's set, None for the document's own
         self._own, self._own_video = {}, None     # while one is shown: (node, param) -> (the document's value, the value shown), and the video the document names
         self._set_list = None                     # the dialog listing the configured set, once asked for
-        self._stating = None                      # (the Stating that dialog lists, the document's text it is of)
+        self._stating = None                      # (the Stating that dialog lists, configured.said_under of the document and store it is of)
         self._matched = {}                        # a selector node -> (its rule and the document's folder as last asked, what it picked, its matches, [the card handed them])
         self._saved = None                        # the document as last opened from a file or saved, a copy
         self._reaching, self._reach_of = None, None     # the pass over what the saved document reaches, and (the document's text, the open video) it began under
@@ -952,14 +952,18 @@ class PlayerWindow(QMainWindow):
 
     def _look_at_the_set(self, again=False):
         """The list is of the document as it now has it: what is kept of the set is looked at
-        against its files, and let go of whole where the document's text is another or `again`."""
+        against its files, and let go of whole where configured.said_under says another of the
+        document and the store, or `again`. What another session kept of it in the document's
+        results folder is taken, but not on `again`, which reads every video."""
         d = self._set_list
         if d is None or self.doc is None:
             return
-        text = self._text()
-        if again or self._stating is None or self._stating[1] != text:
+        doc = self._as_saved()
+        under = configured.said_under(doc, self.tools, store.folder())
+        if again or self._stating is None or self._stating[1] != under:
             folder = held.Folder(held.path_for(self.doc.path)) if self.doc.path else None
-            self._stating = (Stating(self._as_saved(), self.tools, folder), text)
+            kept = None if folder is None else Kept(os.path.join(folder.path, KEPT), under, fresh=again)
+            self._stating = (Stating(doc, self.tools, folder, kept), under)
             if again:
                 self._matched = {}
             d.of(self._stating[0])

@@ -38,6 +38,7 @@ _HINTS = {
     "one_walk": "def one_walk(kept): ...  # a selector: a context manager over a dict the caller keeps, inside which matches and select may answer from what an earlier asking under that dict found",
     "cut_extents": 'def cut_extents(params, result, count): ...  # the node cuts what it reads: the extent of each cut it makes, a list of dicts, each of "rows", (first, the row past the last) of the rows of the footage, of "rect", (y0, y1, x0, x1) in the pixels of the frame it reads, of both, or of "rows" and "rects", one rect a row; result is what the node reads on a wire over one cut it reads where its cuts are of one, else None, its rows from the first row of that cut and the rows answered of it lifted by that row; count is the rows of the footage, or None before they are known; it need write no file',
     "cut_file": "def cut_file(video, footage, params): ...  # a node that cuts serves a file: the path of the file the tool wrote of what run hands out of video, whose decoder.footage_print is footage, under params, exact or lossy as the tool wrote it, or None where the node is to run; FileNotFoundError, saying why, where the params say to serve a file and there is none, and the node then does not run; a node that reads the video node, or a node that serves a file, in which case video is that file, serves it; never a file written over",
+    "cut_folders": "def cut_folders(video, footage): ...  # beside write_cut_files: every folder a cut file of video, whose decoder.footage_print is footage, is looked for or written in; one landing or going changes a folder's own time",
     "cut_files": "def cut_files(video, footage, params): ...  # beside cut_file: every file the node would serve under some choice of its params",
     "write_cut_files": "def write_cut_files(video, footage, params, told=None): ...  # beside cut_file: writes every file the node is to serve of video that is not there and returns once they have landed, calling told(done, total) as it goes; raises, saying why, where one did not land. A walk of the document with no one watching calls it before it walks",
     "is_cut_file": "def is_cut_file(path): ...  # beside cut_file: whether the file at path is one the tool wrote of a video, told by where it lies and how it is named and by no read of it; a selector's match that is one is no video of the document's set",
@@ -239,6 +240,11 @@ def serves_cut_file(tool):
     return probe(tool, "cut_file") is not None
 
 
+def cut_folders_of(tool):
+    """The tool's cut_folders, or None."""
+    return probe(tool, "cut_folders")
+
+
 def names_cut_files(tool):
     return probe(tool, "cut_files") is not None
 
@@ -299,7 +305,7 @@ READERS = {
     "NAME": ("name", "by_name"), "KIND": ("kind",), "EXPECTS": ("expects", "is_selector"),
     "PRODUCES": ("produces", "is_selector"), "PARAMS": ("params", "defaults", "changes_nothing", "computed"), "settings": ("settings_of",), "INPUTS": ("inputs",),
     "OPTIONAL": ("optional",), "STATIC": ("static",), "PATHS": ("paths",), "CUT_BY": ("cut_by",), "CUT_BY_A_PART": ("cut_by_a_part",), "cut_extents": ("cuts", "hands_down_what_it_reads", "cut_extents_of"), "cut_file": ("serves_cut_file",), "reach_in_rows": ("reach_of",),
-    "cut_files": ("names_cut_files",), "step": ("steps",), "draw": ("draws",), "fold": ("fold_of",),
+    "cut_files": ("names_cut_files",), "cut_folders": ("cut_folders_of",), "step": ("steps",), "draw": ("draws",), "fold": ("fold_of",),
     "key_params": ("key_params_of",), "pick": ("pick_of",), "matches": ("matches_of",), "one_walk": ("one_walk_of",), "configured": ("configured_of",), "write_cut_files": ("write_cut_files_of",), "is_cut_file": ("is_cut_file_of",),
 }
 
@@ -374,6 +380,16 @@ def code_print(tool, seen=None):
         return hashlib.sha1("|".join(f"{n}:{_file_print(os.path.join(root, n), seen)}" for n in [own, *shared]).encode()).hexdigest()[:16]
     except OSError:
         return None
+
+
+def package_print(folder, seen=None):
+    """A digest of every Python file under `folder`, each as `code_print` has a file, so a
+    comment's or a docstring's edit leaves it. `seen` as `code_print` takes it."""
+    said = []
+    for at, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        said += [f"{os.path.relpath(os.path.join(at, n), folder)}:{_file_print(os.path.join(at, n), seen)}" for n in sorted(files) if n.endswith(".py")]
+    return hashlib.sha1("|".join(said).encode()).hexdigest()[:16]
 
 
 def imported_print(tool):

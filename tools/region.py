@@ -308,6 +308,10 @@ def cut_file(video, footage, params):
     return path
 
 
+def cut_folders(video, footage):
+    return folders_for(video, footage)
+
+
 def cut_files(video, footage, params):
     """Every clip there is for a shape of `params` at any quality."""
     have = landed_for(video, footage)

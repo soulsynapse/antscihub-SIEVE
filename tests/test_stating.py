@@ -1,12 +1,13 @@
 """What is kept of a configured set is what working it out from nothing says, after each thing that moves it, and is worked out again only of what moved; what the list of it shows and asks to be walked is what was chosen in it."""
 import json
 import os
+import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from sieve_player import configured, decoder, held
 from sieve_player import document as D
 from sieve_player.setlist import TheSet
-from sieve_player.stating import Stating
+from sieve_player.stating import KEPT, STILL_WRITTEN_NS, Kept, Stating
 from tools import file, gray, reduce, region
 
 BOX = [[2, 2], [30, 2], [30, 40], [2, 40]]
@@ -94,6 +95,21 @@ def test_what_is_kept_of_a_set_is_what_from_nothing_says_after_each_thing_that_m
     assert ("a.avi", "left") in settled() and after(lambda: None) == []      # one a walk still writes a cut file of is planned again when it is said to have moved, and not at a look
     s.moved(s.videos[0])
     assert ("a.avi", "left") in settled()
+
+    def another_session(under="u", now=lambda: time.time_ns() + 10 * STILL_WRITTEN_NS):
+        nonlocal s
+        s = Stating(doc, TOOLS, folder, Kept(os.path.join(folder.path, KEPT), under, now))
+        return settled()
+
+    everything = lambda: sorted(name(each) for each in configured.the_set(doc, TOOLS))
+    assert another_session() == everything() and another_session() == []                                   # what one session said, the next takes
+    geometry(tmp_path, "b", ("left", "right"))
+    assert another_session() == [("b.avi", "left"), ("b.avi", "right")] and another_session() == []
+    pending = s.stated[s.eaches[s.videos[0]][0]]
+    os.makedirs(next(r for r in pending.reads if not r.startswith(folder.path)))    # as a clip of it landing makes or moves its folder
+    assert another_session() == [("a.avi", "left")]
+    assert another_session("another document") == everything()
+    assert another_session("kept at no time", lambda: 0) == everything() == another_session("kept at no time", lambda: 0)      # a file changed too near the keeping is not taken
 
 
 def test_a_cell_chosen_is_its_video_and_region_a_video_chosen_by_name_is_at_the_region_last_chosen_or_its_first_and_a_walk_of_what_is_chosen_is_of_it_alone(tmp_path):

@@ -1,10 +1,13 @@
 """What a player says of a document's configured set, worked out a unit a `step` so the thread
 that draws does a bounded amount a turn whatever the set's size. `Stating` is configured.Stated
 of every video and region, those wanted first, kept and worked out again only of what moved;
-`Reaching` is which runs of a results folder the document reaches, from nothing each time and
-of nothing a Stating keeps. No Qt, and no thread: whoever holds one calls `step`.
+`Kept` is what one said, in a file for another session; `Reaching` is which runs of a results
+folder the document reaches, from nothing each time and of nothing a Stating or a Kept has.
+No Qt, and no thread: whoever holds one calls `step`.
 """
+import json
 import os
+import time
 from collections import deque
 
 from . import configured
@@ -19,6 +22,79 @@ def stamp(path):
     return st.st_size, st.st_mtime_ns
 
 
+KEPT = "stated.jsonl"               # in a document's results folder: what a Stating said of each video, for another session
+STILL_WRITTEN_NS = 2_000_000_000    # a file changed this near the keeping may have been written again under the same time; decoder's is the same rule
+
+
+class Kept:
+    """What a Stating said of each video, kept in the file at `path`: a JSON line a video, each
+    with `under`, configured.said_under's digest, when it was kept by `now`, and the size and
+    time of every file it was read from. `take` answers a line only as far as it is of `under`
+    and those files are as they were and were not changed within STILL_WRITTEN_NS of the
+    keeping; a later line of a video stands for an earlier, and the file is made again of the
+    lines that stand once most of it is lines that do not. A file that does not read or write
+    keeps nothing and raises nothing. Nothing here is read to decide what is let go."""
+
+    def __init__(self, path, under, now=time.time_ns, fresh=False):
+        self.path, self.under, self.now = path, under, now
+        self._had = {} if fresh else None
+
+    def _read(self):
+        if self._had is None:
+            self._had, lines = {}, 0
+            try:
+                with open(self.path, encoding="utf-8") as f:
+                    for line in f:
+                        lines += 1
+                        try:
+                            under, video, at, of, eaches = json.loads(line)
+                        except ValueError:      # a line another process was writing
+                            continue
+                        if under == self.under:
+                            self._had[video] = (at, of, eaches)
+                if lines > 2 * len(self._had) + 64:
+                    part = self.path + ".part"
+                    with open(part, "w", encoding="utf-8", newline="\n") as f:
+                        f.writelines(json.dumps([self.under, video, *had]) + "\n" for video, had in self._had.items())
+                    os.replace(part, self.path)
+            except OSError:
+                pass
+        return self._had
+
+    def take(self, video, of):
+        """[(Each, its Stated or None, the files the Stated was read from as `of` is)] as kept
+        of `video`, a Stated None where a file of its own moved; None with nothing kept of the
+        video as `of`, its (path, stamp(path)) of each file configured.read_for names, has it."""
+        had = self._read().pop(video, None)
+        if had is None:
+            return None
+        at, was, eaches = had
+        stands = lambda files: all(s is None or s[1] <= at - STILL_WRITTEN_NS for _, s in files)
+        if was != _plain(of) or not stands(was):
+            return None
+        out = []
+        for chosen, cannot, said, files in eaches:
+            each = configured.Each(video, tuple(tuple(c) for c in chosen), cannot)
+            whole = said is not None and files == _plain([(p, stamp(p)) for p, _ in files]) and stands(files)
+            out.append((each, configured.Stated(each, *said[:4], tuple(p for p, _ in files), tuple(said[4])) if whole else None,
+                        tuple((p, None if s is None else tuple(s)) for p, s in files)))
+        return out
+
+    def put(self, video, of, eaches):
+        """Keeps of `video`, read from `of`, its `eaches`: (Each, its Stated, the (path, stamp) of each file of the Stated's `reads`)."""
+        said = [[e.chosen, e.cannot, [s.held, s.of, s.cannot, s.note, s.lacks], files] for e, s, files in eaches]
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path, "a", encoding="utf-8", newline="\n") as f:
+                f.write(json.dumps([self.under, video, self.now(), of, said]) + "\n")
+        except (OSError, TypeError):
+            pass
+
+
+def _plain(value):
+    return json.loads(json.dumps(value))
+
+
 class Stating:
     """What is said of the configured set of `doc`, a document nothing else changes, against
     the held.Folder `folder`: `videos` once listed, `eaches` of a video once its files are read,
@@ -27,15 +103,18 @@ class Stating:
     What is kept is checked by `look_again` against the files it was read from, a video's own,
     those its path inputs pick, its results files and the files it is served, and worked out
     again where one moved, the videos not yet read first; `moved` works a video out again
-    whatever its files say. No file kept tells of a cut file landing where none was: whoever
-    saw one land says `moved`."""
+    whatever its files say. A cut file landing where none was moves a folder kept, where its
+    tool says cut_folders; of another tool's, whoever saw one land says `moved`.
 
-    def __init__(self, doc, tools, folder=None):
-        self.doc, self.tools, self.folder = doc, tools, folder
+    With `kept`, a Kept, what it has of a video is taken in place of reading and planning it,
+    as far as Kept.take answers, and what is worked out of a video is put there."""
+
+    def __init__(self, doc, tools, folder=None, kept=None):
+        self.doc, self.tools, self.folder, self.kept = doc, tools, folder, kept
         self.videos = None      # in the selector's order; None until listed
         self.listed = 0         # how many times the videos were listed to another answer: what a view of them is made again by
         self.eaches, self.stated = {}, {}     # video -> its Eaches; Each -> its Stated
-        self._of = {}           # a video or an Each -> the stamps of the files what is kept of it was read from
+        self._of = {}           # a video or an Each -> (path, stamp) of each file what is kept of it was read from
         self._left = {}         # video -> its Eaches still to state, None where its Eaches are not known: every video with work left
         self._now, self._first, self._look, self._rest = deque(), deque(), deque(), deque()
         self._list = True
@@ -120,7 +199,10 @@ class Stating:
         self._of.pop(video, None)
 
     def _read_for(self, video):
-        return tuple(stamp(path) for path in configured.read_for(self.doc, self.tools, video))
+        return tuple((path, stamp(path)) for path in configured.read_for(self.doc, self.tools, video))
+
+    def _stamped(self, each):
+        return tuple((path, stamp(path)) for path in self.stated[each].reads)
 
     def _work(self, queue):
         video = queue[0]
@@ -128,21 +210,33 @@ class Stating:
         if left is None:
             self._forget(video)
             self._of[video] = self._read_for(video)
-            self.eaches[video] = configured.eaches_of(self.doc, self.tools, video)
-            left = self._left[video] = list(self.eaches[video])
-        elif left:
-            each = left.pop(0)
-            said = self.stated[each] = configured.stated_each(self.doc, self.tools, each, self.folder)
-            self._of[each] = tuple(stamp(path) for path in said.reads)
+            had = None if self.kept is None else self.kept.take(video, self._of[video])
+            if had is None:
+                self.eaches[video] = configured.eaches_of(self.doc, self.tools, video)
+            else:
+                self.eaches[video] = [each for each, _, _ in had]
+                for each, said, files in had:
+                    if said is not None and configured.landing_shows(self.doc, self.tools, said.lacks):
+                        self.stated[each], self._of[each] = said, files
+            left = self._left[video] = [each for each in self.eaches[video] if each not in self.stated]
+            taken = had is not None and not left
+        else:
+            taken = False
+            if left:
+                each = left.pop(0)
+                self.stated[each] = configured.stated_each(self.doc, self.tools, each, self.folder)
+                self._of[each] = self._stamped(each)
         if not left:
             del self._left[video]
+            if self.kept is not None and not taken and video in self._of:
+                self.kept.put(video, self._of[video], [(each, self.stated[each], self._of[each]) for each in self.eaches[video]])
         return video
 
     def _looked(self, video):
         if self._of.get(video) != self._read_for(video):
             self._left[video] = None
         else:
-            again = [each for each in self.eaches[video] if each in self.stated and self._of.get(each) != tuple(stamp(path) for path in self.stated[each].reads)]
+            again = [each for each in self.eaches[video] if each in self.stated and self._of.get(each) != self._stamped(each)]
             for each in again:
                 del self.stated[each]
             if again:

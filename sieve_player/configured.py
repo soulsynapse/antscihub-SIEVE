@@ -6,7 +6,9 @@ and `stated_each` of one of the set what is held of it and whether it is walked,
 only the files a walk of it files into opened.
 """
 import copy
+import hashlib
 import itertools
+import json
 import os
 from contextlib import ExitStack, contextmanager
 from typing import NamedTuple
@@ -41,8 +43,9 @@ class Stated(NamedTuple):
     far as the results on disk say its cuts, `held` are on disk of `of`; `cannot` is why it is
     not walked, "" where it is; `note` is what a walk of it does first or does not yet know;
     `reads` is the files it was read from beside those `read_for` names: the results files a
-    walk of it files into, there or not, and each file a node of it is served; `lacks` is the nodes a walk
-    of it writes a file of first, which no file named here tells of once written."""
+    walk of it files into, there or not, each file a node of it is served, and each folder a
+    cut file of a node of `lacks` lands in; `lacks` is the nodes a walk of it writes a file of
+    first, and `landing_shows` says whether `reads` tells of one once written."""
     each: Each
     held: int
     of: int
@@ -83,6 +86,35 @@ def plans(doc, tools, each, filed=None, first=None):
         yield planned(doc, tools, each, filed.gate, short)
 
 
+def _lands_in(p, nid, video):
+    """The folders a cut file of the node `nid` of the plan `p` under `video` lands in, as its
+    tool's cut_folders says them of the file the node cuts: none where the tool says none."""
+    folders = registry.cut_folders_of(p.entries[nid].tool)
+    at, cut = p.entries[nid].src, None
+    while at is not None and cut is None:
+        cut, at = p.entries[at].file, p.entries[at].src
+    return [] if folders is None else folders(*(cut or (video, footage_print_by_stamp(video))))
+
+
+def landing_shows(doc, tools, lacks):
+    """Whether a cut file landing for each node of `lacks`, a Stated's, moves a file its `reads`
+    names: each node's tool says cut_folders."""
+    return all(registry.cut_folders_of(tools.get(doc.node(nid).tool)) is not None for nid in lacks)
+
+
+def said_under(doc, tools, beside=""):
+    """A digest that is another wherever what is stated of a video of `doc` could be for a
+    reason no file of that video tells of: the document but for its own video and where its
+    nodes lie, the registry's print of each tool's code and of the player's, and `beside`,
+    whatever else its maker says it is of."""
+    d = doc.to_dict()
+    d.pop("video", None)
+    d["nodes"] = [{k: v for k, v in n.items() if k != "pos"} for n in d["nodes"]]
+    seen = {}
+    code = [registry.package_print(os.path.dirname(os.path.abspath(__file__)), seen), *(registry.code_print(tools[name], seen) for name in sorted(tools))]
+    return hashlib.sha256(json.dumps([d, code, beside], sort_keys=True, default=str).encode()).hexdigest()
+
+
 def stated_each(doc, tools, each, folder=None):
     """The Stated of `each`, one of the configured set of `doc`, against the results in the
     held.Folder `folder`, a document with no results having none: of the folder, the files a
@@ -101,6 +133,7 @@ def stated_each(doc, tools, each, folder=None):
             if len(need & have) > best[0]:
                 cuts_first = [nid for nid, e in p.entries.items() if e.file is None and e.standing and registry.write_cut_files_of(e.tool) is not None]
                 best, lacks = (len(need & have), len(need)), tuple(cuts_first)
+                reads |= {f for nid in cuts_first for f in _lands_in(p, nid, each.video)}
                 note = "; ".join([f"a walk writes {nid}'s file first" for nid in cuts_first]
                                  + ["its cuts in time are known once its clip is walked"] * bool(p.unheld))
     except Exception as e:      # a tool's rule is user code

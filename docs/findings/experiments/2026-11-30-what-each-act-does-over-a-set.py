@@ -2,13 +2,15 @@ r"""What the player does for every video of a configured set under each act, cou
 whose selector matches made-up videos in two folders, each video cut by the two regions a file
 beside it names, is opened in a player window no screen shows, at two sizes of set, and under
 each act the calls that touch a video are counted: a footage print read from a file, a plan
-made, a video's path inputs loaded, a results file's places read, a selector's matches listed.
+made, a video's path inputs loaded, a results file's places read, a selector's matches listed,
+a folder of the set walked for a selector.
 Prints, an act, each count at the two sizes and whether it grew with the set. Behind
 docs/findings/2026-11-30-what-each-act-does-over-a-set.md.
 
     .venv\Scripts\python -X utf8 docs\findings\experiments\2026-11-30-what-each-act-does-over-a-set.py
 
-The videos are a few bytes each and no decoder opens one, so the window has no video open and
+The videos are a few bytes each, dated an hour back so that what is read of them is kept as of
+files no longer written, and no decoder opens one, so the window has no video open and
 its own walks are not among the acts. The list's and the save's turns are taken here, one after
 another until nothing is left, and nothing waits on a clock: the lines are the same every run.
 """
@@ -16,6 +18,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -30,7 +33,7 @@ from tools import file, gray, reduce, region
 SIZES = (40, 400)
 BOX = [[2, 2], [30, 2], [30, 40], [2, 40]]
 TOOLS = [file, region, gray, reduce]
-COUNTED = ("footage print read", "plan made", "path inputs loaded", "results file read", "matches listed")
+COUNTED = ("footage print read", "plan made", "path inputs loaded", "results file read", "matches listed", "folder walked")
 counts = dict.fromkeys(COUNTED, 0)
 
 
@@ -48,6 +51,15 @@ counted(configured, "planned", "plan made")
 counted(configured, "load_paths", "path inputs loaded")
 counted(held.File, "places", "results file read")
 counted(file, "matches", "matches listed")
+walk = os.walk
+
+
+def walk_counted(top, *args, **kwargs):
+    counts["folder walked"] += os.path.basename(str(top)) != "sieve_player" and "tools" not in str(top)     # the registry walks the code's own folders
+    return walk(top, *args, **kwargs)
+
+
+os.walk = walk_counted
 
 
 def a_set(folder, videos):
@@ -59,6 +71,8 @@ def a_set(folder, videos):
             f.write(f"video {i}".encode())
         with open(os.path.join(at, f"v{i:04d}-geometry.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump({"plate": [48, 64], "shapes": [{"name": s, "polygon": BOX} for s in ("left", "right")]}, f)
+        for name in (f"v{i:04d}.avi", f"v{i:04d}-geometry.json"):
+            os.utime(os.path.join(at, name), (time.time() - 3600,) * 2)
     doc = D.Document()
     doc.add_node(D.VIDEO_TOOL)
     doc.add_node("file", (0.0, 0.0), {"pattern": "*.avi", "recurse": True}, "videos")
@@ -143,6 +157,14 @@ def acts(path):
     act("a line from a walk of the set, of one video left", walk_line)
     act("the document saved, and its pass to its end", saved)
     act("a watched file changed", win._pick_paths)
+    win._written = win._text()
+    win.close()
+
+    def opened_again():
+        opened()
+        listed()
+
+    act("the player opened again, and the list read to its end", opened_again)
     act("the selector's rule changed", rule_changed)
     win._written = win._text()
     win.close()

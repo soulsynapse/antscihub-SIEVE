@@ -183,7 +183,9 @@ def test_the_configured_set_is_each_video_under_every_region_of_the_file_its_own
         def at(self, of):
             return f"the file of {of}"
     said = configured.stated_each(doc, tools, the_set[0], Folder())
-    assert opened and None not in opened and said.reads == tuple(sorted(f"the file of {of}" for of in opened[0]))     # of the results, only its own files
+    files = [r for r in said.reads if r.startswith("the file of")]
+    assert opened and None not in opened and files == sorted(f"the file of {of}" for of in opened[0])     # of the results, only its own files
+    assert bool(said.lacks) == (len(said.reads) > len(files))        # and, of one a walk writes a clip of first, the folders the clip lands in
 
     cut_of_a = tmp_path / "sieve-cuts" / "print" / "left-0123456789abcdef.mp4"
     cut_of_a.parent.mkdir(parents=True)

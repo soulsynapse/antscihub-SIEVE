@@ -47,8 +47,8 @@
 
 ## Specs
 - A spec under `docs/spec/` is its branch's plan, and the merge that lands it leaves it there. By
-  then what must stay true is in the code, a docstring or a seam test, what was left out is in
-  `docs/spec/todo.md`, and why is in the commit messages.
+  then what must stay true is in the code, a docstring or a seam test, and why is in the commit
+  messages.
 - A spec is historical once its branch has merged: it stays as the record of that branch and binds
   nothing. Where it and the code disagree the code stands, and the disagreement is not a finding.
 

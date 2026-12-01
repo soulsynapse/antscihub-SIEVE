@@ -22,20 +22,6 @@ This is kendrick's running list of todos.
   player runs, a press walks nothing of that node or below it; and the line a press ends with,
   rows walked, ran and taken, which a table of what is held of each video and region may stand
   in for (`docs/plan-toward-vision2.md`).
-- Left out of `docs/spec/a-set-of-thousands.md`: a selector's matches listed once a change, where a
-  document opened asks six times and a row chosen three, each answered from the one walk of its
-  folder a pick keeps; the header's button for what nothing reaches withdrawn as a
-  results file changes, where it is checked only at the press; a cut file deleted, in no seam test of its own beside the one of any file read moved; the
-  save's pass counted over a document with results; the acts timed over the footage, and what a walk of
-  the set costs (`docs/findings/2026-11-30-what-each-act-does-over-a-set.md`). What a review of
-  the branch found and nothing yet answers: the videos listed, and a results folder's places
-  indexed, are a unit each whatever the set's size; a clip landing in a folder already there
-  moves no folder's time on a FAT or exFAT volume, so the list says it waits until Read Again;
-  the choice of the video's selector moves `configured.said_under` though no video's answer
-  follows it; the folder over them all has no row in the list's tree, and is come back to by
-  a press below the last; a walk's process that does not start leaves the list saying it
-  starts; no test pins that a pass over an empty or unplannable set fails,
-  or what `_say_edits` says.
 - A node on the canvas says its held results are of older code, as its card does
   (`pane.set_stale`).
 

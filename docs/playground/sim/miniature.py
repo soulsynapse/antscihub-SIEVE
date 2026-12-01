@@ -13,7 +13,7 @@ O15, a player and a bare walk of one document, each walking while the other hold
 disk every run of both; O16, a player whose results pass the bytes it may hold leaves on disk
 every run it filed; O17, a document edited, walked and saved over and over keeps what it
 reaches and, of what it does not, no more than the size set; O18, a setting moved and a walk begun
-under it lets go of nothing the document as last saved reaches, and a save that would asks first;
+under it lets go of nothing the document as last saved reaches, nor does a save, and Let Go pressed after one asks first;
 O19, a bare walk that dies part way and is run again walks only what the first left; O20, a bare
 walk begun while another is part way walks what that one has not, and neither what the other finished;
 O21, a bare walk of a document of a folder of videos walks every region of each video's own region file;
@@ -329,11 +329,11 @@ def tuned_under_a_size():
                      for k in sorted(map(str, {held.place(r) for r in win.runs if all(held.good(x, win._key(nid)) for nid, x in r.results.items())} - {k.place for k in kept}))]
     finally:
         held.Folder.add = lambda self, *a: []
-    return said + ["no save asked before letting go"] * (not asked) + ["nothing was left unreached"] * (not once)
+    return said + ["Let Go never asked before letting go"] * (not asked) + ["nothing was left unreached"] * (not once)
 
 
 def moved_by_accident():
-    """O18: a setting moved and a walk begun under it lets go of nothing the document as last saved reaches, and a save that would asks first."""
+    """O18: a setting moved and a walk begun under it lets go of nothing the document as last saved reaches, nor does a save, and Let Go pressed after one asks first."""
     def filed(path):
         return {(of, where) for of, where, *_ in held.Folder(held.path_for(path)).places()}
     held.Folder.add = WRITE
@@ -357,10 +357,10 @@ def moved_by_accident():
         held.Folder.add = lambda self, *a: []
     return ([f"a walk under a setting moved let go of what the saved document reached: {k}" for k in sorted(map(str, before - walked))]
             + ["the walk under the setting moved filed nothing"] * (not walked - before)
-            + ["a save that leaves more unreached than the size set did not ask"] * (not asked or not asked[0])
-            + [f"a save answered no let go of {k}" for k in sorted(map(str, walked - kept_all))]
-            + ["a save answered yes left runs no setting reaches"] * any(not k.reached for k in left)
-            + ["a save answered yes left nothing the document reaches"] * (not left) + ["the second save did not ask"] * (not asked_again))
+            + ["Let Go pressed with more unreached than the size set did not ask"] * (not asked or not asked[0])
+            + [f"Let Go answered no let go of {k}" for k in sorted(map(str, walked - kept_all))]
+            + ["Let Go answered yes left runs no setting reaches"] * any(not k.reached for k in left)
+            + ["Let Go answered yes left nothing the document reaches"] * (not left) + ["Let Go pressed a second time did not ask"] * (not asked_again))
 
 
 def bare_counted(path, add=None, at_period=None):

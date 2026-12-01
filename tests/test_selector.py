@@ -130,7 +130,8 @@ def test_pick_resolves_against_a_tree_and_under_one_walk_answers_as_it_does_alon
         assert file.matches(folder, rules[0]) == plain[0]
         kept.clear()
         assert len(file.matches(folder, rules[0])) == len(plain[0]) + 1
-    assert not walks[2:] and file.matches(folder, rules[0]) and not walks[2:]
+    (tmp_path / "sub" / "later.mp4").write_bytes(b"")
+    assert len(file.matches(folder, rules[0])) == len(plain[0]) + 2 and len(walks) == 2      # outside it, asked of the folder as it now is
     out = subprocess.check_output([sys.executable, "-m", "sieve_player.registry", "tools"], text=True)
     assert "file " in out
 

@@ -3,6 +3,7 @@ the runs it adds, which run a range is served from, which goes at the limit and 
 which nodes are said stale by the code their held results were made under, what a replace refused
 or cut short leaves of the file, what two writers of one folder leave of each other's, which runs a document reaches, and what a player's save leaves in the results and its Let Go leaves held,
 under `period` and under a tool that cuts by no part of a result."""
+import copy
 import os
 import pickle
 from pathlib import Path
@@ -11,7 +12,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from sieve_player import configured, cut, held, replacing, theme
+from sieve_player import configured, cut, held, replacing, stating, theme
 
 
 def test_a_held_file_reads_back_by_the_form_of_its_records_alone(tmp_path):
@@ -439,6 +440,12 @@ def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_a_bare_walk
     assert pressed(True, put_back) == (1, 7)                            # and where the setting came back while it asked
     assert unreached() == 0 and pressed(True) == (0, 7)                 # what the window's own plan reaches is not unreached, saved or not
     assert saved_with("mean") == 7
+    of_no_video = copy.deepcopy(win._saved)
+    of_no_video.path, of_no_video.video = win._saved.path, "gone.avi"
+    pass_ = stating.Reaching(of_no_video, win.tools, held.Folder(held.path_for(path)))
+    while pass_.step():
+        pass
+    assert pass_.failed and pass_.kept is None                          # of a video that is no file, nothing is said to be unreached
 
     def refused(part, path):
         raise PermissionError(13, "Access is denied")

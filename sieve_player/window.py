@@ -738,8 +738,7 @@ class PlayerWindow(QMainWindow):
         self.selection = None
         self.plot.set_selection(None)
         self._show_plot()
-        self._retitle()
-        self._pick_video()
+        self.show_each(self._shown_last())
         self._written = self._text()
         self._saved = self._as_saved() if doc.path else None
         if self._listing() is not None:
@@ -785,6 +784,13 @@ class PlayerWindow(QMainWindow):
     def _keep_prints(self):
         """The footage prints read from here on are kept in the document's results folder, and of a document never saved nowhere."""
         decoder_module.KEPT = decoder_module.Prints(held.prints_for(self.doc.path)) if self.doc.path else None
+
+    def _shown_last(self):
+        """The Each the document showed when its view was last kept, None where it showed its own, its video is no file now or a node it sets a param of is gone."""
+        shown = recent.shown_of(recent.views_beside(self.noted), self.doc.path) if self.noted and self.doc.path and self.doc.selector() is not None else None
+        if shown is None or not os.path.isfile(shown[0]) or any(all(n.id != nid for n in self.doc.nodes) for nid, _, _ in shown[1]):
+            return None
+        return configured.Each(*shown, "")
 
     def _as_saved(self):
         """A copy of the document as it has it, which nothing the player shows or edits changes."""
@@ -1054,6 +1060,7 @@ class PlayerWindow(QMainWindow):
         p.setProcessEnvironment(env)
         p.readyReadStandardOutput.connect(self._walk_all_said)
         p.finished.connect(lambda code, _: self._walk_all_ended(p, code))
+        p.errorOccurred.connect(lambda error: error == QProcess.ProcessError.FailedToStart and self._walk_all_ended(p, -1))     # one that never started never finishes
         self._all, self._all_of, self._all_at, self._all_last, self._all_told = p, "", None, "", set()
         if self._set_list is not None:
             self._set_list.set_walking(True)
@@ -1730,7 +1737,8 @@ class PlayerWindow(QMainWindow):
         if self.worker is None:
             return
         if self.noted and self.doc is not None and self.doc.path:
-            recent.keep_view(recent.views_beside(self.noted), self.doc.path, self.selection, self.window_)
+            recent.keep_view(recent.views_beside(self.noted), self.doc.path, self.selection, self.window_,
+                             (self._shown.video, self._shown.chosen) if self._shown is not None else None)
         if self.playing:
             self.toggle_play()
         self._end_bare()

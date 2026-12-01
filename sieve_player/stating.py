@@ -314,6 +314,8 @@ class Reaching:
                     self.failed = "the document as saved matches no video"
             elif self._eaches:
                 self.reached |= configured.reached_under(self.doc, self.tools, self._eaches.popleft(), self._filed)
+            elif self._videos and not os.path.isfile(self._videos[0] or ""):
+                self.failed = f"{self._videos[0]} is not a file"
             elif self._videos:
                 eaches = configured.eaches_of(self.doc, self.tools, self._videos.popleft())
                 self._eaches.extend(eaches)

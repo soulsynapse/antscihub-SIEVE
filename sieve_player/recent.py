@@ -89,13 +89,28 @@ def view_of(file, path):
     return (sel if isinstance(sel, str) else None), (tuple(win) if ok else None)
 
 
-def keep_view(file, path, selection, window):
-    """Keeps in `file` the view of the document at `path`, the newest of at most KEEP_VIEWS; a file
-    that will not write is left as it was, whole."""
+def shown_of(file, path):
+    """(the video, its chosen params as configured.Each has them) last kept in `file` as the one of
+    its set the document at `path` showed, None where it showed its own or none reads."""
+    v = _views(file).get(os.path.normcase(os.path.abspath(path)))
+    shown = v.get("shown") if isinstance(v, dict) else None
+    try:
+        video, chosen = shown
+        chosen = tuple((str(nid), str(param), value) for nid, param, value in chosen)
+        hash(chosen)
+    except (TypeError, ValueError):
+        return None
+    return (video, chosen) if isinstance(video, str) else None
+
+
+def keep_view(file, path, selection, window, shown=None):
+    """Keeps in `file` the view of the document at `path`, the newest of at most KEEP_VIEWS, with
+    `shown`, a (video, chosen params) as `shown_of` answers it; a file that will not write is left
+    as it was, whole."""
     views = _views(file)
     key = os.path.normcase(os.path.abspath(path))
     views.pop(key, None)
-    views[key] = {"selection": selection, "window": [int(window[0]), int(window[1])]}
+    views[key] = {"selection": selection, "window": [int(window[0]), int(window[1])], **({"shown": [shown[0], [list(c) for c in shown[1]]]} if shown else {})}
     views = dict(list(views.items())[-KEEP_VIEWS:])
     part = f"{file}.part"
     try:

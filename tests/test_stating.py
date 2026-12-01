@@ -6,7 +6,7 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np
 
-from sieve_player import configured, decoder, held, store
+from sieve_player import configured, decoder, held, setlist, store
 from sieve_player import document as D
 from sieve_player.heldwalks import held_chain
 from sieve_player.setlist import TheSet
@@ -217,6 +217,11 @@ def test_a_cell_chosen_in_the_list_states_no_video_and_lists_the_videos_no_more_
     monkeypatch.setenv(store.STORE_ENV, str(tmp_path / "another store"))
     win._look_at_the_set()
     assert win._stating[0] is not was                                # the store chosen anew: a cut file is looked for in another
+    d.hide()
+    win._list_the_set()
+    turned()
+    at = d.table.currentIndex()
+    assert win._shown == d.set.eaches(b)[1] and (at.data(setlist.NODE), d.videos.folder) == (win._shown, d.set.top.folders[0])     # the list opened is at what is shown, and shows nothing by it
     walk = win._all = QProcess(win)
     win.show_each(of_a)
     assert win._all is walk                                          # another of the set shown leaves a walk of it under way

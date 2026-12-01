@@ -586,6 +586,7 @@ class PlayerWindow(QMainWindow):
         self._given = False                       # the window walk was given held results for some of the chain and steps the rest
         self._unwritten = False                   # the results' folder changed under another process, or the document has another since the last write
         self._unfiled, self._undone = [], []      # the runs held that the results have not been given, and those to take out as a run now stands in for them
+        self._reach_saved = False
         self._clearing = False                    # Let Go's emptying of the results did not land: the next write makes it again
         self._sent = ([], [], False)              # the three as the last writer was handed them: the next write's again where that one failed
         self._homes_read = set()                  # the homes whose files the runs were read from
@@ -782,7 +783,7 @@ class PlayerWindow(QMainWindow):
             self._writer.join()
         self._unwritten |= was != self.doc.path
         self._write_held(wait=True)
-        self._reach_from_nothing()
+        self._reach_from_nothing(saved=True)
         self._retitle()
         return True
 
@@ -818,11 +819,11 @@ class PlayerWindow(QMainWindow):
         also = configured.walked_under(self.graph.snapshot()) if self.graph is not None else ()      # the open video's stream as its decoder found it
         return self._text(), self._file_now(), self.decoder.path if self.decoder is not None else None, store.folder(), frozenset(also)
 
-    def _reach_from_nothing(self):
+    def _reach_from_nothing(self, saved=False):
         """What the results hold that the document as last saved does not reach is worked out
         again from nothing, a unit a turn of this thread, the header saying how far; what was
         worked out before, and the button it gave, are gone until it ends."""
-        self._reaching, self._reach_of = None, None
+        self._reaching, self._reach_of, self._reach_saved = None, None, saved      # `saved`: begun by a save, which the header's line then says
         if self.doc is not None and self.doc.path and self._saved is not None and self._file_now() != self._on_disk:
             self.header.show_unreached("the document's file was written by another since it was opened here: what no setting reaches is not worked out until it is opened again or saved")
             return
@@ -851,9 +852,10 @@ class PlayerWindow(QMainWindow):
         r = self._reaching
         unreached, gone = self._unreached()
         size = lambda runs: " ".join(held.in_units(sum(k.bytes for k in runs)))
+        scanning = "Saved, scanning for results to drop" if self._reach_saved else "Scanning for results to drop"
         said = ("" if r is None else f"what no setting reaches could not be worked out: {r.failed}" if r.failed
-                else f"Saved, scanning for results to drop ({r.done:,}/{len(r.videos):,} checked)" if r.kept is None and r.videos is not None
-                else "Saved, scanning for results to drop" if r.kept is None
+                else f"{scanning} ({r.done:,}/{len(r.videos):,} checked)" if r.kept is None and r.videos is not None
+                else scanning if r.kept is None
                 else f"no setting reaches {size(unreached)} in {len(unreached):,} result{'s' * (len(unreached) != 1)}" if unreached else "")
         away = [k for k in unreached if k.home in r.away] if r is not None else []
         if away:
@@ -1036,6 +1038,7 @@ class PlayerWindow(QMainWindow):
         self._look_at_the_set()
         self._set_list.set_walking(self._all is not None)
         self._set_list.show()
+        self._set_list.go_to_shown()
         for of, why in self._all_told.items():      # said while the list was not shown
             self._set_list.walk_said(json.loads(of), why=why)
         theme.paint_caption(self._set_list)     # at each showing: a dialog shown again is a new window to the system

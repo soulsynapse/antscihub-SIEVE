@@ -537,6 +537,7 @@ class SetList(QDialog):
         self.setWindowFlags(Qt.Window | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint)
         self.setStyleSheet(sheet())
         self.set = self.folders = self.videos = None
+        self._jump = False      # the cell of what the player shows is still to be made current
         self.walking, self._wanted, self._waits = False, None, None
         self._shows = (None, None)      # show_shown's, kept for a video read after it
         self.tree, self.table = FolderTree(), Videos()
@@ -673,6 +674,7 @@ class SetList(QDialog):
                 break
         if listed:
             self._models()
+        self._go()
         self.drawn()
 
     def drawn(self):
@@ -740,6 +742,35 @@ class SetList(QDialog):
         self._shows = (video, has)
         self._mark()
         self.drawn()
+
+    def go_to_shown(self):
+        """The cell of the Each the player shows is made current, its folder the one open, once its
+        video is read; of a video shown under no region of the set, its name. Nothing is shown
+        by it that was not."""
+        self._jump = True
+        self._go()
+
+    def _go(self):
+        node = self.set.video(self._shows[0]) if self._jump and self.set is not None and self.videos is not None and self._shows[0] else None
+        if node is None or self.set.eaches(node) is None:
+            return
+        self._jump = False
+        if self.videos.folder is not node.parent:
+            self._into(node.parent)
+        if self.videos.folder is not node.parent:
+            self.open(node.parent)
+        self.drawn()
+        if node not in self.videos.rows:
+            return
+        each = self.set.shown
+        name = name_of(each) if each is not None else None
+        index = self.videos.index(self.videos.rows.index(node), self.videos.names.index(name) + 1 if name in self.videos.names else 0)
+        with self._quietly(self.table):
+            self.table.setCurrentIndex(index)
+        self.table.scrollTo(index)
+        if each is not None:
+            self.set.choose(each)
+            self._say()
 
     def _mark(self):
         video, has = self._shows

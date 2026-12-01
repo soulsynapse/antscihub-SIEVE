@@ -286,11 +286,21 @@ def past_its_bytes():
             + [f"a run memory let go is gone from the results: {k}" for k in sorted(map(str, before - left))])
 
 
+def reach_read(win):
+    """The pass over what `win`'s saved document reaches, turned to its end: configured.reach's list, [] where none was made."""
+    while win._reach_turns.isActive():
+        win._reach_turn()
+    r = win._reaching
+    return [] if r is None or r.kept is None else r.kept
+
+
 def saved_asking(win, answer):
-    """`win` saved, a question of letting go of what it does not reach answered `answer`; the bytes each asked of."""
+    """`win` saved, its pass turned to its end and Let Go pressed, the asking answered `answer`; the bytes each asked of."""
     asked = []
-    win.ask_unreached = lambda runs, size, limit: asked.append(size) or answer
+    win.ask_unreached = lambda runs, size: asked.append(size) or answer
     win.save_document()
+    reach_read(win)
+    win._let_go_unreached()
     return asked
 
 
@@ -302,7 +312,7 @@ def tuned_under_a_size():
         win._toggle_clip()
         settled(win)
         win.save_document()
-        once = sum(k.bytes for k in win.kept())
+        once = sum(k.bytes for k in reach_read(win))
         win.doc.extra[D.UNREACHED] = limit = once + once // 2       # room for one tuning left behind, and not two
         said, asked = [], []
         for n in range(4):
@@ -310,7 +320,7 @@ def tuned_under_a_size():
             win._params_changed("smooth")
             walked_again(win)
             asked += saved_asking(win, True)
-            kept = win.kept()
+            kept = reach_read(win)
             loose = sum(k.bytes for k in kept if not k.reached)
             said += [f"after edit {n + 1} the results keep {loose} bytes no setting reaches, over the {limit} set"] * (loose > limit)
             said += [f"after edit {n + 1} the saved document reaches {sum(k.reached for k in kept)} runs of the {len(win.runs)} it would walk"] * (
@@ -342,7 +352,7 @@ def moved_by_accident():
         asked = saved_asking(win, False)
         kept_all = filed(win.doc.path)
         asked_again = saved_asking(win, True)
-        left = win.kept()
+        left = reach_read(win)
     finally:
         held.Folder.add = lambda self, *a: []
     return ([f"a walk under a setting moved let go of what the saved document reached: {k}" for k in sorted(map(str, before - walked))]
@@ -556,7 +566,12 @@ def the_set_listed_and_shown():
     win.save_document()     # the shapes its first video's file loaded are the document's from here
     with open(path, encoding="utf-8", newline="") as f:
         text = f.read()
-    stated, shown, rows = win._set_rows()
+    win._list_the_set()
+    while win._set_list.timer.isActive():
+        win._set_list.turn()
+    the = win._set_list.set
+    stated = [the.stating.stated[each] for video in the.stating.videos for each in the.stating.eaches[video]]
+    shown = next((n for n, s in enumerate(stated) if s.each == the.shown), None)
     said = [(os.path.basename(s.each.video), [v for *_, v in s.each.chosen], s.held == s.of > 0, bool(s.cannot)) for s in stated]
     want = [("a.avi", ["left"], True, False), ("a.avi", ["right"], True, False), ("b.avi", ["left"], True, False), ("c.avi", [], False, True)]
     win.show_each(stated[2].each)
@@ -574,7 +589,7 @@ def the_set_listed_and_shown():
     win._unload()
     win.close()
     return ([f"the set is listed as {said}"] * (said != want)
-            + ["the video with no region file is not said with why"] * ("matched nothing" not in rows[3][-1])
+            + ["the video with no region file is not said with why"] * ("matched nothing" not in stated[3].cannot)
             + [f"the document's own is row {shown}, not the first"] * (shown != 0)
             + [f"b under left shown is {there}"] * (there != ("b.avi", "left", 1))
             + ["what a bare walk filed of the one shown is not served"] * (not served)

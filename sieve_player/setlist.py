@@ -535,6 +535,7 @@ class SetList(QDialog):
         self.setStyleSheet(sheet())
         self.set = self.folders = self.videos = None
         self.walking, self._wanted, self._waits = False, None, None
+        self._shows = (None, None)      # show_shown's, kept for a video read after it
         self.tree, self.table = FolderTree(), Videos()
         self.tree.setItemDelegate(Bar(self.tree))
         self.tree.setUniformRowHeights(True)
@@ -663,6 +664,8 @@ class SetList(QDialog):
                 listed |= self.set.arrange()
             else:
                 self.set.touch(of)
+                if self._shows[0] and _same(of) == _same(self._shows[0]):     # the video shown, read since it was marked
+                    self._mark()
                 if self._waits is not None and _same(of) == _same(self._waits.path) and self.set.eaches(self._waits) is not None:
                     self._chosen(self._waits)
             if time.perf_counter() >= until:
@@ -733,9 +736,14 @@ class SetList(QDialog):
 
     def show_shown(self, video, has):
         """The player shows the video at `video` with the params `has(each)` is true of: that Each is marked."""
+        self._shows = (video, has)
+        self._mark()
+        self.drawn()
+
+    def _mark(self):
+        video, has = self._shows
         node = self.set.video(video) if video else None
         self.set.shown = next((e for e in (self.set.eaches(node) or ()) if has(e)), None) if node is not None else None
-        self.drawn()
 
     def walk_said(self, of=None, done=0, total=0, why=None):
         """A walk is at the one of the set `of` names, `done` of `total` through it, or with

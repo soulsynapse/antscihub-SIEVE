@@ -53,10 +53,11 @@ counted(configured, "load_paths", "path inputs loaded")
 counted(held.File, "places", "results file read")
 counted(file, "matches", "matches listed")
 walk = os.walk
+UNDER = ""      # the folder of the set being counted, as normcase has it
 
 
 def walk_counted(top, *args, **kwargs):
-    counts["folder walked"] += os.path.basename(str(top)) != "sieve_player" and "tools" not in str(top)     # the registry walks the code's own folders
+    counts["folder walked"] += bool(UNDER) and os.path.normcase(str(top)).startswith(UNDER)     # the store's folder and the code's own are walked too, and are no selector's
     return walk(top, *args, **kwargs)
 
 
@@ -65,7 +66,7 @@ globbed = glob.glob
 
 
 def glob_counted(pattern, *args, **kwargs):
-    counts["folder walked"] += bool(kwargs.get("recursive"))
+    counts["folder walked"] += bool(kwargs.get("recursive")) and bool(UNDER) and os.path.normcase(str(pattern)).startswith(UNDER)
     return globbed(pattern, *args, **kwargs)
 
 
@@ -191,7 +192,10 @@ def main():
     by_size = []
     for n in SIZES:
         with tempfile.TemporaryDirectory() as folder:
+            global UNDER
+            UNDER = os.path.normcase(folder)
             by_size.append(acts(a_set(folder, n)))
+            UNDER = ""
     small, large = SIZES
     for (name, few), (_, many) in zip(*by_size):
         print(name)

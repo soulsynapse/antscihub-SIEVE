@@ -1498,7 +1498,7 @@ class PlayerWindow(QMainWindow):
             return False
         sel = self.doc.selector()
         if self._shown is not None and self._shown.video and sel is not None:     # one of the set is shown: the selector is not asked which
-            self._own_video, path, why = self.doc.video, self._shown.video, ""
+            self._own_video, path, why = self.doc.video if self._own_video is None else self._own_video, self._shown.video, ""     # picked again while one is shown, the document's own is still its own
             self.doc.video = document.as_written(path, self.doc.folder())
         else:
             path, why = document.pick_video(self.doc, self.tools)

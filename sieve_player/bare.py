@@ -102,6 +102,7 @@ def main(path, *roots, only=None):
             say(refused=f"the document's video is not a file: {each.video}")
             worst = 1
         else:
+            folder.video = each.video
             code = _walk(configured.under(doc, tools, each), tools, each.video, folder, None)
             worst, walked = worst | code, walked + (not code)
     if walked:
@@ -144,12 +145,15 @@ def _walked(doc, tools, video, folder, out, opened):
             return True
         again = {held.place(run) for run in runs.came}
         try:
-            folder.drop([run for run in runs.replaced if held.place(run) not in again])
             folder.add(runs.came)
         except OSError as e:
             say(failed=[0, "", f"{folder.path} was not written: {e}"])
             return False
         filed.extend(runs.came)
+        try:
+            folder.drop([run for run in runs.replaced if held.place(run) not in again])
+        except OSError:      # the run stood in for stays beside the one that stands in for it
+            pass
         return True
 
     def cut_result(nid, key, within):

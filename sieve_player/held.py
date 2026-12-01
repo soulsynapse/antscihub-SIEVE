@@ -9,6 +9,7 @@ disk, and `made_now` what a Chain is told so that a walk is served none of them.
 sieve_player but cut and replacing; the window says when a run is held and written, and what the
 chain now is."""
 import hashlib
+import json
 import os
 import pickle
 import struct
@@ -31,6 +32,7 @@ except ImportError:
 DIR = ".results"
 EXT = ".results"
 UNFILED = "unfiled"     # the file of a run that says no home
+VIDEOS = "videos.jsonl"  # in a document's folder, a line a home a run was added to: the home, the video walked
 PRINTS = "footage-prints.jsonl"     # beside the files of runs, and none of them
 LOCK_WAIT = 0.02        # seconds between tries at a file's lock
 LOCK_DENIED = 50        # tries at a lock's file that may be refused before the refusal is raised: Windows refuses one while a file of its name is being removed
@@ -386,10 +388,12 @@ class File:
 
 class Folder:
     """The results of a document, the folder at `path`: a File for each home, named by it. Its
-    calls take one another's turn, so a writer's thread and another may both call it."""
+    calls take one another's turn, so a writer's thread and another may both call it. `video` is
+    the video the runs it is handed were walked of, which `add` notes of each home it writes."""
 
-    def __init__(self, path):
-        self.path = path
+    def __init__(self, path, video=None):
+        self.path, self.video = path, video
+        self._noted = set()     # (home, video) this has noted
         self._files = {}        # home -> its File
         self._turn = threading.RLock()
 
@@ -432,7 +436,38 @@ class Folder:
     def add(self, runs):
         """Each of `runs` added to its home's file by File.add; the runs that did not pickle."""
         with self._turn:
-            return [run for of, mine in self._by_home(runs).items() for run in self._file(of).add(mine)]
+            by = self._by_home(runs)
+            self._note(by)
+            return [run for of, mine in by.items() for run in self._file(of).add(mine)]
+
+    def _note(self, homes):
+        video = self.video and os.path.abspath(self.video)
+        new = [(of, video) for of in homes if video and (of, video) not in self._noted]
+        try:
+            if new:
+                os.makedirs(self.path, exist_ok=True)
+                with open(os.path.join(self.path, VIDEOS), "a", encoding="utf-8", newline="\n") as f:
+                    f.write("".join(json.dumps(line) + "\n" for line in new))
+                self._noted.update(new)
+        except OSError:      # a home with no video noted is one `videos` names none for
+            pass
+
+    def videos(self):
+        """home -> the videos, each os.path.normcase of its path, that a Folder handed one noted its
+        runs walked of; a home of runs none was noted for is not in it."""
+        out = {}
+        try:
+            with open(os.path.join(self.path, VIDEOS), encoding="utf-8") as f:
+                lines = f.read().split("\n")
+        except OSError:
+            return out
+        for line in lines:
+            try:
+                of, video = json.loads(line)
+                out.setdefault(of, set()).add(os.path.normcase(video))
+            except (ValueError, TypeError):
+                continue
+        return out
 
     def drop(self, runs):
         """Each of `runs` taken out of its home's file by its place, by File.drop."""

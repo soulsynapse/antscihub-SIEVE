@@ -65,7 +65,7 @@ the code's own is no selector's and is not counted.
 Of `docs/spec/a-set-of-thousands.md`: a selector's matches listed once a change, where a
   document opened asks six times and a row chosen three, each answered from the one walk of its
   folder a pick keeps; the header's button for what nothing reaches withdrawn as a
-  results file changes, where it is checked only at the press; a cut file deleted, in no seam test of its own beside the one of any file read moved; the
+  results file changes, where it is checked only at the press; the
   save's pass counted over a document with results; the acts timed over the footage, and what a walk of
   the set costs. What a review of
   the branch found and nothing yet answers: the videos listed, and a results folder's places
@@ -73,6 +73,18 @@ Of `docs/spec/a-set-of-thousands.md`: a selector's matches listed once a change,
   moves no folder's time on a FAT or exFAT volume, so the list says it waits until the list is rebuilt;
   the choice of the video's selector moves `configured.said_under` though no video's answer
   follows it; the folder over them all has no row in the list's tree, and is come back to by
-  a press below the last; a walk's process that does not start leaves the list saying it
-  starts; no test pins that a pass over an empty or unplannable set fails,
-  or what `_say_edits` says.
+  a press below the last.
+
+What a second review found and nothing yet answers. The list says a region is held where a
+  results file holds its keys under its cut, whatever rows the run is of and whatever code it
+  was made under, while `bare` serves a clip only from a run from its first row over all its
+  rows that says the code as it now lies: a window played or a clip walk stopped short in a
+  video, or a tool's file edited since, leaves the list saying held of what the next walk of
+  the set walks again. What the walk says as it ends is of what it served and walked, and is
+  the one to go by. A place says neither a video's rows nor a run's code, so the list cannot
+  know either without a results file's records saying more than they do, a change of their
+  form. `held.File.add` makes again from nothing a file whose first bytes do not read, a read
+  that failed for a moment taken with one of another form. Results of a video the document
+  matches none of now, or filed before a folder noted its videos in `held.VIDEOS`, are never
+  offered by the header's Let Go, and go only with File, Let Go of Held Results, which is of
+  every video.

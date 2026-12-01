@@ -279,11 +279,13 @@ class Reaching:
     planned, and answers False once `kept`, configured.reach's list, is made. `videos` and
     `done` say how far it is. `failed` is why it could not be worked out, a rule that raised,
     no video matched or an Each that cannot be planned, and `kept` is then never made: what is
-    not known to be unreached is not said to be."""
+    not known to be unreached is not said to be. `away` is, once `kept` is made, the homes whose
+    runs were walked of no video the document matches now, or of none the folder noted: a video
+    on a drive that is away is not matched, and what is held of it is no document's to let go."""
 
     def __init__(self, doc, tools, folder, also=()):
         self.doc, self.tools, self.folder = doc, tools, folder
-        self.reached, self.kept, self.failed = set(also), None, ""
+        self.reached, self.kept, self.failed, self.away = set(also), None, "", set()
         self.videos, self.done = None, 0
         self._homes, self._said, self._stamps, self._filed = None, [], {}, None
         self._videos, self._eaches = deque(), deque()
@@ -322,6 +324,8 @@ class Reaching:
                 self.done += 1
                 self.failed = next((f"{os.path.basename(e.video or '')}: {e.cannot}" for e in eaches if e.cannot), "")
             else:
+                matched, of = {os.path.normcase(os.path.abspath(v)) for v in self.videos}, self.folder.videos()
+                self.away = {home for home, *_ in self._said if not of.get(home, set()) & matched}
                 self.kept = configured.reach(self._filed, self.reached)
         except Exception as e:      # a tool's rule is user code
             self.failed = f"{type(e).__name__}: {e}"

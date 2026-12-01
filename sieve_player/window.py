@@ -552,7 +552,9 @@ class PlayerWindow(QMainWindow):
         self._reach_turns.timeout.connect(self._reach_turn)
         self._all, self._all_of, self._all_last = None, "", ""     # the process walking the set, which of it that process last said it walks, and what it last said was refused or failed
         self._all_at = None                       # that one as the process's line named it
-        self._all_told = set()                    # those of the set, as such lines name them, the walk under way or last ended did not walk
+        self._setting = 0                         # above none while a video's own values are put on the knobs: their moves are no edit by hand
+        self._on_disk = None                      # the document's file as last opened or saved here, its (size, mtime_ns)
+        self._all_told = {}                    # those of the set, as such lines name them, the walk under way or last ended did not walk
         self.decoder = self.graph = self.stream = self.worker = None
         self.ledger = self.lateness = self.machine = None     # the open video's stream kept over time, and the GUI thread's and the machine's samplers into it
         self.pace = None                          # the open video's walks as the header's figure reads them
@@ -726,7 +728,8 @@ class PlayerWindow(QMainWindow):
         names, if any, is opened."""
         self._unload()
         self.doc = doc
-        self._shown, self._own, self._own_video, self._all_told = None, {}, None, set()
+        self._end_walk_all()
+        self._shown, self._own, self._own_video, self._all_told = None, {}, None, {}
         self._stating, self._matched, self._walked, self._reaching = None, {}, {}, None
         self._reach_turns.stop()
         self.header.show_unreached("")
@@ -741,6 +744,7 @@ class PlayerWindow(QMainWindow):
         self.show_each(self._shown_last())
         self._written = self._text()
         self._saved = self._as_saved() if doc.path else None
+        self._on_disk = self._file_now()
         if self._listing() is not None:
             self._look_at_the_set()
 
@@ -770,6 +774,7 @@ class PlayerWindow(QMainWindow):
             self.timeline.controls.progress.setText(f"could not save {os.path.basename(str(path))}: {e}")
             return False
         self._written, self._saved = self._text(), self._as_saved()
+        self._on_disk = self._file_now()
         self._say_edits()
         self._note()
         self._keep_prints()
@@ -788,7 +793,8 @@ class PlayerWindow(QMainWindow):
     def _shown_last(self):
         """The Each the document showed when its view was last kept, None where it showed its own, its video is no file now or a node it sets a param of is gone."""
         shown = recent.shown_of(recent.views_beside(self.noted), self.doc.path) if self.noted and self.doc.path and self.doc.selector() is not None else None
-        if shown is None or not os.path.isfile(shown[0]) or any(all(n.id != nid for n in self.doc.nodes) for nid, _, _ in shown[1]):
+        has = {n.id: n.params for n in self.doc.nodes}
+        if shown is None or not os.path.isfile(shown[0]) or any(param not in has.get(nid, {}) or type(has[nid][param]) is not type(value) for nid, param, value in shown[1]):
             return None
         return configured.Each(*shown, "")
 
@@ -799,16 +805,27 @@ class PlayerWindow(QMainWindow):
         doc.path = self.doc.path
         return doc
 
+    def _file_now(self):
+        """(size, mtime_ns) of the document's file, None where it has none."""
+        try:
+            st = os.stat(self.doc.path)
+        except (OSError, TypeError):
+            return None
+        return st.st_size, st.st_mtime_ns
+
     def _reach_under(self):
         """All a pass over what the saved document reaches is of beside the results files: the document's text, the open video, the store, and the keys the open video's own plan reaches."""
         also = configured.walked_under(self.graph.snapshot()) if self.graph is not None else ()      # the open video's stream as its decoder found it
-        return self._text(), self.decoder.path if self.decoder is not None else None, store.folder(), frozenset(also)
+        return self._text(), self._file_now(), self.decoder.path if self.decoder is not None else None, store.folder(), frozenset(also)
 
     def _reach_from_nothing(self):
         """What the results hold that the document as last saved does not reach is worked out
         again from nothing, a unit a turn of this thread, the header saying how far; what was
         worked out before, and the button it gave, are gone until it ends."""
         self._reaching, self._reach_of = None, None
+        if self.doc is not None and self.doc.path and self._saved is not None and self._file_now() != self._on_disk:
+            self.header.show_unreached("the document's file was written by another since it was opened here: what no setting reaches is not worked out until it is opened again or saved")
+            return
         if self.doc is not None and self.doc.path and self._saved is not None:
             self._reach_of = self._reach_under()
             self._reaching = Reaching(self._saved, self.tools, self._file or held.Folder(held.path_for(self.doc.path)), self._reach_of[-1])
@@ -828,7 +845,7 @@ class PlayerWindow(QMainWindow):
         r = self._reaching
         if r is None or r.kept is None:
             return [], []
-        return [k for k in r.kept if not k.reached], configured.over(r.kept, document.unreached_bytes(self._saved))
+        return [k for k in r.kept if not k.reached], configured.over([k for k in r.kept if k.home not in r.away], document.unreached_bytes(self._saved))
 
     def _say_unreached(self):
         r = self._reaching
@@ -838,6 +855,9 @@ class PlayerWindow(QMainWindow):
                 else f"results no setting reaches: {r.done:,} of {len(r.videos):,} videos read" if r.kept is None and r.videos is not None
                 else "results no setting reaches: reading the results" if r.kept is None
                 else f"no setting reaches {size(unreached)} in {len(unreached):,} result{'s' * (len(unreached) != 1)}" if unreached else "")
+        away = [k for k in unreached if k.home in r.away] if r is not None else []
+        if away:
+            said += f"; {size(away)} of it in {len(away):,} of videos the document matches none of now, or of no video noted, kept whatever the size set"
         self.header.show_unreached(said, f"Let Go of the Oldest {len(gone):,}, {size(gone)}" if gone else "")
 
     def ask_unreached(self, runs, size):
@@ -937,10 +957,14 @@ class PlayerWindow(QMainWindow):
             self._own[(nid, k)] = (self._own.get((nid, k), (n.params.get(k),))[0], v)
         n.params = {**n.params, **params}
         w = self.pane.widget(nid)
-        if w is not None:
-            w.set_params(n.params)       # moves the knobs; each move is a change the pane reports
-        else:
-            self._params_changed(nid)
+        self._setting += 1
+        try:
+            if w is not None:
+                w.set_params(n.params)       # moves the knobs; each move is a change the pane reports
+            else:
+                self._params_changed(nid)
+        finally:
+            self._setting -= 1
 
     def show_each(self, each):
         """Shows the document under `each` of configured.the_set: its video opened, its nodes'
@@ -1012,6 +1036,8 @@ class PlayerWindow(QMainWindow):
         self._look_at_the_set()
         self._set_list.set_walking(self._all is not None)
         self._set_list.show()
+        for of, why in self._all_told.items():      # said while the list was not shown
+            self._set_list.walk_said(json.loads(of), why=why)
         theme.paint_caption(self._set_list)     # at each showing: a dialog shown again is a new window to the system
         self._set_list.raise_()
 
@@ -1056,6 +1082,17 @@ class PlayerWindow(QMainWindow):
         box.exec()
         return box.clickedButton() is save
 
+    def ask_end_walk(self):
+        """Whether the walk of the set under way is ended so that the document is left, asked by a dialog; it goes on unless End the Walk is chosen."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Walk all")
+        box.setText(f"The walk of the set is under way{', at ' + self._all_of if self._all_of else ''}, and ends with this document closed. What it has walked is held; the video it is at is walked again from its start.")
+        end = box.addButton("End the Walk", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(box.addButton("Keep Walking", QMessageBox.ButtonRole.RejectRole))
+        theme.paint_caption(box)
+        box.exec()
+        return box.clickedButton() is end
+
     def _walk_of_the_set(self, only=None):
         """The document, saved first where it differs or was never saved and the user agrees, is
         walked by `python -m sieve_player.bare` under all of its configured set, or under what
@@ -1069,6 +1106,10 @@ class PlayerWindow(QMainWindow):
             return
         if self.doc is None or ((not self.doc.path or self.differs()) and not (self.ask_save_to_walk() and self.save_document())):
             return
+        if self._file_now() != self._on_disk:
+            self._show_walk_all("the document's file was written by another since it was opened here: open it again, or save this over it, before it is walked")
+            return
+        self._clearing = False      # a Let Go that did not land is not made again over what this walk files
         roots = sorted({os.path.dirname(os.path.abspath(t.__file__)) for t in self.tools.values() if getattr(t, "__file__", None)})
         p = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
@@ -1077,7 +1118,7 @@ class PlayerWindow(QMainWindow):
         p.readyReadStandardOutput.connect(self._walk_all_said)
         p.finished.connect(lambda code, _: self._walk_all_ended(p, code))
         p.errorOccurred.connect(lambda error: error == QProcess.ProcessError.FailedToStart and self._walk_all_ended(p, -1))     # one that never started never finishes
-        self._all, self._all_of, self._all_at, self._all_last, self._all_told = p, "", None, "", set()
+        self._all, self._all_of, self._all_at, self._all_last, self._all_told = p, "", None, "", {}
         if self._set_list is not None:
             self._set_list.set_walking(True)
         self._show_walk_all("starting")
@@ -1103,13 +1144,15 @@ class PlayerWindow(QMainWindow):
                 said = json.loads(bytes(p.readLine()).decode("utf-8"))
             except ValueError:
                 continue
+            if not isinstance(said, dict):
+                continue
             of = said.get("walking") or said.get("skipped")
             if of is not None:
                 self._walked_one()
                 self._all_at = of
                 self._all_of = " ".join([os.path.basename(str(of.get("video"))), *(str(v) for k, v in of.items() if k != "video")])
                 if "skipped" in said:
-                    self._all_told.add(json.dumps(of, sort_keys=True))
+                    self._all_told[json.dumps(of, sort_keys=True)] = str(said.get("why"))
                 self._show_walk_all(f"{self._all_of}: " + ("not walked" if "skipped" in said else "walking"))
                 if d is not None:
                     d.walk_said(of, why=str(said.get("why")) if "skipped" in said else None)
@@ -1126,7 +1169,7 @@ class PlayerWindow(QMainWindow):
                 if "refused" in said or "failed" in said:
                     self._all_last = str(said.get("refused") or said["failed"][-1])
                     if self._all_at is not None:
-                        self._all_told.add(json.dumps(self._all_at, sort_keys=True))
+                        self._all_told[json.dumps(self._all_at, sort_keys=True)] = self._all_last
                         if d is not None:
                             d.walk_said(self._all_at, why=self._all_last)
 
@@ -1141,6 +1184,8 @@ class PlayerWindow(QMainWindow):
         status = "all of it is held"
         if code and not (code == 1 and left and left[-1].startswith("bare: ")):     # bare.say's own last word, of one it went on from
             why = f"its process ended with {code}: {left[-1] if left else 'no word of why'}"
+            if self._all_at is not None:
+                self._all_told[json.dumps(self._all_at, sort_keys=True)] = why
             if self._all_at is not None and self._listing() is not None:
                 self._set_list.walk_said(self._all_at, why=why)
             status = f"{self._all_of or 'the walk'}: {why}"
@@ -1184,6 +1229,8 @@ class PlayerWindow(QMainWindow):
     def _leaving(self):
         """True when the document may be left behind: it does not differ, or the user chose Discard,
         or chose Save and the save was taken."""
+        if self._all is not None and not self.ask_end_walk():
+            return False
         if not self.differs():
             return True
         answer = self.ask_unsaved()
@@ -1453,7 +1500,7 @@ class PlayerWindow(QMainWindow):
     def _params_changed(self, nid):
         self._say_edits()
         self.canvas.update()   # a band moved recolours its node's dot
-        for at in [at for at, (_, shown) in self._own.items() if at[0] == nid and self.doc.node(nid).params.get(at[1]) != shown]:
+        for at in [at for at, (_, shown) in self._own.items() if not self._setting and at[0] == nid and self.doc.node(nid).params.get(at[1]) != shown]:
             del self._own[at]       # set by hand while another of the set is shown: an edit, and the document's
         if registry.is_selector(self.tools.get(self.doc.node(nid).tool)):
             self._pick_video()
@@ -1588,10 +1635,14 @@ class PlayerWindow(QMainWindow):
                     for k, v in params.items():
                         self._own[(n.id, k)] = (self._own.get((n.id, k), (n.params.get(k),))[0], v)
                 n.params = {**n.params, **params}
-                if w is not None:
-                    w.set_params(n.params)       # moves the knobs; each move is a change the pane reports
-                else:
-                    self._params_changed(n.id)
+                self._setting += 1
+                try:
+                    if w is not None:
+                        w.set_params(n.params)       # moves the knobs; each move is a change the pane reports
+                    else:
+                        self._params_changed(n.id)
+                finally:
+                    self._setting -= 1
             if w is not None and hasattr(w, "set_driven"):
                 held = [(keys, by) for (nid, _), (keys, by) in self._driven.items() if nid == n.id]
                 w.set_driven({k for keys, _ in held for k in keys}, held[0][1] if held else None)
@@ -1715,7 +1766,7 @@ class PlayerWindow(QMainWindow):
         self.timeline.setEnabled(True)
         self.worker.start()
         self.sync()
-        self._file = held.Folder(held.path_for(self.doc.path)) if self.doc.path else None
+        self._file = held.Folder(held.path_for(self.doc.path), path) if self.doc.path else None
         self._take_runs([])
         self._watch_results()
         self._read_results()
@@ -1758,7 +1809,6 @@ class PlayerWindow(QMainWindow):
         if self.playing:
             self.toggle_play()
         self._end_bare()
-        self._end_walk_all()
         self._write_held(wait=True)
         self._take_runs([])
         self._unwritten, self._file = False, None
@@ -2056,9 +2106,15 @@ class PlayerWindow(QMainWindow):
     def _ask_let_go(self):
         if self.graph is None or not len(self.runs):
             return
+        if self._all is not None:
+            self.timeline.controls.progress.setText("the set is being walked: stop that before letting go of what is held")
+            return
+        said = self._file.places() if self._file is not None else []
         box = QMessageBox(self)
         box.setWindowTitle("Let go of held results")
-        box.setText(f"Every result held for {os.path.basename(self.doc.path) if self.doc.path else 'the document'} is let go, and walked again when it is next wanted.")
+        box.setText(f"Every result held for {os.path.basename(self.doc.path) if self.doc.path else 'the document'} is let go, and walked again when it is next wanted."
+                    + (f"\n\nThat is every video's and region's, not only the one shown: {len(said):,} results in {len({of for of, *_ in said}):,} files, "
+                       f"{' '.join(held.in_units(sum(size for _, _, size, _ in said)))}." if said else ""))
         buttons = QMessageBox.StandardButton
         box.setStandardButtons(buttons.Discard | buttons.Cancel)
         box.setDefaultButton(buttons.Cancel)
@@ -2399,7 +2455,7 @@ class PlayerWindow(QMainWindow):
         if not path:
             return
         if self._file is None or self._file.path != path:
-            self._file = held.Folder(path)         # the document saved under another name: every run held is that folder's to be given
+            self._file = held.Folder(path, self.decoder.path if self.decoder is not None else None)         # the document saved under another name: every run held is that folder's to be given
             self._unfiled, self._undone, self._homes_read, self._clearing = list(self.runs), [], self._homes(), False
         if self._unfiled or self._undone or self._unwritten or self._clearing:
             self._unwritten = False
@@ -2693,5 +2749,6 @@ class PlayerWindow(QMainWindow):
             e.ignore()
             return
         self.timer.stop()
+        self._end_walk_all()
         self._unload()
         super().closeEvent(e)

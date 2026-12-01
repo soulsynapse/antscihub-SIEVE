@@ -436,6 +436,16 @@ def test_a_save_and_a_bare_walk_leave_the_results_every_run_they_had_a_bare_walk
 
     win.doc.extra[D.UNREACHED] = 0
     assert saved_with("max") == 7 and unreached() == 6                  # the periods' runs under the setting left, over the size kept
+    note, was = os.path.join(held.path_for(path), held.VIDEOS), os.stat(path)
+    os.replace(note, note + ".aside")
+    win._reach_from_nothing()
+    assert unreached() == 0                                             # of results no video the document matches is noted for, none is let go
+    os.replace(note + ".aside", note)
+    os.utime(path, ns=(was.st_atime_ns, was.st_mtime_ns + 10 ** 9))
+    assert pressed(True) == (0, 7) and unreached() == 0                 # nor of a document another has written since it was opened here
+    os.utime(path, ns=(was.st_atime_ns, was.st_mtime_ns))
+    win._reach_from_nothing()
+    assert unreached() == 6
     assert pressed(False) == (1, 7)                                     # kept where the asking is answered so
     assert pressed(True, put_back) == (1, 7)                            # and where the setting came back while it asked
     assert unreached() == 0 and pressed(True) == (0, 7)                 # what the window's own plan reaches is not unreached, saved or not

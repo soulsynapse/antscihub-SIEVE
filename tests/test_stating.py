@@ -151,6 +151,7 @@ def test_a_cell_chosen_is_its_video_and_region_a_video_chosen_by_name_is_at_the_
 
 
 def test_a_cell_chosen_in_the_list_states_no_video_and_lists_the_videos_no_more_and_a_walk_gone_on_from_a_video_states_that_one_and_none_with_no_list_shown(tmp_path, monkeypatch):
+    from PySide6.QtCore import QProcess
     from PySide6.QtWidgets import QApplication
 
     from sieve_player.window import PlayerWindow
@@ -174,6 +175,7 @@ def test_a_cell_chosen_in_the_list_states_no_video_and_lists_the_videos_no_more_
 
     assert turned() == ["a.avi", "a.avi", "b.avi", "b.avi", "c.avi"]
     a, b = d.set.top.folders[0].videos
+    of_a = d.set.eaches(a)[0]
     del listed[:]
     d._into(d.set.top.folders[0])
     d.table.setCurrentIndex(d.videos.index(1, 2))
@@ -193,4 +195,7 @@ def test_a_cell_chosen_in_the_list_states_no_video_and_lists_the_videos_no_more_
     monkeypatch.setenv(store.STORE_ENV, str(tmp_path / "another store"))
     win._look_at_the_set()
     assert win._stating[0] is not was                                # the store chosen anew: a cut file is looked for in another
+    walk = win._all = QProcess(win)
+    win.show_each(of_a)
+    assert win._all is walk                                          # another of the set shown leaves a walk of it under way
     win.close()

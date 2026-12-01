@@ -51,10 +51,10 @@ def main(path, *roots, only=None):
     configured.the_set takes it. Returns the process's exit status: 0 where the
     file was left, 1 where the walk was refused or failed, a file at `path` that does not read
     among them, and a document one of whose set was not walked. Stdout is one JSON object a
-    line: of a document of several or one narrowed, `{"walking": {"video", "<node> <param>": value}}` before each
+    line: of a document `{"set": how many of its set are asked for}` first, and of several or one narrowed, `{"walking": {"video", "<node> <param>": value}}` before each
     and `{"skipped": the same, "why"}` for one configured.the_set says it cannot be walked under;
     `{"cutting": [node, done, total]}` while a file a node is to serve is written, `{"done",
-    "total", "rate"}`, `{"count"}` where the stream ended short, `{"clip": "held"}` for a clip
+    "total", "rate", "fps"}`, the rate in rows a second and the video's own beside it, `{"count"}` where the stream ended short, `{"clip": "held"}` for a clip
     not walked, `{"period", "of"}` with `"held": true` for one not walked, then `{"refused":
     why}` or `{"failed": [row, node, text]}`, which exit 1 and are said on stderr too, or of a
     job `{"results": path}`, and of a document `{"held": path}` last where any of its set was
@@ -90,6 +90,7 @@ def main(path, *roots, only=None):
     if not the_set:
         say(refused=f"none of the document's set is {json.dumps(only)}" if only else "the document's selector matches no video")
         return 1
+    say(set=len(the_set))
     for each in the_set:
         of = {"video": each.video, **{f"{nid} {param}": value for nid, param, value in each.chosen}}
         if each.cannot:
@@ -212,7 +213,7 @@ def _walked(doc, tools, video, folder, out, opened):
     def told(done, total, *was):
         t0[0] = t0[0] or (time.perf_counter(), done)
         dt = time.perf_counter() - t0[0][0]
-        say(done=done, total=total, rate=(done - t0[0][1]) / dt if dt > 0 else 0.0)
+        say(done=done, total=total, rate=(done - t0[0][1]) / dt if dt > 0 else 0.0, fps=g.fps)
 
     ready, refused, failed = _Told(), _Told(), _Told()
     walk = _Walk(g, name="clip", every=g.count, progress=_Told(told), ready=ready, refused=refused, failed=failed, tell_every=TELL, plan=p)

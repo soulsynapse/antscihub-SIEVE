@@ -582,7 +582,12 @@ class SetList(QDialog):
         foot = QHBoxLayout()
         foot.setSpacing(theme.GAP)
         foot.addWidget(own)
+        self.pace, self.all_left = QLabel(), QLabel()
+        for label in (self.pace, self.all_left):
+            label.setProperty("role", "readout")
         foot.addWidget(self.status, 1)
+        foot.addWidget(self.pace)
+        foot.addWidget(self.all_left)
         foot.addWidget(again)
         foot.addWidget(self.walk_chosen)
         foot.addWidget(self.walk_all)
@@ -803,6 +808,12 @@ class SetList(QDialog):
         if node is not None:
             self.set.stating.moved(node.path)
             self.wake()
+
+    def show_pace(self, this, every, how):
+        """At the foot, right: `this`, how fast the walk goes and when the one it is at is done; `every`, when all asked for is, which says `how` it was reckoned where the pointer rests on it."""
+        self.pace.setText(this)
+        self.all_left.setText(every or ("all …" if how else ""))
+        self.all_left.setToolTip(how)
 
     def set_walking(self, on):
         """A walk of the set is under way, or none is; one begun forgets why the last did not walk what it did not."""

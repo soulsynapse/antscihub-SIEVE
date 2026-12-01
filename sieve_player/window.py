@@ -554,6 +554,7 @@ class PlayerWindow(QMainWindow):
         self._all_at = None                       # that one as the process's line named it
         self._setting = 0                         # above none while a video's own values are put on the knobs: their moves are no edit by hand
         self._on_disk = None                      # the document's file as last opened or saved here, its (size, mtime_ns)
+        self._all_pace = {}                       # of the walk of the set under way: when it began, how many it was asked for, which of them it is at and when it came to it
         self._all_told = {}                    # those of the set, as such lines name them, the walk under way or last ended did not walk
         self.decoder = self.graph = self.stream = self.worker = None
         self.ledger = self.lateness = self.machine = None     # the open video's stream kept over time, and the GUI thread's and the machine's samplers into it
@@ -1126,6 +1127,7 @@ class PlayerWindow(QMainWindow):
         p.finished.connect(lambda code, _: self._walk_all_ended(p, code))
         p.errorOccurred.connect(lambda error: error == QProcess.ProcessError.FailedToStart and self._walk_all_ended(p, -1))     # one that never started never finishes
         self._all, self._all_of, self._all_at, self._all_last, self._all_told = p, "", None, "", {}
+        self._all_pace = {"began": time.monotonic(), "asked": None, "at": 0, "this": time.monotonic()}
         if self._set_list is not None:
             self._set_list.set_walking(True)
         self._show_walk_all("starting")
@@ -1153,8 +1155,13 @@ class PlayerWindow(QMainWindow):
                 continue
             if not isinstance(said, dict):
                 continue
+            if isinstance(said.get("set"), int):
+                self._all_pace["asked"] = said["set"]
             of = said.get("walking") or said.get("skipped")
             if of is not None:
+                self._all_pace["at"] += 1
+                self._all_pace["this"] = time.monotonic()
+                self._say_pace()
                 self._walked_one()
                 self._all_at = of
                 self._all_of = " ".join([os.path.basename(str(of.get("video"))), *(str(v) for k, v in of.items() if k != "video")])
@@ -1171,6 +1178,8 @@ class PlayerWindow(QMainWindow):
                     self._show_walk_all(f"{self._all_of}: " + (text.format(*at) if word == "cutting" else text.format(**at)))
                     if d is not None and self._all_at is not None:
                         d.walk_said(self._all_at, at[done], at[total])
+                    if word == "done":
+                        self._say_pace(said)
                     break
             else:
                 if "refused" in said or "failed" in said:
@@ -1179,6 +1188,30 @@ class PlayerWindow(QMainWindow):
                         self._all_told[json.dumps(self._all_at, sort_keys=True)] = self._all_last
                         if d is not None:
                             d.walk_said(self._all_at, why=self._all_last)
+
+    def _say_pace(self, said=None):
+        """The list says how fast the walk of the set goes: of `said`, a line of rows done, the
+        rows a second over the video's own and when the rows it counts are done at that; and when
+        all that was asked is, by what those done took, with how that was reckoned."""
+        if self._set_list is None:
+            return
+        pace, now, this = self._all_pace, time.monotonic(), ""
+        rate, fps = (said or {}).get("rate"), (said or {}).get("fps")
+        if rate and rate > 0:
+            this = (f"{rate / fps:.1f}x   ·   " if fps else "") + f"this one {clock((said['total'] - said['done']) / rate)}"
+        done, asked = pace["at"] - 1, pace["asked"]
+        every, how = "", ""
+        if asked and done >= 1:
+            took, on_this = pace["this"] - pace["began"], now - pace["this"]
+            each = took / done
+            left = max(0.0, (asked - done) * each - on_this)
+            every = f"all {clock(left)}"
+            how = (f"{done:,} of the {asked:,} asked for are done, in {clock(took)}: {clock(each)} each on average, those already held, which take almost none, among them. "
+                   f"The {asked - done:,} left at that average, less the {clock(on_this)} this one has run, come to {clock(left)}. "
+                   "It takes the rest to be as those done were: as many of them held already, and as long.")
+        elif asked:
+            how = f"{asked:,} were asked for. How long all of them take is reckoned once the first is done."
+        self._set_list.show_pace(this, every, how)
 
     def _walk_all_ended(self, p, code):
         """The process `p` walking the set ended with `code`: its last lines are read, and where
@@ -1209,6 +1242,8 @@ class PlayerWindow(QMainWindow):
             p.waitForFinished(2000)
         p.deleteLater()
         self._show_walk_all(status)
+        if self._set_list is not None:
+            self._set_list.show_pace("", "", "")
         self._walked_one()
         self._all_at = None
         if self._set_list is not None:

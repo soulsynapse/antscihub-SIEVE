@@ -8,6 +8,7 @@ listed as a Listed; `marked` is the nodes whose held results were made under oth
 disk, and `made_now` what a Chain is told so that a walk is served none of them. Imports nothing of
 sieve_player but cut and replacing; the window says when a run is held and written, and what the
 chain now is."""
+import errno
 import hashlib
 import json
 import os
@@ -32,11 +33,11 @@ except ImportError:
 DIR = ".results"
 EXT = ".results"
 UNFILED = "unfiled"     # the file of a run that says no home
-VIDEOS = "videos.jsonl"  # in a document's folder, a line a home a run was added to: the home, the video walked
+VIDEOS = "videos.jsonl"  # in a document's folder, a line a home a run was added to: the home, the video walked, the rows its stream has
 PRINTS = "footage-prints.jsonl"     # beside the files of runs, and none of them
 LOCK_WAIT = 0.02        # seconds between tries at a file's lock
 LOCK_DENIED = 50        # tries at a lock's file that may be refused before the refusal is raised: Windows refuses one while a file of its name is being removed
-VERSION = 12
+VERSION = 13
 SAMPLE = 256    # the most rows per_row pickles
 COPY = 1 << 20  # the most bytes of a kept record in memory as the file is made again
 _LENGTH = struct.Struct("<Q")     # the bytes of what follows it, before a record's place and before its body
@@ -142,7 +143,7 @@ def _frame(f, run):
     body = (start, rows, {nid: {k: _flat(v, rows) for k, v in r.items()} for nid, r in results.items()}, size, cut,
             None if walked is None else tuple((*w[:2], _flat(w[2], rows)) for w in walked), of)
     was = f.tell()
-    head = pickle.dumps((place(run), time.time()), protocol=pickle.HIGHEST_PROTOCOL)
+    head = pickle.dumps((place(run), time.time(), {nid: r.get("code") for nid, r in results.items()}), protocol=pickle.HIGHEST_PROTOCOL)
     f.write(_LENGTH.pack(len(head)))
     f.write(head)
     at = f.tell()
@@ -164,8 +165,8 @@ def _frame(f, run):
 
 def _scan(f):
     """([(place, where its record begins, where its body does, the body's length, when it was
-    added)], where the last whole record ends) of the open file `f`, no body read; None for a file
-    that begins with no stamp of this form."""
+    added, node to what its result says under "code")], where the last whole record ends) of the
+    open file `f`, no body read; None for a file that begins with no stamp of this form."""
     try:
         if not _stamped(pickle.load(f)):
             return None
@@ -181,14 +182,14 @@ def _scan(f):
         if end + n + 2 * _LENGTH.size > size:
             break
         try:
-            where, when = pickle.loads(f.read(n))
+            where, when, codes = pickle.loads(f.read(n))
         except Exception:
             break
         m = _LENGTH.unpack(f.read(_LENGTH.size))[0]
         body = f.tell()
         if not m or body + m > size:
             break
-        out.append((where, end, body, m, when))
+        out.append((where, end, body, m, when, codes))
         end = body + m
     return out, end
 
@@ -280,7 +281,7 @@ class File:
             return []
         with f:
             runs = []
-            for where, _, body, n, _ in (self._records(f) or ([],))[0]:
+            for where, _, body, n, *_ in (self._records(f) or ([],))[0]:
                 if not wanted(where):
                     continue
                 f.seek(body)
@@ -302,11 +303,11 @@ class File:
         return self._read(lambda where: where not in self._seen)
 
     def places(self):
-        """(place, the bytes its record takes of the path, when it was added) of each run at the
-        path, no run read."""
+        """(place, the bytes its record takes of the path, when it was added, node to what its
+        result says under "code") of each run at the path, no run read."""
         try:
             with open(self.path, "rb") as f:
-                return [(where, body + n - was, when) for where, was, body, n, when in (self._records(f) or ([],))[0]]
+                return [(where, body + n - was, when, codes) for where, was, body, n, when, codes in (self._records(f) or ([],))[0]]
         except OSError:
             return []
 
@@ -316,7 +317,7 @@ class File:
 
     def add(self, runs):
         """Puts `runs` behind the records the path has, each standing in for a run there of its
-        place; a file absent or of no stamp of this form is made new. Returns the runs that did
+        place; a file absent, empty or stamped of another form is made new, and one whose first bytes do not read is left as it is with an OSError. Returns the runs that did
         not pickle, which are left out. OSError when the file cannot be written and MemoryError
         when a run cannot be pickled for want of room, the runs before it added."""
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
@@ -329,6 +330,11 @@ class File:
             with f:
                 got = self._records(f)
                 if got is None:
+                    f.seek(0)
+                    try:
+                        f.read(1) and pickle.load(f.seek(0) or f)
+                    except Exception as e:      # no stamp of another form, which is made again: bytes that did not read, which may read yet
+                        raise OSError(errno.EIO, f"its first bytes do not read ({type(e).__name__}), and it is left as it is", self.path) from e
                     f.seek(0)
                     f.truncate()
                     pickle.dump(STAMP, f, protocol=pickle.HIGHEST_PROTOCOL)
@@ -374,7 +380,7 @@ class File:
         try:
             with open(part, "wb") as f, open(self.path, "rb") as old:
                 pickle.dump(STAMP, f, protocol=pickle.HIGHEST_PROTOCOL)
-                for where, was, body, n, _ in (self._records(old) or ([],))[0]:
+                for where, was, body, n, *_ in (self._records(old) or ([],))[0]:
                     if keeps(where):
                         old.seek(was)
                         n += body - was
@@ -389,11 +395,13 @@ class File:
 class Folder:
     """The results of a document, the folder at `path`: a File for each home, named by it. Its
     calls take one another's turn, so a writer's thread and another may both call it. `video` is
-    the video the runs it is handed were walked of, which `add` notes of each home it writes."""
+    the video the runs it is handed were walked of and `rows` the rows its stream has, which
+    `add` notes of each home it writes."""
 
-    def __init__(self, path, video=None):
-        self.path, self.video = path, video
-        self._noted = set()     # (home, video) this has noted
+    def __init__(self, path, video=None, rows=None):
+        self.path, self.video, self.rows = path, video, rows
+        self._noted = set()     # (home, video, rows) this has noted
+        self._notes = (None, {}, {})    # the notes' file as last read: its stamp, home -> videos, video -> rows
         self._files = {}        # home -> its File
         self._turn = threading.RLock()
 
@@ -442,7 +450,7 @@ class Folder:
 
     def _note(self, homes):
         video = self.video and os.path.abspath(self.video)
-        new = [(of, video) for of in homes if video and (of, video) not in self._noted]
+        new = [(of, video, self.rows) for of in homes if video and (of, video, self.rows) not in self._noted]
         try:
             if new:
                 os.makedirs(self.path, exist_ok=True)
@@ -452,22 +460,36 @@ class Folder:
         except OSError:      # a home with no video noted is one `videos` names none for
             pass
 
+    def _noted_now(self):
+        path = os.path.join(self.path, VIDEOS)
+        with self._turn:
+            try:
+                st = os.stat(path)
+                if self._notes[0] != (st.st_size, st.st_mtime_ns):
+                    with open(path, encoding="utf-8") as f:
+                        lines = f.read().split("\n")
+                    of_home, rows_of = {}, {}
+                    for line in lines:
+                        try:
+                            of, video, rows = json.loads(line)
+                            of_home.setdefault(of, set()).add(os.path.normcase(video))
+                            if isinstance(rows, int):
+                                rows_of[os.path.normcase(video)] = rows
+                        except (ValueError, TypeError):
+                            continue
+                    self._notes = ((st.st_size, st.st_mtime_ns), of_home, rows_of)
+            except OSError:
+                self._notes = (None, {}, {})
+            return self._notes
+
     def videos(self):
         """home -> the videos, each os.path.normcase of its path, that a Folder handed one noted its
         runs walked of; a home of runs none was noted for is not in it."""
-        out = {}
-        try:
-            with open(os.path.join(self.path, VIDEOS), encoding="utf-8") as f:
-                lines = f.read().split("\n")
-        except OSError:
-            return out
-        for line in lines:
-            try:
-                of, video = json.loads(line)
-                out.setdefault(of, set()).add(os.path.normcase(video))
-            except (ValueError, TypeError):
-                continue
-        return out
+        return self._noted_now()[1]
+
+    def rows_of(self, video):
+        """The rows the stream of `video` has, as last noted by a Folder that added a run walked of it; None where none was."""
+        return self._noted_now()[2].get(os.path.normcase(os.path.abspath(video)))
 
     def drop(self, runs):
         """Each of `runs` taken out of its home's file by its place, by File.drop."""

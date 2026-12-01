@@ -1766,7 +1766,7 @@ class PlayerWindow(QMainWindow):
         self.timeline.setEnabled(True)
         self.worker.start()
         self.sync()
-        self._file = held.Folder(held.path_for(self.doc.path), path) if self.doc.path else None
+        self._file = held.Folder(held.path_for(self.doc.path), path, decoder.count) if self.doc.path else None
         self._take_runs([])
         self._watch_results()
         self._read_results()
@@ -2114,7 +2114,7 @@ class PlayerWindow(QMainWindow):
         box.setWindowTitle("Let go of held results")
         box.setText(f"Every result held for {os.path.basename(self.doc.path) if self.doc.path else 'the document'} is let go, and walked again when it is next wanted."
                     + (f"\n\nThat is every video's and region's, not only the one shown: {len(said):,} results in {len({of for of, *_ in said}):,} files, "
-                       f"{' '.join(held.in_units(sum(size for _, _, size, _ in said)))}." if said else ""))
+                       f"{' '.join(held.in_units(sum(size for _, _, size, *_ in said)))}." if said else ""))
         buttons = QMessageBox.StandardButton
         box.setStandardButtons(buttons.Discard | buttons.Cancel)
         box.setDefaultButton(buttons.Cancel)
@@ -2442,6 +2442,8 @@ class PlayerWindow(QMainWindow):
         stands, rows = self._stands()
         self._hold_run(0, rows, stands)
         self._hold.stop()
+        if self._file is not None:
+            self._file.rows = self.count        # a stream found to end short of its claim has the rows it ended at
         path = held.path_for(self.doc.path)
         busy = self._writer is not None and self._writer.is_alive()
         if busy and wait:
@@ -2455,7 +2457,7 @@ class PlayerWindow(QMainWindow):
         if not path:
             return
         if self._file is None or self._file.path != path:
-            self._file = held.Folder(path, self.decoder.path if self.decoder is not None else None)         # the document saved under another name: every run held is that folder's to be given
+            self._file = held.Folder(path, self.decoder.path if self.decoder is not None else None, self.count)         # the document saved under another name: every run held is that folder's to be given
             self._unfiled, self._undone, self._homes_read, self._clearing = list(self.runs), [], self._homes(), False
         if self._unfiled or self._undone or self._unwritten or self._clearing:
             self._unwritten = False

@@ -41,7 +41,11 @@ def test_a_held_file_reads_back_by_the_form_of_its_records_alone(tmp_path):
     with open(path, "wb") as f:
         f.write(b"not a pickle")
     assert read() == [] and held.File(str(tmp_path / "absent")).load() == []
-    held.File(path).add([run])                              # a file of no stamp of this form is made new
+    with pytest.raises(OSError):                            # bytes that do not read may read yet: the file is left as it is
+        held.File(path).add([run])
+    assert open(path, "rb").read() == b"not a pickle"
+    assert begun_with((held.VERSION + 1,)) == []
+    held.File(path).add([run])                              # a file stamped of another form is made new
     assert len(read()) == 1
 
 

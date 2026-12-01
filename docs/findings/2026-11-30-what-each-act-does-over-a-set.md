@@ -72,19 +72,12 @@ Of `docs/spec/a-set-of-thousands.md`: a selector's matches listed once a change,
   indexed, are a unit each whatever the set's size; a clip landing in a folder already there
   moves no folder's time on a FAT or exFAT volume, so the list says it waits until the list is rebuilt;
   the choice of the video's selector moves `configured.said_under` though no video's answer
-  follows it; the folder over them all has no row in the list's tree, and is come back to by
-  a press below the last.
+  follows it.
 
-What a second review found and nothing yet answers. The list says a region is held where a
-  results file holds its keys under its cut, whatever rows the run is of and whatever code it
-  was made under, while `bare` serves a clip only from a run from its first row over all its
-  rows that says the code as it now lies: a window played or a clip walk stopped short in a
-  video, or a tool's file edited since, leaves the list saying held of what the next walk of
-  the set walks again. What the walk says as it ends is of what it served and walked, and is
-  the one to go by. A place says neither a video's rows nor a run's code, so the list cannot
-  know either without a results file's records saying more than they do, a change of their
-  form. `held.File.add` makes again from nothing a file whose first bytes do not read, a read
-  that failed for a moment taken with one of another form. Results of a video the document
-  matches none of now, or filed before a folder noted its videos in `held.VIDEOS`, are never
-  offered by the header's Let Go, and go only with File, Let Go of Held Results, which is of
-  every video.
+What a second review found and nothing yet answers. The list says a region held by the tools'
+  files as they lie, read again no oftener than a second on, and what it said of a video is
+  kept until a file it read moves: a tool's file edited while the list is open leaves it
+  saying held until the list is rebuilt. A stream that ends short of its container's claim is
+  held over all its rows only once a walk that reached its end has noted them. Results of a
+  video the document matches none of now are never offered by the header's Let Go, and go
+  only with File, Let Go of Held Results, which is of every video.

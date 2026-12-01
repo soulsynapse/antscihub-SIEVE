@@ -145,6 +145,7 @@ def _walked(doc, tools, video, folder, out, opened):
             return True
         again = {held.place(run) for run in runs.came}
         try:
+            folder.rows = g.count
             folder.add(runs.came)
         except OSError as e:
             say(failed=[0, "", f"{folder.path} was not written: {e}"])

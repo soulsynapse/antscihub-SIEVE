@@ -304,7 +304,7 @@ class Bar(QStyledItemDelegate):
 
 
 class Folders(QAbstractItemModel):
-    """The folders of a TheSet as a tree: a name, a bar of the regions under it and that as a count."""
+    """The folders of a TheSet as a tree, the folder over them all its one first row: a name, a bar of the regions under it and that as a count."""
     HEADS = ["folder", "", "regions", ""]
 
     def __init__(self, the_set):
@@ -312,13 +312,16 @@ class Folders(QAbstractItemModel):
         self.set = the_set
 
     def index_of(self, folder):
-        return QModelIndex() if folder.parent is None else self.createIndex(folder.row, 0, folder)
+        return self.createIndex(0 if folder.parent is None else folder.row, 0, folder)
 
     def node(self, index):
         return index.internalPointer() if index.isValid() else self.set.top
 
+    def _under(self, parent):
+        return parent.internalPointer().folders if parent.isValid() else [self.set.top]
+
     def index(self, row, column, parent=QModelIndex()):
-        kids = self.node(parent).folders
+        kids = self._under(parent)
         return self.createIndex(row, column, kids[row]) if 0 <= row < len(kids) else QModelIndex()
 
     def parent(self, index):
@@ -326,7 +329,7 @@ class Folders(QAbstractItemModel):
         return QModelIndex() if up is None else self.index_of(up)
 
     def rowCount(self, parent=QModelIndex()):
-        return 0 if parent.column() > 0 else len(self.node(parent).folders)
+        return 0 if parent.column() > 0 else len(self._under(parent))
 
     def columnCount(self, parent=QModelIndex()):
         return len(self.HEADS)
@@ -639,9 +642,6 @@ class SetList(QDialog):
                 on.event(e)
                 on.setCurrentIndex(QModelIndex())
             return True
-        elif on is self.tree.viewport() and e.type() == QEvent.MouseButtonPress and not self.tree.indexAt(e.position().toPoint()).isValid() and self.set is not None:
-            self.tree.setCurrentIndex(QModelIndex())     # below the last folder: the folder over them all, which has no row
-            self.open(self.set.top)
         return False
 
     @contextmanager

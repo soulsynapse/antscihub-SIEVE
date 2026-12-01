@@ -4,8 +4,11 @@ import os
 import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import numpy as np
+
 from sieve_player import configured, decoder, held, store
 from sieve_player import document as D
+from sieve_player.heldwalks import held_chain
 from sieve_player.setlist import TheSet
 from sieve_player.stating import KEPT, STILL_WRITTEN_NS, Kept, Stating
 from tools import file, gray, reduce, region
@@ -148,6 +151,25 @@ def test_a_cell_chosen_is_its_video_and_region_a_video_chosen_by_name_is_at_the_
     whole = configured.the_set(doc, TOOLS)
     for node, of in ((pm, [e for e in whole if e.video in (c.path, d.path)]), (a, [e for e in whole if e.video == a.path]), (right, [right]), (the.top, whole)):
         assert configured.the_set(doc, TOOLS, the.only(node)) == of and of
+
+
+def test_a_region_is_said_held_only_of_a_run_a_walk_begun_now_is_served_from_the_first_row_over_all_its_videos_rows_and_of_the_tools_code_as_it_lies(tmp_path):
+    doc = a_set(tmp_path, (("a", ("left",)),))
+    (each,) = configured.the_set(doc, TOOLS)
+    folder = held.Folder(held.path_for(doc.path), each.video, 40)
+    p = configured.planned(doc, TOOLS, each)
+    chain, made = held_chain(p, p.chain), configured._made_now(p)
+
+    def held_with(start, rows, code=made):
+        folder.clear()
+        folder.add([held.Run(start, rows, {n: {"signal": np.zeros(rows), "key": k, "code": code.get(n)} for n, k in chain.keys.items()}, 0, None, None, chain.home)])
+        said = configured.stated_each(doc, TOOLS, each, folder)
+        return said.held, said.note
+
+    of = configured.stated_each(doc, TOOLS, each, folder).of
+    assert of and held_with(0, 40) == (of, "")
+    assert held_with(5, 10) == held_with(0, 30) == (0, "held over part of its rows")                # a window played, a walk stopped short
+    assert held_with(0, 40, {n: {n: "other"} for n in chain.keys}) == (0, "held under other code than the tools' files are now, and walked again")
 
 
 def test_a_cell_chosen_in_the_list_states_no_video_and_lists_the_videos_no_more_and_a_walk_gone_on_from_a_video_states_that_one_and_none_with_no_list_shown(tmp_path, monkeypatch):

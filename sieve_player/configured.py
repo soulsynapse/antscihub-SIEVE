@@ -10,6 +10,7 @@ import hashlib
 import itertools
 import json
 import os
+import time
 from contextlib import ExitStack, contextmanager
 from typing import NamedTuple
 
@@ -129,19 +130,46 @@ def said_under(doc, tools, beside=""):
     return hashlib.sha256(json.dumps([nodes, wires, code, beside], sort_keys=True, default=str).encode()).hexdigest()
 
 
+_CODE = {}      # a tool's file -> (when its print was taken, the print): taken again a second on
+
+
+def _made_now(p):
+    """Node to the digests a run must say to be served under the plan `p` by a process begun now, as bare's walk asks them of held.made_now: by the tools' files as they lie."""
+    ran = {nid: e for nid, e in p.entries.items() if e.file is None}
+    now = {}
+    for nid, e in ran.items():
+        at = getattr(e.tool, "__file__", None) or id(e.tool)
+        if at not in _CODE or time.monotonic() - _CODE[at][0] > 1:
+            _CODE[at] = (time.monotonic(), registry.code_print(e.tool, {}))
+        if _CODE[at][1] is not None:
+            now[nid] = _CODE[at][1]
+    above = {nid: [s for s in e.srcs.values() if s is not None] if nid in ran else [] for nid, e in p.entries.items()}
+    return held.made_now(now, now, above)[0]
+
+
 def stated_each(doc, tools, each, folder=None, raised=None):
     """The Stated of `each`, one of the configured set of `doc`, against the results in the
     held.Folder `folder`, a document with no results having none: of the folder, the files a
     walk of it files into are opened and no other. Its stream is taken to have ended where that
-    holds most. What a tool's rule raised is the Stated's `cannot`, and is added to the list
-    `raised` where one is handed: it may not raise again."""
+    holds most. A key is held where a run holds it that a walk begun now is served: over all the
+    rows of its cut in time, or from the first row over all the folder noted its video has, and
+    saying the tools' code as their files lie; the `note` says where one holds it otherwise.
+    What a tool's rule raised is the Stated's `cannot`, and is added to the list `raised` where
+    one is handed: it may not raise again."""
     cannot = each.cannot or ("" if each.video and os.path.isfile(each.video) else f"{each.video} is not a file")
     best, note, reads, lacks = (-1, 0), "", set(), ()
     try:
         filed, first = (None, None) if cannot else filed_under(doc, tools, each, folder)
         reads |= set() if filed is None else {folder.at(of) for of in filed.homes}
-        have = set() if filed is None else {(key, where[2]) for _, where, *_ in filed.said for _, key in where[3]}
+        rows = None if filed is None else folder.rows_of(each.video)
         for p in () if cannot else plans(doc, tools, each, filed, first):
+            made = _made_now(p) if filed is not None and filed.said else {}
+            have, short, other = set(), set(), set()
+            for _, where, _, _, codes in () if filed is None else filed.said:
+                whole = (where[0] == 0 and (rows is None or where[1] >= rows)) if where[2] is None else (where[0], where[0] + where[1]) == tuple(where[2])
+                for nid, key in where[3]:
+                    of_it = held.said((codes or {}).get(nid), made.get(nid))
+                    (have if whole and of_it else other if whole else short).add((key, where[2]))
             reads |= {e.file[0] for e in p.entries.values() if e.file}
             need = {(str(p.entries[n].key), None) for n in p.chain} | {
                 (str(p.entries[n].key), tuple(c.extent.rows)) for w in p.timed for c in w.cuts if not c.provisional for n in w.chain}
@@ -150,7 +178,9 @@ def stated_each(doc, tools, each, folder=None, raised=None):
                 best, lacks = (len(need & have), len(need)), tuple(cuts_first)
                 reads |= {f for nid in cuts_first for f in _lands_in(p, nid, each.video)}
                 note = "; ".join([f"a walk writes {nid}'s file first" for nid in cuts_first]
-                                 + ["its cuts in time are known once its clip is walked"] * bool(p.unheld))
+                                 + ["its cuts in time are known once its clip is walked"] * bool(p.unheld)
+                                 + ["held under other code than the tools' files are now, and walked again"] * bool(need & other - have)
+                                 + ["held over part of its rows"] * bool(need & short - have - other))
     except Exception as e:      # a tool's rule is user code
         cannot = f"{type(e).__name__}: {e}"
         if raised is not None:
@@ -357,7 +387,7 @@ def reach(filed, reached):
     `reached`, as `walked_under` says them, has with its cut, and that no run added to its file
     after it holds under that key over its rows and cut."""
     later = {}      # (home, cut, node and key) -> [(start, end, when)] of the runs holding it
-    for of, where, _, when in filed.said:
+    for of, where, _, when, *_ in filed.said:
         for named in where[3]:
             later.setdefault((of, where[2], named), []).append((where[0], where[0] + where[1], when))
 
@@ -365,7 +395,7 @@ def reach(filed, reached):
         return any(a <= where[0] and b >= where[0] + where[1] and t > when for a, b, t in later[(of, where[2], named)])
 
     return [Kept(of, where, size, when, any((named[1], where[2]) in reached and not stood_in_for(of, where, when, named) for named in where[3]))
-            for of, where, size, when in filed.said]
+            for of, where, size, when, *_ in filed.said]
 
 
 def over(kept, limit):
